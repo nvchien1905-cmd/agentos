@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.5",
-  "file": "agentos-update-2026.11.29.5.tar.gz",
-  "size": 690347,
-  "sha256": "d7f6890871a0ac96d86f41a7803c0d092c6b9bc498cd34879bca63a0e13e01bc",
+  "version": "2026.11.29.6",
+  "file": "agentos-update-2026.11.29.6.tar.gz",
+  "size": 690570,
+  "sha256": "e41d7a16f91116130419b660813bc9027e5c4bf163658b16eb9116de9322421a",
   "date": "2026-11-29",
-  "notes": "Khoá tài khoản Zalo của từng bot: bot từ chối gửi khi Zalo đang đăng nhập sai tài khoản; chốt tài khoản ở Cài đặt → Zalo cá nhân"
+  "notes": "C:/Program Files/Git/mo zalo mở đúng Zalo của bot (đăng nhập một lần), Zalo cá nhân tách riêng"
 }

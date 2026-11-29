@@ -14,7 +14,10 @@ const OUT_DIR = process.env.DESK_OUT || '/run/agentos';
 
 // Ứng dụng mở được. `match`: nhận diện tiến trình để đóng.
 const APPS = {
-  zalo: { label: 'Zalo', argv: ['/usr/local/bin/agentos-app', 'zalo'], match: (c) => /agentos-app-zalo/.test(c) },
+  // Zalo của BOT: đúng hồ sơ Chrome mà bộ canh Zalo và AI dùng (không phải hồ sơ riêng của chủ máy) → đăng nhập MỘT lần ở đây là bot dùng được ngay. Hồ sơ riêng của chủ máy (nút Zalo ở thanh trên) là cái khác, bot không thấy.
+  zalo: { runAs: 'agentos', label: 'Zalo của bot (đăng nhập một lần bằng mã QR)', argv: ['/usr/bin/google-chrome-stable', '--user-data-dir=/var/lib/agentos/data/browser-profile', '--password-store=basic', '--no-first-run', '--no-default-browser-check', '--lang=vi', 'https://chat.zalo.me/'], match: (c) => /(\/opt\/google\/chrome\/chrome|google-chrome)/.test(c) && /data\/browser-profile/.test(c) && !/playwright|--remote-debugging|--headless/.test(c) },
+  // Zalo CÁ NHÂN của chủ máy (hồ sơ riêng trong thư mục của chủ máy, nút Zalo ở thanh trên): bot KHÔNG thấy đăng nhập này. Muốn bot dùng Zalo thì mở 'zalo' (của bot).
+  zalocanhan: { label: 'Zalo cá nhân (của chủ máy)', argv: ['/usr/local/bin/agentos-app', 'zalo'], match: (c) => /agentos-app-zalo/.test(c) },
   deepseek: { label: 'DeepSeek', argv: ['/usr/local/bin/agentos-app', 'deepseek'], match: (c) => /agentos-app-deepseek/.test(c) },
   claudeweb: { label: 'Claude (web)', argv: ['/usr/local/bin/agentos-app', 'claudeweb'], match: (c) => /agentos-app-claudeweb/.test(c) },
   chatgpt: { label: 'ChatGPT', argv: ['/usr/local/bin/agentos-app', 'chatgpt'], match: (c) => /agentos-app-chatgpt/.test(c) },
@@ -33,7 +36,7 @@ const APPS = {
 const AGENT_RE = /^a\d{1,3}$/;
 function appFor(key, agent) {
   const base = APPS[key];
-  if (!base || !agent || !AGENT_RE.test(String(agent)) || !/^(fbbot|webbot)$/.test(key)) return base;
+  if (!base || !agent || !AGENT_RE.test(String(agent)) || !/^(fbbot|webbot|zalo)$/.test(key)) return base;
   const MAIN = '/var/lib/agentos/data/browser-profile', prof = '/var/lib/agentos-agents/' + agent + '/data/browser-profile';
   return Object.assign({}, base, { runAs: 'agentos-' + agent, label: base.label + ' (bot ' + agent + ')', argv: base.argv.map((a) => a.split(MAIN).join(prof)), match: (c) => /(\/opt\/google\/chrome\/chrome|google-chrome)/.test(c) && c.includes(prof) && !/playwright|--remote-debugging|--headless/.test(c) });
 }

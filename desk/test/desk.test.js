@@ -48,8 +48,8 @@ test('không ai đăng nhập màn hình chính: mọi lệnh màn hình báo l�
 
 test('mở ứng dụng: chỉ ứng dụng trong danh sách, chạy dưới người dùng màn hình chính (runuser), không qua shell', async () => {
   const { desk, detached } = make();
-  const r = await desk.handle({ cmd: 'open', app: 'Zalo' });
-  assert.deepEqual([r.ok, r.app], [true, 'Zalo']);
+  const r = await desk.handle({ cmd: 'open', app: 'ZaloCaNhan' });
+  assert.deepEqual([r.ok, r.app], [true, 'Zalo cá nhân (của chủ máy)']);
   const [cmd, args] = detached[0];
   assert.equal(cmd, 'runuser'); assert.deepEqual(args.slice(0, 3), ['-u', 'chien', '--']);
   assert.ok(args.includes('DISPLAY=:0') && args.includes('/usr/local/bin/agentos-app') && args.includes('zalo'));
@@ -59,7 +59,7 @@ test('mở ứng dụng: chỉ ứng dụng trong danh sách, chạy dưới ng�
 
 test('đóng ứng dụng: chỉ tiến trình đúng ứng dụng (Chrome thường không đụng cửa sổ Zalo/KiotViet; RustDesk không đụng dịch vụ nền)', async () => {
   const { desk, calls } = make();
-  const z = await desk.handle({ cmd: 'close', app: 'zalo' });
+  const z = await desk.handle({ cmd: 'close', app: 'zalocanhan' });
   assert.deepEqual([z.ok, z.closed], [true, 1]);   // tiến trình chính (con của nó tự thoát theo)
   assert.deepEqual(calls.filter((c) => c.cmd === 'kill').pop().args, ['-TERM', '12']);
   const ch = await desk.handle({ cmd: 'close', app: 'chrome' });
@@ -250,6 +250,19 @@ test('bot phụ (agent): mở trình duyệt đăng nhập bằng HỒ SƠ RIÊN
   detached.length = 0;
   for (const bad of ['a1/../../root', '../x', 'main', 'A1', 'a', '', 5, 'a1; rm -rf /']) { await desk.handle({ cmd: 'open', app: 'webbot', agent: bad }); }
   assert.ok(detached.every(([b, a]) => a.slice(0, 3).join(' ') === '-u agentos --' && a.includes('--user-data-dir=/var/lib/agentos/data/browser-profile')), JSON.stringify(detached.map((d) => d[1].slice(0, 3))));
-  // ứng dụng khác (Chrome thường, Zalo) không bị đổi bởi mã bot
-  detached.length = 0; await desk.handle({ cmd: 'open', app: 'zalo', agent: 'a1' }); assert.ok(!detached[0][1].some((a) => /agentos-a1/.test(a)));
+  // ứng dụng khác (Chrome thường, ChatGPT) không bị đổi bởi mã bot (Zalo của bot thì theo hồ sơ của bot đó, xem test riêng)
+  detached.length = 0; await desk.handle({ cmd: 'open', app: 'chatgpt', agent: 'a1' }); assert.ok(!detached[0][1].some((a) => /agentos-a1/.test(a)));
+});
+
+test('Zalo của bot: /mo zalo mở ĐÚNG hồ sơ Chrome của bot (không phải hồ sơ riêng của chủ máy) ', async () => {
+  const { desk, detached } = make({ first: () => ({ code: 0, out: '' }) });
+  const r = await desk.handle({ cmd: 'open', app: 'zalo' });
+  assert.equal(r.ok, true);
+  const [bin, args] = detached[0]; assert.equal(bin, 'runuser'); assert.deepEqual(args.slice(0, 3), ['-u', 'agentos', '--']);
+  assert.ok(args.includes('--user-data-dir=/var/lib/agentos/data/browser-profile') && args.includes('https://chat.zalo.me/'), 'cùng hồ sơ với bộ canh Zalo/AI');
+  assert.ok(!args.some((a) => /agentos-app-zalo/.test(a)), 'không dùng hồ sơ riêng của chủ máy');
+  const a1 = await desk.handle({ cmd: 'open', app: 'zalo', agent: 'a1' });
+  assert.equal(a1.ok, true);
+  const [, args1] = detached[1]; assert.deepEqual(args1.slice(0, 3), ['-u', 'agentos-a1', '--']);
+  assert.ok(args1.includes('--user-data-dir=/var/lib/agentos-agents/a1/data/browser-profile'), 'bot phụ dùng hồ sơ riêng của nó');
 });

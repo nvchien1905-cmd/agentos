@@ -888,3 +888,6 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.1 — Hệ điều hành mặc định gõ tiếng Việt
 - IBus nạp Unikey ĐỨNG ĐẦU danh sách (`preload-engines`/`engines-order` = Unikey, rồi bàn phím Anh) nên đăng nhập là gõ Telex tiếng Việt ngay; Ctrl+Space hoặc Super+Space để chuyển sang gõ Anh. Lúc đăng nhập tập lệnh `agentos-ibus-start` còn đặt Unikey làm bộ gõ ĐANG DÙNG (đã thử trên máy ảo: `ibus engine` = Unikey). Áp dụng cho bản cài mới và qua cập nhật (agentos-desktop-setup chạy lại trong apply.sh).
+
+## 2026.11.29.2 — Cập nhật hệ điều hành không làm Chrome tắt đột ngột / Zalo Web mất đăng nhập
+- `agentos-os-update`: giữ gói Chrome lại khỏi đợt `dist-upgrade` chung (trước đây Chrome bị thay file khi đang chạy → chết đột ngột, hồ sơ chưa kịp lưu → Zalo Web bị đăng xuất). Sau đó, nếu Chrome có bản mới thì ĐÓNG NHẸ (SIGTERM, chờ tối đa 30 giây, không kill -9) để Chrome tự lưu cookie/phiên, nâng cấp riêng Chrome, rồi MỞ LẠI các cửa sổ ứng dụng (Zalo, Claude...) đang mở trước đó. Đã thử trên máy ảo: đóng sạch trong vài giây, mở lại cửa sổ Zalo đúng hồ sơ cũ.

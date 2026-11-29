@@ -6,12 +6,41 @@ RES=/var/lib/agentos/os-update-result.json
 rm -f "$REQ"
 LOG=$(mktemp); trap 'rm -f "$LOG"' EXIT
 export DEBIAN_FRONTEND=noninteractive
+# --- CHROME KHÔNG ĐƯỢC BỊ NGẮT GIỮA CHỪNG (Zalo Web đăng nhập nằm trong hồ sơ Chrome): nâng cấp gói Chrome khi nó đang chạy làm Chrome chết đột ngột, mất phiên đăng nhập.
+# Cách làm: (1) giữ gói Chrome lại khỏi đợt nâng cấp chung; (2) nâng cấp xong, nếu Chrome có bản mới thì ĐÓNG Chrome nhẹ nhàng (SIGTERM → Chrome tự lưu cookie/phiên rồi mới thoát), nâng cấp riêng Chrome, rồi MỞ LẠI các cửa sổ ứng dụng (Zalo, Claude...) mà trước đó đang mở.
+CHROME_PKG=google-chrome-stable
+dpkg -s "$CHROME_PKG" >/dev/null 2>&1 && HAVE_CHROME=1 || HAVE_CHROME=0
+chrome_main_procs() { ps -eo pid=,user=,args= | awk '/[/]opt[/]google[/]chrome[/]chrome|google-chrome-stable|[/]usr[/]bin[/]chromium/ && !/--type=/ && !/awk/ && !/agentos-os-update/ {print}'; }
+graceful_close_chrome() {
+  SAVED_APPS=$(chrome_main_procs | awk '{u=$2; for(i=3;i<=NF;i++) if ($i ~ /user-data-dir=.*agentos-app-/) { x=$i; sub(/.*agentos-app-/,"",x); print u" "x }}' | sort -u)
+  for p in $(chrome_main_procs | awk '{print $1}'); do kill -TERM "$p" 2>/dev/null; done
+  i=0; while [ $i -lt 30 ] && [ -n "$(chrome_main_procs)" ]; do sleep 1; i=$((i+1)); done      # chờ tối đa 30 giây cho Chrome tự lưu và thoát; KHÔNG kill -9 (kill cưỡng bức mới làm mất phiên)
+}
+reopen_apps() {
+  [ -n "$SAVED_APPS" ] || return 0
+  echo "$SAVED_APPS" | while read -r u name; do
+    [ -n "$u" ] && [ -n "$name" ] && id "$u" >/dev/null 2>&1 || continue
+    home=$(getent passwd "$u" | cut -d: -f6)
+    xa="$home/.Xauthority"; [ -f "$xa" ] || xa=$(ls /var/run/lightdm/root/:0 2>/dev/null | head -1)
+    ( runuser -u "$u" -- env DISPLAY=:0 XAUTHORITY="$xa" HOME="$home" nohup /usr/local/bin/agentos-app "$name" >/dev/null 2>&1 & ) 
+  done
+}
 ok=true; err=""; n=0
 if ! apt-get update >"$LOG" 2>&1; then ok=false; err="Không tải được danh sách gói (kiểm tra mạng)"; fi
 if [ "$ok" = true ]; then
+  [ "$HAVE_CHROME" = 1 ] && apt-mark hold "$CHROME_PKG" >/dev/null 2>&1
   n=$(apt-get -s dist-upgrade 2>/dev/null | grep -c '^Inst ')
   if ! apt-get -y -o Dpkg::Options::=--force-confold -o Dpkg::Options::=--force-confdef dist-upgrade >>"$LOG" 2>&1; then ok=false; err="apt-get dist-upgrade báo lỗi"; fi
   apt-get -y autoremove >>"$LOG" 2>&1
+fi
+if [ "$HAVE_CHROME" = 1 ]; then
+  apt-mark unhold "$CHROME_PKG" >/dev/null 2>&1
+  if [ "$ok" = true ] && apt-get -s install --only-upgrade "$CHROME_PKG" 2>/dev/null | grep -q '^Inst '; then
+    graceful_close_chrome
+    apt-get -y -o Dpkg::Options::=--force-confold --only-upgrade install "$CHROME_PKG" >>"$LOG" 2>&1 || { ok=false; err="Không nâng cấp được Chrome"; }
+    n=$((n+1))
+    reopen_apps
+  fi
 fi
 reboot=false; [ -f /var/run/reboot-required ] && reboot=true
 TAILTXT=$(tail -n 5 "$LOG" | tr '\n' ' ' | cut -c1-300)

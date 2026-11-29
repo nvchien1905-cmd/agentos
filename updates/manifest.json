@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.1",
-  "file": "agentos-update-2026.11.29.1.tar.gz",
-  "size": 682844,
-  "sha256": "4a9a3e2e543561487f81b24b69567138e84b716ee50ac2086512185550054c5d",
+  "version": "2026.11.29.2",
+  "file": "agentos-update-2026.11.29.2.tar.gz",
+  "size": 683748,
+  "sha256": "0ebed3fd7362b33b810f1fee229fb03001e29c166c73b97a8b15e92d7bc09ad1",
   "date": "2026-11-29",
-  "notes": "Hệ điều hành mặc định gõ tiếng Việt (Unikey Telex bật sẵn khi đăng nhập; Ctrl+Space chuyển Anh/Việt)"
+  "notes": "Cập nhật hệ điều hành không làm Chrome tắt đột ngột: đóng Chrome nhẹ nhàng, nâng cấp riêng, mở lại cửa sổ Zalo (giữ đăng nhập Zalo Web)"
 }

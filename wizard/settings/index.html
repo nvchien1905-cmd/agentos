@@ -46,7 +46,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
 <div id="toast"></div>
 <script>
 (function () {
-  var TABS = [['overview', '🏠', 'Tổng quan'], ['acc', '🔐', 'Tài khoản đã lưu'], ['updates', '⬆️', 'Cập nhật'], ['apps', '📦', 'Ứng dụng'], ['ai', '🤖', 'AI và khóa API'], ['kv', '🏬', 'KiotViet'], ['vps', '🌐', 'VPS'], ['vault', '🖥', 'Máy từ xa'], ['sess', '📋', 'Phiên'], ['bot', '💬', 'Bot Telegram'], ['zbot', '🟦', 'Bot Zalo'], ['mem', '🧠', 'Bộ nhớ của AI'], ['net', '📶', 'Mạng'], ['proj', '📁', 'Dự án'], ['dbk', '💾', 'Sao lưu ngoài'], ['usg', '📊', 'Chi phí AI'], ['aud', '🧾', 'Nhật ký'], ['board', '🎛', 'Bảng điều khiển bot'], ['studio', '🎨', 'Xưởng sáng tạo'], ['watch', '👁', 'Màn hình AI'], ['conn', '🧩', 'Kết nối và kỹ năng'],['flt', '🖥️', 'Đội máy'], ['dev', '📷', 'Thiết bị'], ['cloud', '🗄️', 'Kho tệp riêng'], ['link', '☁️', 'Kết nối (OneDrive, Tailscale)'], ['sys', '🛠️', 'Hệ thống']];
+  var TABS = [['overview', '🏠', 'Tổng quan'], ['acc', '🔐', 'Tài khoản đã lưu'], ['updates', '⬆️', 'Cập nhật'], ['apps', '📦', 'Ứng dụng'], ['ai', '🤖', 'AI và khóa API'], ['kv', '🏬', 'KiotViet'], ['vps', '🌐', 'VPS'], ['vault', '🖥', 'Máy từ xa'], ['sess', '📋', 'Phiên'], ['bot', '💬', 'Bot Telegram'], ['zcn', '📱', 'Zalo cá nhân'], ['zbot', '🟦', 'Bot Zalo'], ['mem', '🧠', 'Bộ nhớ của AI'], ['net', '📶', 'Mạng'], ['proj', '📁', 'Dự án'], ['dbk', '💾', 'Sao lưu ngoài'], ['usg', '📊', 'Chi phí AI'], ['aud', '🧾', 'Nhật ký'], ['board', '🎛', 'Bảng điều khiển bot'], ['studio', '🎨', 'Xưởng sáng tạo'], ['watch', '👁', 'Màn hình AI'], ['conn', '🧩', 'Kết nối và kỹ năng'],['flt', '🖥️', 'Đội máy'], ['dev', '📷', 'Thiết bị'], ['cloud', '🗄️', 'Kho tệp riêng'], ['link', '☁️', 'Kết nối (OneDrive, Tailscale)'], ['sys', '🛠️', 'Hệ thống']];
   var cur = 'overview', main = document.getElementById('main'), timer = null;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function api(method, path, body) {
@@ -478,6 +478,50 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
         if (!r.configured) return set('<h2>Bot Telegram</h2><div class="banner">Máy chưa cấu hình xong. Hoàn tất trình hướng dẫn lần đầu.</div>');
         set('<h2>Bot Telegram</h2><div id="agp"></div>');
         renderAgents();
+      }).catch(fail);
+    },
+    zcn: function () {
+
+      function stopPoll() { if (timer) { clearInterval(timer); timer = null; } }
+      function chip(on, yes, no) { return on ? '<span class="ok">● ' + yes + '</span>' : '<span class="mute">○ ' + no + '</span>'; }
+      api('GET', 'zalocn').then(function (r) {
+        var h = '<h2>Zalo cá nhân của từng bot</h2><p class="mute">Mỗi bot là <b>một tài khoản Zalo riêng</b> (Chrome riêng, hạn mức riêng, chạy song song, không lẫn nhau). Bấm <b>Đăng nhập Zalo</b> để bot hiện mã QR, rồi quét bằng điện thoại của tài khoản Zalo muốn gắn vào bot đó. Mặc định chế độ <b>Tự động</b>.</p>';
+        r.accounts.forEach(function (a) {
+          var k = esc(a.key), lg = a.login || {}, st = lg.state;
+          var lgTxt = st === 'loggedin' ? '<span class="ok">● Đã đăng nhập' + (lg.n ? ' (' + lg.n + ' hội thoại)' : '') + '</span>' : st === 'qr' ? '<span class="bad">● Đang chờ quét mã QR</span>' : st === 'wait' || st === 'running' ? '<span class="mute">… đang mở Zalo</span>' : st === 'error' ? '<span class="bad">● ' + esc(lg.error || 'Lỗi') + '</span>' : '<span class="mute">○ Chưa kiểm tra đăng nhập</span>';
+          h += '<div class="card" data-bot="' + k + '"><h3>' + esc(a.name) + ' <span class="mute">(' + k + ')</span></h3>' +
+            '<p>' + chip(a.enabled, 'Trợ lý Zalo BẬT', 'Trợ lý Zalo TẮT') + ' · ' + (a.mode === 'tudong' ? '🤖 Tự động' : '✍️ Nháp (anh duyệt từng tin)') + ' · ' + chip(a.watch, 'Tự canh tin mới BẬT', 'Tự canh TẮT') + ' · ' + lgTxt + '</p>' +
+            '<p class="mute">Đã gửi ' + a.sentHour + ' tin/giờ, ' + a.sentDay + ' tin/24 giờ (hạn mức ' + a.perHour + '/giờ, ' + a.perDay + '/ngày) · khung giờ trực ' + esc(a.from) + '–' + esc(a.to) + ' · chặn ' + a.blocked + ' · nháp chờ duyệt ' + a.pending + '</p>' +
+            '<div class="row"><button class="b p" data-act="login">📱 Đăng nhập Zalo (lấy mã QR)</button>' +
+            '<button class="b" data-act="onoff">' + (a.enabled ? 'Tắt trợ lý Zalo' : 'Bật trợ lý Zalo') + '</button>' +
+            '<button class="b" data-act="mode">' + (a.mode === 'tudong' ? 'Chuyển sang Nháp' : 'Chuyển sang Tự động') + '</button>' +
+            '<button class="b" data-act="watch">' + (a.watch ? 'Tắt tự canh' : 'Bật tự canh tin mới') + '</button></div>' +
+            '<div class="row" style="margin-top:8px"><label>Giờ trực từ <input type="time" data-f="from" value="' + esc(a.from) + '"></label><label>đến <input type="time" data-f="to" value="' + esc(a.to) + '"></label>' +
+            '<label>Tối đa <input type="number" min="1" max="120" style="width:70px" data-f="perHour" value="' + a.perHour + '"> tin/giờ</label><label><input type="number" min="1" max="1000" style="width:80px" data-f="perDay" value="' + a.perDay + '"> tin/ngày</label><button class="b" data-act="limits">Lưu</button></div>' +
+            '<div class="qr" style="margin-top:10px"></div></div>';
+        });
+        h += '<p class="mute">⚠️ Zalo không cho phép tự động hóa tài khoản cá nhân: có thể bị khóa tạm hoặc đòi xác minh — anh tự chịu rủi ro. Các tài khoản dùng chung một IP nhà mạng; nên mở dần từng tài khoản và theo dõi. Mỗi Zalo ăn khoảng 0,5–1 GB RAM. Tin có mật khẩu/OTP/số thẻ luôn chờ anh duyệt.</p>';
+        set(h);
+        [].forEach.call(main.querySelectorAll('.card[data-bot]'), function (card) {
+          var bot = card.getAttribute('data-bot'), acc = null; r.accounts.forEach(function (x) { if (x.key === bot) acc = x; });
+          function save(patch, msg) { api('POST', 'zalocn/set', { bot: bot, patch: patch }).then(function () { toast(msg || 'Đã lưu'); render(); }).catch(fail); }
+          function show(j) { var q = card.querySelector('.qr'); if (!q) return; if (j.state === 'qr' && j.image) q.innerHTML = '<img src="' + j.image + '" alt="Mã QR Zalo" style="max-width:100%;width:520px;border:1px solid #ccd;border-radius:8px"><p class="mute">Mở Zalo trên điện thoại → quét mã QR này. Quét xong chờ vài giây, trang tự báo đã đăng nhập. Mã hết hạn sau vài phút (bấm lại nút để lấy mã mới).</p>'; else if (j.state === 'loggedin') { q.innerHTML = '<span class="ok">✅ Đã đăng nhập Zalo' + (j.n ? ' (' + j.n + ' hội thoại)' : '') + '.</span>'; stopPoll(); } else if (j.state === 'error') { q.innerHTML = '<span class="bad">' + esc(j.error || 'Không mở được Zalo') + '</span>'; stopPoll(); } else q.innerHTML = '<span class="mute">Đang mở Zalo trong Chrome của bot, chờ vài giây…</span>'; }
+          [].forEach.call(card.querySelectorAll('button[data-act]'), function (btn) {
+            btn.onclick = function () {
+              var act = btn.getAttribute('data-act');
+              if (act === 'onoff') return save({ enabled: !acc.enabled }, acc.enabled ? 'Đã tắt trợ lý Zalo' : 'Đã bật trợ lý Zalo');
+              if (act === 'mode') return save({ mode: acc.mode === 'tudong' ? 'nhap' : 'tudong' }, 'Đã đổi chế độ');
+              if (act === 'watch') return save({ watch: !acc.watch }, acc.watch ? 'Đã tắt tự canh' : 'Đã bật tự canh');
+              if (act === 'limits') { var p = {}; [].forEach.call(card.querySelectorAll('input[data-f]'), function (i) { p[i.getAttribute('data-f')] = i.value; }); return save(p, 'Đã lưu khung giờ và hạn mức'); }
+              if (act === 'login') {
+                stopPoll(); show({ state: 'wait' });
+                api('POST', 'zalocn/login', { bot: bot }).then(function () {
+                  var n = 0; timer = setInterval(function () { n++; if (n > 45) { stopPoll(); var q = card.querySelector('.qr'); if (q) q.innerHTML = '<span class="bad">Hết thời gian chờ. Bot có đang chạy không? Thử lại.</span>'; return; } api('GET', 'zalocn/login?bot=' + encodeURIComponent(bot)).then(show).catch(function () {}); }, 2000);
+                }).catch(fail);
+              }
+            };
+          });
+        });
       }).catch(fail);
     },
     zbot: function () {

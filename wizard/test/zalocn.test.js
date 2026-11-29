@@ -1,0 +1,87 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { createZaloAccounts } = require('../lib/zalocn');
+const { createLoginPoller, REQ, RES, PNG } = require('../../orchestrator/src/zaloLogin');
+const { createBotBoard } = require('../lib/botboard');
+
+function setup() {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'zcn-'));
+  const main = path.join(root, 'main'), agents = path.join(root, 'agents');
+  const board = createBotBoard({ mainDataDir: main, agentsHome: agents });
+  const chowned = [];
+  const z = createZaloAccounts({ target: (k) => board.target(k), now: () => 1e12, chown: (p, u) => chowned.push([p, u]) });
+  return { root, main, agents, board, z, chowned };
+}
+
+test('Zalo cá nhân: mỗi bot một tài khoản riêng, mặc định TỰ ĐỘNG, đọc đúng tệp của từng bot', () => {
+  const S = setup();
+  const l = S.z.list([{ key: 'main', name: 'Bot quản lý' }, { key: 'a1', name: 'Bot bán hàng' }]);
+  assert.equal(l.length, 2);
+  assert.equal(l[0].mode, 'tudong'); assert.equal(l[1].mode, 'tudong');
+  assert.equal(l[0].enabled, false);
+  S.z.set('a1', { enabled: true, mode: 'nhap' });
+  const after = S.z.list([{ key: 'main', name: 'Bot quản lý' }, { key: 'a1', name: 'Bot bán hàng' }]);
+  assert.equal(after[1].enabled, true); assert.equal(after[1].mode, 'nhap');
+  assert.equal(after[0].enabled, false, 'bot khác không bị ảnh hưởng');
+  assert.ok(fs.existsSync(path.join(S.agents, 'a1', 'data', 'zalo.json')), 'ghi vào thư mục dữ liệu của đúng bot');
+  assert.ok(!fs.existsSync(path.join(S.main, 'zalo.json')));
+  assert.ok(S.chowned.some(([p, u]) => p.endsWith(path.join('a1', 'data', 'zalo.json')) && u === 'agentos-a1'), 'chuyển chủ cho bot đọc/ghi được');
+});
+
+test('Zalo cá nhân: kiểm giá trị (giờ trực, hạn mức), tự canh bật thì làm mới mốc, tệp cũ NHÁP chuyển TỰ ĐỘNG một lần', () => {
+  const S = setup();
+  S.z.set('main', { from: '07:00', to: '02:00', perHour: 10, perDay: 50 });
+  const v = S.z.list()[0];
+  assert.equal(v.from, '07:00'); assert.equal(v.to, '02:00'); assert.equal(v.perHour, 10); assert.equal(v.perDay, 50);
+  assert.throws(() => S.z.set('main', { from: '08:00', to: '08:00' }), /Khung giờ/);
+  assert.throws(() => S.z.set('main', { from: 'abc' }), /Khung giờ/);
+  assert.throws(() => S.z.set('main', { perHour: 0 }), /từ 1 đến 120/);
+  assert.throws(() => S.z.set('main', { perDay: 5 }), /mỗi ngày/);
+  assert.throws(() => S.z.set('main', { mode: 'la' }), /Chế độ/);
+  assert.equal(S.z.list()[0].from, '07:00', 'lệnh sai không làm đổi gì');
+  S.z.set('main', { watch: true, watchAct: 'bao' });
+  const c = JSON.parse(fs.readFileSync(path.join(S.main, 'zalo.json'), 'utf8'));
+  assert.equal(c.watch, true); assert.equal(c.watchBase, false); assert.equal(c.watchAct, 'bao');
+  // tệp cũ chưa có autoMig đang để nháp → hiện TỰ ĐỘNG
+  fs.writeFileSync(path.join(S.main, 'zalo.json'), JSON.stringify({ enabled: true, mode: 'nhap' }));
+  assert.equal(S.z.list()[0].mode, 'tudong');
+  assert.throws(() => S.z.set('../x', {}), /không hợp lệ/);
+});
+
+test('Zalo cá nhân: xin mã QR → bot nhận tệp yêu cầu, chụp ảnh, trang Cài đặt thấy ảnh; đã đăng nhập thì báo; lỗi thì báo lỗi', async () => {
+  const S = setup();
+  fs.mkdirSync(path.join(S.agents, 'a2', 'data'), { recursive: true });
+  const dir = path.join(S.agents, 'a2', 'data');
+  let result = { loggedIn: false }, saw = null;
+  const poller = createLoginPoller({ dir, now: () => 5, loginShot: async (f) => { saw = f; if (!result.loggedIn) fs.writeFileSync(f, Buffer.from('PNGDATA')); return result; } });
+  assert.deepEqual(await poller.tick(), { skipped: 'none' });
+  S.z.requestLogin('a2');
+  assert.equal(S.z.loginState('a2').state, 'wait');
+  assert.ok(fs.existsSync(path.join(dir, REQ)));
+  assert.deepEqual(await poller.tick(), { qr: true });
+  assert.equal(saw, path.join(dir, PNG)); assert.ok(!fs.existsSync(path.join(dir, REQ)), 'yêu cầu chỉ xử lý một lần');
+  const st = S.z.loginState('a2');
+  assert.equal(st.state, 'qr'); assert.match(st.image, /^data:image\/png;base64,/);
+  // đã đăng nhập
+  result = { loggedIn: true, n: 9 }; S.z.requestLogin('a2'); await poller.tick();
+  const ok = S.z.loginState('a2'); assert.equal(ok.state, 'loggedin'); assert.equal(ok.n, 9); assert.equal(ok.image, null);
+  assert.ok(!fs.existsSync(path.join(dir, PNG)));
+  assert.equal(S.z.list([{ key: 'a2', name: 'x' }])[0].login.state, 'loggedin');
+  // lỗi Chrome
+  const bad = createLoginPoller({ dir, now: () => 6, loginShot: async () => { throw new Error('không nối được Chrome\nchi tiết'); } });
+  S.z.requestLogin('a2'); assert.deepEqual(await bad.tick(), { error: 'không nối được Chrome' });
+  const er = S.z.loginState('a2'); assert.equal(er.state, 'error'); assert.match(er.error, /không nối được Chrome/);
+});
+
+test('Zalo cá nhân: trang Cài đặt có tab "Zalo cá nhân" và các đường API', () => {
+  const html = fs.readFileSync(path.join(__dirname, '..', 'settings', 'index.html'), 'utf8');
+  assert.match(html, /\['zcn', '📱', 'Zalo cá nhân'\]/);
+  assert.match(html, /zcn: function \(\)/);
+  assert.match(html, /zalocn\/login/);
+  const srv = fs.readFileSync(path.join(__dirname, '..', 'settings', 'server.js'), 'utf8');
+  for (const r of ["'GET /api/zalocn'", "'POST /api/zalocn/set'", "'POST /api/zalocn/login'", "'GET /api/zalocn/login'"]) assert.ok(srv.includes(r), r);
+});

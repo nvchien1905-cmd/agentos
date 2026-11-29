@@ -1,0 +1,70 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { makeStore } = require('../../orchestrator/src/zalo');
+const { REQ, RES, PNG } = require('../../orchestrator/src/zaloLogin');
+
+// ZALO CÁ NHÂN CỦA TỪNG BOT (Cài đặt → Zalo cá nhân). Mỗi bot (bot quản lý + mỗi bot phụ) là một tiến trình riêng với zalo.json, hồ sơ Chrome, hạn mức riêng = một tài khoản Zalo.
+// Trang Cài đặt chạy bằng root nên đọc/ghi được tệp cấu hình Zalo của mọi bot; bot đọc lại tệp ở mỗi lần dùng nên đổi có hiệu lực ngay, không cần khởi động lại.
+function createZaloAccounts(o) {
+  o = o || {};
+  const target = o.target;                                    // (key) -> { key, dataDir, owner }
+  const now = o.now || Date.now;
+  const chown = o.chown || (() => {});
+  const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
+  const store = (t) => makeStore(path.join(t.dataDir, 'zalo.json'), now);
+  const readJson = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return null; } };
+
+  function loginView(t) {
+    if (fs.existsSync(path.join(t.dataDir, REQ))) return { state: 'wait' };
+    const r = readJson(path.join(t.dataDir, RES));
+    if (!r) return { state: 'none' };
+    return { state: r.state, at: r.at, n: r.n || 0, error: r.error || '' };
+  }
+  function view(t, name) {
+    const c = store(t).load(), tt = now();
+    const h = (c.history || []).filter((x) => tt - x.at < 3600000).length, d = (c.history || []).filter((x) => tt - x.at < 86400000).length;
+    return { key: t.key, name: name || t.key, enabled: !!c.enabled, mode: c.mode, watch: !!c.watch, watchAct: c.watchAct, from: hhmm(c.from), to: hhmm(c.to),
+      perHour: c.perHour, perDay: c.perDay, sentHour: h, sentDay: d, blocked: (c.block || []).length, pending: (c.pending || []).filter((p) => p.state === 'cho').length, login: loginView(t) };
+  }
+  function list(bots) { return (bots || [{ key: 'main', name: 'Bot quản lý' }]).map((b) => view(target(b.key), b.name)); }
+
+  const parseHour = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '')); if (!m) return null; const v = Number(m[1]) * 60 + Number(m[2]); return Number(m[1]) <= 24 && Number(m[2]) < 60 && v <= 1440 ? v : null; };
+  function set(key, patch) {
+    const t = target(key); patch = patch || {};
+    fs.mkdirSync(t.dataDir, { recursive: true });
+    store(t).mut((c) => {
+      if (patch.enabled !== undefined) { c.enabled = !!patch.enabled; if (!c.enabled) c.grants = []; else if (!c.since) c.since = now(); }
+      if (patch.mode !== undefined) { if (patch.mode !== 'tudong' && patch.mode !== 'nhap') throw new Error('Chế độ không hợp lệ'); c.mode = patch.mode; }
+      if (patch.watch !== undefined) { const on = !!patch.watch; if (on && !c.watch) { c.watchSeen = {}; c.watchBase = false; } c.watch = on; }
+      if (patch.watchAct !== undefined) { if (patch.watchAct !== 'ai' && patch.watchAct !== 'bao') throw new Error('Kiểu tự canh không hợp lệ'); c.watchAct = patch.watchAct; }
+      if (patch.from !== undefined || patch.to !== undefined) {
+        const a = patch.from !== undefined ? parseHour(patch.from) : c.from, b = patch.to !== undefined ? parseHour(patch.to) : c.to;
+        if (a == null || b == null || a === b) throw new Error('Khung giờ trực không hợp lệ (giờ bắt đầu khác giờ kết thúc, dạng 07:00)');
+        c.from = a; c.to = b;
+      }
+      if (patch.perHour !== undefined) { const n = Math.round(Number(patch.perHour)); if (!(n >= 1 && n <= 120)) throw new Error('Số tin mỗi giờ phải từ 1 đến 120'); c.perHour = n; if (c.perDay < n) c.perDay = n; }
+      if (patch.perDay !== undefined) { const n = Math.round(Number(patch.perDay)); if (!(n >= c.perHour && n <= 1000)) throw new Error('Số tin mỗi ngày phải từ số tin mỗi giờ đến 1000'); c.perDay = n; }
+      c.autoMig = 2;
+    });
+    try { chown(path.join(t.dataDir, 'zalo.json'), t.owner); } catch (e) { /* bỏ qua */ }
+    return view(t, key);
+  }
+  function requestLogin(key) {
+    const t = target(key);
+    fs.mkdirSync(t.dataDir, { recursive: true });
+    for (const n of [RES, PNG]) { try { fs.unlinkSync(path.join(t.dataDir, n)); } catch (e) { /* chưa có */ } }
+    const f = path.join(t.dataDir, REQ); fs.writeFileSync(f, JSON.stringify({ at: now() }), { mode: 0o644 });
+    try { chown(f, t.owner); } catch (e) { /* bỏ qua */ }
+    return { ok: true };
+  }
+  function loginState(key) {
+    const t = target(key), v = loginView(t);
+    let image = null;
+    if (v.state === 'qr') { try { const b = fs.readFileSync(path.join(t.dataDir, PNG)); if (b.length < 3 * 1024 * 1024) image = 'data:image/png;base64,' + b.toString('base64'); } catch (e) { /* chưa có ảnh */ } }
+    return Object.assign(v, { image });
+  }
+  return { list, set, requestLogin, loginState, view };
+}
+
+module.exports = { createZaloAccounts };

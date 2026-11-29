@@ -242,4 +242,4 @@ function consumeGrant(file, t) {
 }
 const isEnabled = (file) => { try { return !!JSON.parse(fs.readFileSync(file, 'utf8')).enabled; } catch (e) { return false; } };
 
-module.exports = { createZalo, decide, consumeGrant, isEnabled, defaults, inHours, cleanName, MARK_SEND, MARK_READ, READ_INTERACT, BROWSER_INTERACT, MAX_INTERACT, SENSITIVE_OUT };
+module.exports = { createZalo, makeStore, decide, consumeGrant, isEnabled, defaults, inHours, cleanName, MARK_SEND, MARK_READ, READ_INTERACT, BROWSER_INTERACT, MAX_INTERACT, SENSITIVE_OUT };

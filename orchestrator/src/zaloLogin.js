@@ -1,0 +1,40 @@
+'use strict';
+const fs = require('fs');
+const path = require('path');
+
+// ĐĂNG NHẬP ZALO TỪ TRANG CÀI ĐẶT. Trang Cài đặt (chạy bằng root) KHÔNG nối được vào Chrome của từng bot (mỗi bot một tiến trình, một hồ sơ Chrome riêng, dữ liệu cô lập),
+// nên nó thả TỆP YÊU CẦU vào thư mục dữ liệu của đúng bot; bot này (vòng kiểm tra vài giây một lần) mở Zalo Web trong Chrome RIÊNG của mình, chụp ảnh trang mã QR
+// và ghi kết quả ra zalo-login.json + zalo-login.png để trang Cài đặt hiển thị. Không có mật khẩu nào đi qua đây: chủ máy tự quét QR bằng điện thoại.
+const REQ = 'zalo-login-request.json', RES = 'zalo-login.json', PNG = 'zalo-login.png';
+
+function createLoginPoller(o) {
+  o = o || {};
+  const dir = o.dir, now = o.now || Date.now, log = o.log || (() => {});
+  const every = o.everyMs || 4000;
+  let busy = false, timer = null;
+  const write = (obj) => { try { const f = path.join(dir, RES), t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(obj), { mode: 0o644 }); fs.renameSync(t, f); } catch (e) { log('zaloLogin: không ghi được kết quả: ' + e.message); } };
+  async function tick() {
+    if (busy) return { skipped: 'busy' };
+    const req = path.join(dir, REQ);
+    if (!fs.existsSync(req)) return { skipped: 'none' };
+    busy = true;
+    try {
+      try { fs.unlinkSync(req); } catch (e) { return { skipped: 'no-delete' }; }                 // không xóa được thì không xử lý (tránh lặp vô hạn)
+      write({ state: 'running', at: now() });
+      try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* chưa có */ }
+      try {
+        const r = await o.loginShot(path.join(dir, PNG));
+        if (r && r.loggedIn) { try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* đã xóa */ } write({ state: 'loggedin', at: now(), n: r.n || 0 }); return { loggedIn: true }; }
+        write({ state: 'qr', at: now() }); return { qr: true };
+      } catch (e) {
+        const m = String((e && e.message) || e).split('\n')[0].slice(0, 200);
+        write({ state: 'error', at: now(), error: m }); return { error: m };
+      }
+    } finally { busy = false; }
+  }
+  function start() { if (timer) return; timer = setInterval(() => { tick().catch(() => {}); }, every); if (timer.unref) timer.unref(); }
+  function stop() { if (timer) { clearInterval(timer); timer = null; } }
+  return { tick, start, stop };
+}
+
+module.exports = { createLoginPoller, REQ, RES, PNG };

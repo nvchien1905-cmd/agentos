@@ -896,3 +896,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Mỗi bot (bot chính và mỗi agent `/daily`) là một tiến trình riêng: tệp `zalo.json` riêng, hồ sơ Chrome riêng, bộ tự canh riêng, hạn mức/khung giờ/danh sách chặn riêng → một bot = một tài khoản Zalo, chạy song song, không lẫn nhau. Không cần máy ảo hay IP riêng.
 - Chế độ mặc định của mọi tài khoản là TỰ ĐỘNG; tệp cũ đang để NHÁP chuyển sang TỰ ĐỘNG đúng một lần (`autoMig`), sau đó `/zalo nhap` vẫn đổi lại và được giữ. Hàng rào cũ giữ nguyên: khung giờ, hạn mức giờ/ngày, nhịp, danh sách chặn, tin có mật khẩu/OTP/số thẻ luôn chờ chủ máy duyệt.
 - `/zalo dangnhap`: bot tự mở Zalo Web trong Chrome RIÊNG của nó và gửi ảnh mã QR của đúng tab đó (không dùng màn hình chung nên không lẫn giữa các bot); gõ lại để kiểm tra đã đăng nhập chưa.
+
+## 2026.11.29.4 — Tab "Zalo cá nhân" trong Cài đặt AgentOS
+- Cài đặt → **Zalo cá nhân**: mỗi bot một thẻ — trạng thái (bật/tắt, Tự động/Nháp, tự canh, đã đăng nhập chưa), số tin đã gửi so với hạn mức, nút bật/tắt, đổi chế độ, tự canh, khung giờ trực, hạn mức, và nút **Đăng nhập Zalo (lấy mã QR)**.
+- Cài đặt (root) đọc/ghi `zalo.json` của từng bot (bot đọc lại ở mỗi lần dùng nên có hiệu lực ngay). Mã QR: Cài đặt thả tệp yêu cầu `zalo-login-request.json` vào thư mục dữ liệu của đúng bot; bot (zaloLogin.js, vòng 4 giây) mở Zalo Web trong Chrome RIÊNG của nó, chụp ảnh ra `zalo-login.png` + `zalo-login.json`; trang hiển thị ảnh và tự báo khi đã đăng nhập. Không mật khẩu nào đi qua.

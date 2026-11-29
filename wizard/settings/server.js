@@ -199,6 +199,8 @@ function createSettings(o) {
     mainDataDir: o.boardMainDir, agentsHome: o.boardAgentsHome, onedriveDir: o.onedriveDir, mainWorkdir: () => envVal(readEnv() || '', 'WORKDIR') || '/var/lib/agentos/work',
     chown: (p, user) => { try { cp.execFileSync('chown', [user + ':' + (user === 'agentos' ? 'agentos' : user), p]); } catch (e) { /* bỏ qua */ } },
   }));
+  let zaloCnInst = null;
+  const zaloCnLib = () => zaloCnInst || (zaloCnInst = require('../lib/zalocn').createZaloAccounts({ target: (k) => boardLib().target(k), chown: (p, user) => { try { cp.execFileSync('chown', [user + ':' + user, p]); } catch (e) { /* bỏ qua */ } } }));
   const botKey = (ctx) => String(ctx.query.get('bot') || 'main');
   // Xưởng sáng tạo: tạo ảnh bằng AI + soạn Word/Excel/PDF/PowerPoint chỉnh bằng giao diện (wizard/lib/studio.js). Khóa API lấy từ tệp cấu hình ở mỗi lần gọi.
   let studioInst = null;
@@ -980,6 +982,11 @@ function createSettings(o) {
     async 'POST /api/google/start'(b) { const r = googleAuth.start({ write: !!b.write, redirectUri: googleBase() + '/google/callback' }); if (!r.ok) throw new Error(r.error); return { url: r.url }; },
     async 'POST /api/google/disconnect'(b) { if (b.confirm !== true) throw new Error('Cần xác nhận'); await googleAuth.revoke(); if (b.removeClient === true) googleAuth.removeClient(); plugLib(); try { connLib().remove('google'); } catch (e) { /* chưa thêm */ } fixConnOwner(); return googleOut(); },
     // ---- Bảng điều khiển bot: lệnh đã nhận, kết quả, thành quả, đánh giá AI, dạy bot, tài liệu lưu trữ ----
+    // Zalo cá nhân của từng bot (wizard/lib/zalocn.js): xem/đổi cấu hình, lấy mã QR đăng nhập (thả tệp yêu cầu cho đúng bot)
+    async 'GET /api/zalocn'() { const l = await botsLib().list().catch(() => ({ agents: [] })); return { accounts: zaloCnLib().list(boardLib().bots(l.agents)) }; },
+    async 'POST /api/zalocn/set'(b) { return zaloCnLib().set(String(b.bot || 'main'), b.patch || {}); },
+    async 'POST /api/zalocn/login'(b) { return zaloCnLib().requestLogin(String(b.bot || 'main')); },
+    async 'GET /api/zalocn/login'(b, ctx) { return zaloCnLib().loginState(botKey(ctx)); },
     async 'GET /api/board/bots'() { const l = await botsLib().list().catch(() => ({ agents: [] })); return { bots: boardLib().bots(l.agents) }; },
     async 'GET /api/board/jobs'(b, ctx) { return boardLib().list(botKey(ctx), { status: ctx.query.get('status'), before: ctx.query.get('before'), limit: ctx.query.get('limit') }); },
     async 'GET /api/board/job'(b, ctx) { return boardLib().detail(botKey(ctx), ctx.query.get('id')); },

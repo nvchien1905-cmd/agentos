@@ -885,3 +885,6 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.27.1 — Gặp CAPTCHA/OTP: AI dừng, nhờ chủ máy làm rồi tiếp tục (KHÔNG vượt)
 - Công cụ mới `ask_human` (agentos_cmd, chỉ việc của chủ máy): AI KHÔNG giải/vượt CAPTCHA, OTP, xác minh robot. Nó dừng tại chỗ, nhắn chủ máy (Telegram/Zalo) nêu rõ cần làm gì kèm nút "Em xong rồi, làm tiếp" / "Bỏ qua, dừng việc này"; chờ tối đa 12 phút (dưới hạn im lặng 15 phút). Bấm xong → AI kiểm tra lại trang và làm tiếp TRONG CÙNG việc; hết giờ/bỏ qua → dừng và báo.
 - AI được dặn dùng lại hồ sơ trình duyệt đã đăng nhập, không mở nhiều phiên đăng nhập liên tiếp (giảm bị hỏi CAPTCHA).
+
+## 2026.11.29.1 — Hệ điều hành mặc định gõ tiếng Việt
+- IBus nạp Unikey ĐỨNG ĐẦU danh sách (`preload-engines`/`engines-order` = Unikey, rồi bàn phím Anh) nên đăng nhập là gõ Telex tiếng Việt ngay; Ctrl+Space hoặc Super+Space để chuyển sang gõ Anh. Lúc đăng nhập tập lệnh `agentos-ibus-start` còn đặt Unikey làm bộ gõ ĐANG DÙNG (đã thử trên máy ảo: `ibus engine` = Unikey). Áp dụng cho bản cài mới và qua cập nhật (agentos-desktop-setup chạy lại trong apply.sh).

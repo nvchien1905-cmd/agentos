@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.27.1",
-  "file": "agentos-update-2026.11.27.1.tar.gz",
-  "size": 682635,
-  "sha256": "541a49c7ba1d470ecd65a976b751278309c1976a3bca1ad82cb8bd904253f262",
-  "date": "2026-11-26",
-  "notes": "Gặp CAPTCHA/OTP: AI dừng nhờ chủ máy làm rồi tiếp tục"
+  "version": "2026.11.29.1",
+  "file": "agentos-update-2026.11.29.1.tar.gz",
+  "size": 682844,
+  "sha256": "4a9a3e2e543561487f81b24b69567138e84b716ee50ac2086512185550054c5d",
+  "date": "2026-11-29",
+  "notes": "Hệ điều hành mặc định gõ tiếng Việt (Unikey Telex bật sẵn khi đăng nhập; Ctrl+Space chuyển Anh/Việt)"
 }

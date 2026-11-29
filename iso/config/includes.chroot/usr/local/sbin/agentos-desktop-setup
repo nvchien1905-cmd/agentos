@@ -1,6 +1,6 @@
 #!/bin/sh
 # Tiện ích máy tính để bàn (chạy bằng root, chạy lại nhiều lần không hại). Dùng cho: hook dựng ISO và apply.sh của bản cập nhật.
-#   - Gõ tiếng Việt: ibus + ibus-unikey (UniKey bản Windows KHÔNG chạy trên Linux), bật sẵn Telex; đổi kiểu gõ: Ctrl+Space hoặc Super+Space.
+#   - Gõ tiếng Việt: ibus + ibus-unikey (UniKey bản Windows KHÔNG chạy trên Linux), bật sẵn Telex VÀ MẶC ĐỊNH gõ tiếng Việt khi đăng nhập (Unikey đứng đầu danh sách); chuyển Anh/Việt: Ctrl+Space hoặc Super+Space.
 #   - Giải nén: xarchiver + thunar-archive-plugin (chuột phải tệp .zip/.7z/.rar -> "Giải nén tại đây"), unzip/7z/unar cho dòng lệnh.
 #   - Ứng dụng Claude / ChatGPT dạng cửa sổ web riêng (Linux không có bản chính thức) trên màn hình chính.
 set -e
@@ -45,8 +45,8 @@ mkdir -p /etc/dconf/profile /etc/dconf/db/local.d
 grep -q '^system-db:local' /etc/dconf/profile/user || echo 'system-db:local' >> /etc/dconf/profile/user
 cat > /etc/dconf/db/local.d/00-agentos-ibus <<'EOF'
 [desktop/ibus/general]
-preload-engines=['xkb:us::eng', 'Unikey']
-engines-order=['xkb:us::eng', 'Unikey']
+preload-engines=['Unikey', 'xkb:us::eng']
+engines-order=['Unikey', 'xkb:us::eng']
 use-system-keyboard-layout=true
 
 [desktop/ibus/general/hotkey]
@@ -62,12 +62,24 @@ export QT_IM_MODULE=ibus
 export XMODIFIERS=@im=ibus
 EOF
 chmod 644 /etc/X11/Xsession.d/75agentos-ibus
+# Khởi động IBus rồi đặt Unikey làm bộ gõ ĐANG DÙNG (ibus mặc định chọn bàn phím Anh nên phải đặt tay); thử lại tới 10 giây cho tới khi IBus sẵn sàng
+cat > /usr/local/bin/agentos-ibus-start <<'EOF4'
+#!/bin/sh
+ibus-daemon -drx >/dev/null 2>&1
+i=0
+while [ $i -lt 20 ]; do
+  ibus engine Unikey >/dev/null 2>&1 && ibus engine 2>/dev/null | grep -q Unikey && break
+  i=$((i+1)); sleep 0.5
+done
+exit 0
+EOF4
+chmod 755 /usr/local/bin/agentos-ibus-start
 mkdir -p /etc/xdg/autostart
 cat > /etc/xdg/autostart/agentos-ibus.desktop <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Bộ gõ tiếng Việt (IBus)
-Exec=ibus-daemon -drx
+Exec=/usr/local/bin/agentos-ibus-start
 Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF

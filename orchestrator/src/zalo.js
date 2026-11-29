@@ -24,11 +24,12 @@ const cleanName = (s) => String(s || '').replace(/[\r\n"“”`\\|]/g, ' ').repl
 const hhmm = (d) => d.getHours() * 60 + d.getMinutes();
 const fmtHour = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const parseHour = (s) => { const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(String(s || '').trim()); return m && Number(m[1]) <= 24 ? Number(m[1]) * 60 + Number(m[2] || 0) : null; };
-const defaults = () => ({ enabled: false, mode: 'nhap', block: [], from: 420, to: 1320, perHour: 12, perDay: 80, minGap: 30, maxGap: 90, instructions: '', history: [], grants: [], pending: [], since: 0, watch: false, watchEvery: 120, watchAct: 'ai', watchMaxAi: 6, watchSeen: {} });
+const defaults = () => ({ enabled: false, mode: 'tudong', autoMig: 2, block: [], from: 420, to: 1320, perHour: 12, perDay: 80, minGap: 30, maxGap: 90, instructions: '', history: [], grants: [], pending: [], since: 0, watch: false, watchEvery: 120, watchAct: 'ai', watchMaxAi: 6, watchSeen: {} });
 
 // Đọc/ghi tệp cấu hình dùng chung giữa bộ điều phối và desk-mcp (hai tiến trình): ghi nguyên tử.
 function makeStore(file, now) {
-  const load = () => { try { return Object.assign(defaults(), JSON.parse(fs.readFileSync(file, 'utf8'))); } catch (e) { return defaults(); } };
+  // Mỗi tài khoản Zalo (mỗi bot một tệp riêng) MẶC ĐỊNH chế độ TỰ ĐỘNG (chủ máy yêu cầu 29/11/2026). Tệp cũ đang để NHÁP chuyển sang TỰ ĐỘNG đúng MỘT lần (autoMig); sau đó /zalo nhap vẫn đổi lại được và được tôn trọng.
+  const load = () => { try { const p = JSON.parse(fs.readFileSync(file, 'utf8')), c = Object.assign(defaults(), p); if ((p.autoMig || 0) < 2) { c.mode = 'tudong'; c.autoMig = 2; } return c; } catch (e) { return defaults(); } };
   const save = (c) => { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(c, null, 1), { mode: 0o600 }); fs.renameSync(t, file); };
   const mut = (fn) => { const c = load(); const r = fn(c); save(c); return r; };
   return { load, save, mut, now };
@@ -171,7 +172,7 @@ function createZalo(o) {
     if (sub === 'bat') {
       st.mut((c) => { c.enabled = true; c.since = now(); if (/^tu ?dong$/.test(noAccent(rest))) c.mode = 'tudong'; else if (noAccent(rest) === 'nhap') c.mode = 'nhap'; });
       return '🟢 Đã BẬT trợ lý Zalo (chế độ ' + (st.load().mode === 'tudong' ? 'TỰ ĐỘNG' : 'NHÁP') + ').\n⚠️ Zalo không cho phép tự động hóa tài khoản cá nhân: có thể bị khóa tạm hoặc đòi xác minh — anh tự chịu rủi ro này. Để an toàn bot gõ chậm như người, giữ hạn mức ' + st.load().perHour + ' tin/giờ, tin nhạy cảm luôn chờ anh duyệt.\n' +
-        'Bước tiếp: 1) /zalo dangnhap (đăng nhập Zalo Web một lần)  2) /zalo tudong nếu muốn AI tự gửi (mặc định NHÁP).\nBây giờ anh chỉ cần nhắn bình thường: "nhắn nhóm Phương Đình: …", "trả lời tin Zalo mới giúp anh".';
+        'Bước tiếp: /zalo dangnhap (đăng nhập Zalo Web của bot này một lần, em gửi ảnh mã QR). Mặc định chế độ TỰ ĐỘNG; muốn tự duyệt từng tin: /zalo nhap.\nBây giờ anh chỉ cần nhắn bình thường: "nhắn nhóm Phương Đình: …", "trả lời tin Zalo mới giúp anh".';
     }
     if (sub === 'tat') { st.mut((c) => { c.enabled = false; c.grants = []; }); return '⚪ Đã TẮT trợ lý Zalo; mọi phiếu gửi đang chờ bị hủy.'; }
     if (sub === 'tudong') { st.mut((c) => { c.mode = 'tudong'; }); return '🤖 Chế độ TỰ ĐỘNG: AI tự soạn và tự gửi (vẫn theo hạn mức, khung giờ, danh sách chặn; tin có mật khẩu/OTP/số thẻ chờ anh duyệt). Quay lại nháp: /zalo nhap.' + (st.load().enabled ? '' : '\n(Trợ lý đang TẮT — bật bằng /zalo bat.)'); }
@@ -191,7 +192,16 @@ function createZalo(o) {
     if (sub === 'gio') { const g = /^(\d{1,2}(?::\d{2})?)\s*[-–]\s*(\d{1,2}(?::\d{2})?)$/.exec(rest); const a = g && parseHour(g[1]), b = g && parseHour(g[2]); if (a == null || b == null || a === b) return 'Cách dùng: /zalo gio 7-22'; st.mut((c) => { c.from = a; c.to = b; }); return '🕖 Khung giờ trực: ' + fmtHour(a) + '–' + fmtHour(b) + ' (chủ máy ra lệnh gửi trực tiếp thì không bị khung giờ này).'; }
     if (sub === 'chidan') { if (!rest) return 'Chỉ dẫn hiện tại: ' + (st.load().instructions || '(chưa có)') + '\nĐặt: /zalo chidan <giọng điệu, thông tin được nói...>'; st.mut((c) => { c.instructions = rest.slice(0, 2000); }); return '✅ Đã lưu chỉ dẫn (' + rest.length + ' ký tự).'; }
     if (sub === 'nhatky') { const h = st.load().history || []; return h.length ? '🧾 Tin đã được cấp phiếu gửi gần đây:\n' + h.slice(-10).reverse().map((x) => '• ' + new Date(x.at).toLocaleString('vi-VN') + ' → ' + x.to + (x.by === 'chu' ? ' (anh ra lệnh)' : '') + ': ' + x.text).join('\n') : 'Chưa gửi tin nào.'; }
-    if (sub === 'dangnhap') return '🔐 Đăng nhập Zalo Web (MỘT lần): nhắn "mở Chrome cho anh đăng nhập Zalo" (hoặc /mo webbot), tự quét mã QR bằng điện thoại, xong nhắn "xong". Bot không bao giờ tự nhập mật khẩu hay mã xác minh.';
+    if (sub === 'dangnhap') {
+      const manual = '🔐 Đăng nhập Zalo Web (MỘT lần): nhắn "mở Chrome cho anh đăng nhập Zalo" (hoặc /mo webbot), tự quét mã QR bằng điện thoại, xong nhắn "xong". Bot không bao giờ tự nhập mật khẩu hay mã xác minh.';
+      if (!o.loginShot) return manual;
+      // Mỗi bot có Chrome và hồ sơ RIÊNG: em mở Zalo Web trong đúng Chrome của bot này rồi gửi ảnh mã QR của chính tab đó (không lẫn với bot khác). Anh quét bằng điện thoại của tài khoản Zalo muốn gắn vào bot này.
+      return Promise.resolve().then(() => o.loginShot()).then((r) => {
+        if (r && r.loggedIn) return '✅ Zalo Web của bot này ĐÃ đăng nhập' + (r.n ? ' (' + r.n + ' hội thoại)' : '') + (st.load().enabled ? '' : '. Bật trợ lý: /zalo bat.');
+        if (r && r.file) return { text: '🔐 Mở Zalo trên điện thoại (tài khoản muốn gắn vào bot này) → Quét mã QR bên dưới. Quét xong gõ lại /zalo dangnhap để em kiểm tra. Mã QR hết hạn sau vài phút, hết thì gõ lại lệnh này.', files: [{ path: r.file, name: 'zalo-qr.png', kind: 'photo', temp: true }] };
+        return manual;
+      }).catch((e) => manual + '\n(Em chưa tự mở được Chrome của bot: ' + String((e && e.message) || e).split('\n')[0].slice(0, 120) + ')');
+    }
     if (sub === 'gui') {
       const g = /^([^|]+)\|([\s\S]+)$/.exec(rest); if (!g) return 'Cách dùng: /zalo gui <người/nhóm nhận> | <nội dung>';
       if (!st.load().enabled) return '⚪ Trợ lý Zalo đang TẮT — bật trước: /zalo bat.';

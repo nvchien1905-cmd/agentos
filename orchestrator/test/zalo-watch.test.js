@@ -151,7 +151,7 @@ test('việc ĐỌC: chỉ được bấm/rê chuột mở hội thoại, KHÔNG
 });
 
 test('/zalo traloi: chế độ NHÁP → gửi nháp chờ ✅; chế độ TỰ ĐỘNG → hệ thống tự nhờ việc GỬI, không để lại phiếu màn hình; vẫn theo chặn/hạn mức/nhạy cảm', () => {
-  const s = setup(); s.z.command('bat');
+  const s = setup(); s.z.command('bat nhap');
   assert.match(s.z.command('traloi Chị Lan | Dạ còn ạ'), /CHỜ CHỦ DUYỆT/); assert.equal(s.jobs.length, 0);
   s.z.command('tudong'); s.adv(31000);
   assert.match(s.z.command('traloi Chị Lan | Dạ còn ạ chị'), /ĐÃ NHỜ GỬI/);
@@ -242,4 +242,21 @@ real('CHROME THẬT: extractUnread đọc đúng huy hiệu đỏ (số, 99+, ch
     const s3 = await p2.evaluate(extractUnread); assert.equal(s3.loggedOut, true); assert.equal(s3.listFound, false);
     await browser.close();
   } finally { chrome.kill('SIGKILL'); srv.close(); }
+});
+
+test('loginShot: chưa đăng nhập → chụp ảnh tab Zalo của bot (mã QR); đã đăng nhập → báo, không chụp', async () => {
+  const s = setup(); const shots = [];
+  // tab Zalo giả có thêm screenshot
+  const orig = s.snapState;
+  orig.snap = Object.assign({}, orig.snap, { loggedOut: true, listFound: false, items: [] });
+  s.w = createZaloWatch({ zalo: s.z, now: () => 1e12, endpoint: async () => 'http://x', notify: () => {}, submit: () => 1, settleMs: 0, load: () => ({ chromium: { connectOverCDP: async () => {
+    const page = { url: () => 'https://chat.zalo.me/', goto: async () => {}, waitForTimeout: async () => {}, evaluate: async () => orig.snap, screenshot: async (o) => { shots.push(o.path); } };
+    const ctx = { pages: () => [page], newPage: async () => page };
+    return { contexts: () => [ctx], newContext: async () => ctx, close: async () => {} };
+  } } }) });
+  const r = await s.w.loginShot('/tmp/qr-x.png');
+  assert.equal(r.loggedIn, false); assert.equal(r.file, '/tmp/qr-x.png'); assert.deepEqual(shots, ['/tmp/qr-x.png']);
+  orig.snap = Object.assign({}, orig.snap, { loggedOut: false, listFound: true, items: [{ name: 'A', count: 1, preview: '' }] });
+  const r2 = await s.w.loginShot('/tmp/qr-y.png');
+  assert.equal(r2.loggedIn, true); assert.equal(r2.n, 1); assert.equal(shots.length, 1, 'đã đăng nhập thì không chụp');
 });

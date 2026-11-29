@@ -700,8 +700,10 @@ async function main() {
   });
   const weblogin = createWebLogin({ file: path.join(dataDir, 'weblogin.enc'), keyFile: path.join(dataDir, '..', 'weblogin.key'), log, endpoint: () => browserHost.ensure('admin', browserProfile) });
   const vps = createVps({ botId: cfg.agentId || 'main', role: cfg.agentId ? 'ro' : 'full', file: path.join(dataDir, 'vps.json'), keyFull: path.join(dataDir, '..', 'vps-full.key'), keyRo: path.join(dataDir, '..', 'vps-ro.key'), known: path.join(dataDir, '..', 'vps-known-hosts'), log });
+  const zaloWatchRef = { v: null };
   zaloRef.v = createZalo({
     file: path.join(dataDir, 'zalo.json'), log, admin: adminChat,
+    loginShot: () => zaloWatchRef.v.loginShot(path.join(require('os').tmpdir(), 'zalo-qr-' + (cfg.agentId || 'main') + '-' + Date.now() + '.png')),
     notify: (chat, text) => tg.sendMessage(chat, text), ask: (chat, text, buttons) => tg.sendButtons(chat, text, buttons),
     // gửi sau khi chủ máy duyệt: việc "event" (luôn chế độ bảo vệ), chỉ Claude (đi qua cổng duyệt nên hạn mức thao tác có hiệu lực)
     submit: (prompt) => { if (!cfg.engineOrder.includes('claude')) throw new Error('Trợ lý Zalo cần Claude nhưng máy này chưa bật Claude.'); const id = db.addJob(adminChat(), prompt, 'claude', 'web', 'event'); setImmediate(() => crew.wake()); return id; },
@@ -716,6 +718,7 @@ async function main() {
     submit: (prompt) => { if (!cfg.engineOrder.includes('claude')) throw new Error('máy này chưa bật Claude'); const id = db.addJob(adminChat(), prompt, 'claude', 'web', 'event'); setImmediate(() => crew.wake()); return id; },
     jobActive: (id) => { const j = db.getJob(id); return !!j && ['queued', 'running', 'waiting'].includes(j.status); },
   });
+  zaloWatchRef.v = zaloWatch;
   zaloWatch.start();
   // Bot Zalo chính thức (zaloBot.js): chủ máy @nhắc bot trong nhóm Zalo → AI trả lời bằng chữ; không cần Chrome. Cần ZALOBOT_TOKEN (Cài đặt → Bot Zalo).
   const zaloBot = createZaloBot({ kvData: zaloKv, summarize: (s, u) => summarizer.run(s, u), ownerMemory: () => { const own = [...cfg.adminUserIds].find((x) => String(x).startsWith('zl:')); if (!own) return []; try { return db.recentJobs(own, 14).filter((h) => h.status !== 'cancelled').reverse().map((h) => String(h.prompt || '').split('\n[Bối cảnh')[0].split('\n[Tệp đính kèm')[0].trim()).filter((t) => t && !t.startsWith('/')).slice(-8); } catch (e) { return []; } }, core: { handle: async (m) => { let r = botRef.handle(m); if (r && typeof r.then === 'function') r = await r; await botSend(m.chat.id, r); }, callback: (cq) => botRef.handleCallback(cq), takePending: (c, t) => tg.takePending(c, t) }, inboxDir: path.join(cfg.workdir, 'inbox'), file: path.join(dataDir, 'zalobot.json'), log, runAI: runSysAI, notify: (text) => { const a = adminChat(); return a ? tg.sendMessage(a, text) : Promise.resolve(); } });

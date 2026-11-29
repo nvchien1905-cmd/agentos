@@ -96,6 +96,17 @@ function createZaloWatch(o) {
   // Zalo Web chỉ cho một tab: đóng tab canh trước khi AI vào, tick sau sẽ mở lại
   const closeTab = () => withBrowser(async (ctx) => { for (const p of ctx.pages().filter(isZaloPage)) { try { await p.close(); } catch (e) { /* đã đóng */ } } });
 
+  // Đăng nhập: mở (hoặc dùng lại) tab Zalo trong Chrome của bot này, chụp ảnh trang (mã QR) ra tệp. Đã đăng nhập thì báo loggedIn, không chụp.
+  const loginShot = (file) => withBrowser(async (ctx) => {
+    let page = ctx.pages().find(isZaloPage);
+    if (!page) { page = await ctx.newPage(); await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }); }
+    if (settleMs) await page.waitForTimeout(settleMs);
+    const s = await page.evaluate(extractUnread);
+    if (!s.loggedOut && (s.listFound || s.titleCount)) return { loggedIn: true, n: s.items.length };
+    await page.screenshot({ path: file, type: 'png' });
+    return { loggedIn: false, file };
+  });
+
   const jobBusy = () => { if (jobId == null) return false; try { return !!(o.jobActive && o.jobActive(jobId)); } catch (e) { return false; } };
 
   async function tick() {
@@ -165,7 +176,7 @@ function createZaloWatch(o) {
   function stop() { stopped = true; clearTimeout(timer); }
   const status = () => ({ running, last, jobId, aiLastHour: aiLog.filter((x) => now() - x < 3600000).length });
 
-  return { tick, start, stop, status, snapshot, closeTab };
+  return { tick, start, stop, status, snapshot, closeTab, loginShot };
 }
 
 module.exports = { createZaloWatch, extractUnread, diffUnread, ZALO_URL };

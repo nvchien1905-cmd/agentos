@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.2",
-  "file": "agentos-update-2026.11.29.2.tar.gz",
-  "size": 683748,
-  "sha256": "0ebed3fd7362b33b810f1fee229fb03001e29c166c73b97a8b15e92d7bc09ad1",
+  "version": "2026.11.29.3",
+  "file": "agentos-update-2026.11.29.3.tar.gz",
+  "size": 684543,
+  "sha256": "3872810bbacf26b7f8937f0c9c12bae1984510209b8f5511a4be6b404173b1fd",
   "date": "2026-11-29",
-  "notes": "Cập nhật hệ điều hành không làm Chrome tắt đột ngột: đóng Chrome nhẹ nhàng, nâng cấp riêng, mở lại cửa sổ Zalo (giữ đăng nhập Zalo Web)"
+  "notes": "Nhiều Zalo, mỗi bot một Zalo riêng; mặc định chế độ tự động; /zalo dangnhap gửi mã QR của đúng bot"
 }

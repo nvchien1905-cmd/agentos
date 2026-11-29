@@ -891,3 +891,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.2 — Cập nhật hệ điều hành không làm Chrome tắt đột ngột / Zalo Web mất đăng nhập
 - `agentos-os-update`: giữ gói Chrome lại khỏi đợt `dist-upgrade` chung (trước đây Chrome bị thay file khi đang chạy → chết đột ngột, hồ sơ chưa kịp lưu → Zalo Web bị đăng xuất). Sau đó, nếu Chrome có bản mới thì ĐÓNG NHẸ (SIGTERM, chờ tối đa 30 giây, không kill -9) để Chrome tự lưu cookie/phiên, nâng cấp riêng Chrome, rồi MỞ LẠI các cửa sổ ứng dụng (Zalo, Claude...) đang mở trước đó. Đã thử trên máy ảo: đóng sạch trong vài giây, mở lại cửa sổ Zalo đúng hồ sơ cũ.
+
+## 2026.11.29.3 — Nhiều tài khoản Zalo, mỗi bot một Zalo riêng, mặc định TỰ ĐỘNG
+- Mỗi bot (bot chính và mỗi agent `/daily`) là một tiến trình riêng: tệp `zalo.json` riêng, hồ sơ Chrome riêng, bộ tự canh riêng, hạn mức/khung giờ/danh sách chặn riêng → một bot = một tài khoản Zalo, chạy song song, không lẫn nhau. Không cần máy ảo hay IP riêng.
+- Chế độ mặc định của mọi tài khoản là TỰ ĐỘNG; tệp cũ đang để NHÁP chuyển sang TỰ ĐỘNG đúng một lần (`autoMig`), sau đó `/zalo nhap` vẫn đổi lại và được giữ. Hàng rào cũ giữ nguyên: khung giờ, hạn mức giờ/ngày, nhịp, danh sách chặn, tin có mật khẩu/OTP/số thẻ luôn chờ chủ máy duyệt.
+- `/zalo dangnhap`: bot tự mở Zalo Web trong Chrome RIÊNG của nó và gửi ảnh mã QR của đúng tab đó (không dùng màn hình chung nên không lẫn giữa các bot); gõ lại để kiểm tra đã đăng nhập chưa.

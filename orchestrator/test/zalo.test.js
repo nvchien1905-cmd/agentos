@@ -25,7 +25,7 @@ const mkDesk = (desk, file, extra) => deskMcp.createHandler(Object.assign({ desk
 test('zalo: mặc định TẮT — không cấp phiếu; bật rồi chế độ nháp vẫn không tự gửi (cần chủ máy duyệt)', () => {
   const { z } = mk();
   assert.match(z.request('Nhóm A', 'xin chào'), /TỪ CHỐI: Trợ lý Zalo đang TẮT/);
-  assert.match(z.command('bat'), /rủi ro|khóa tạm/);
+  assert.match(z.command('bat nhap'), /rủi ro|khóa tạm/);
   assert.match(z.request('Nhóm A', 'xin chào'), /CHỜ CHỦ DUYỆT/);
 });
 
@@ -57,7 +57,7 @@ test('zalo: hạn mức ngày; nội dung mật khẩu/OTP/số thẻ không t�
 });
 
 test('zalo: nháp → thẻ có nút; ✅ cấp phiếu + tạo việc gửi gõ chậm; bấm đúp không gửi hai lần; ❌ bỏ', async () => {
-  const { z, asks, jobs, adv } = mk(); z.command('bat');
+  const { z, asks, jobs, adv } = mk(); z.command('bat nhap');
   assert.match(z.request('Nhóm A', 'Chào cả nhà'), /CHỜ CHỦ DUYỆT.*nháp #1/);
   assert.equal(asks.length, 1); assert.match(asks[0].x, /Nhóm A/); assert.equal(asks[0].b[0][0].data, 'zl:1:y');
   assert.equal(z.isCallback('zl:1:y'), true); assert.equal(z.isCallback('fb:1:y'), false);
@@ -149,4 +149,26 @@ test('zalo: "/zalo bat tudong" bật và chọn chế độ tự động trong m
   const { z } = mk();
   assert.match(z.command('bat tudong'), /BẬT.*TỰ ĐỘNG/s); assert.equal(z.load().enabled, true); assert.equal(z.load().mode, 'tudong');
   z.command('bat nhap'); assert.equal(z.load().mode, 'nhap');
+});
+
+test('zalo: mặc định TỰ ĐỘNG; tệp cũ để NHÁP chuyển sang TỰ ĐỘNG đúng một lần rồi tôn trọng lựa chọn sau đó', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zl-mig-')), file = path.join(dir, 'zalo.json');
+  fs.writeFileSync(file, JSON.stringify({ enabled: true, mode: 'nhap' }));            // tệp cũ (chưa có autoMig)
+  const z = createZalo({ file, now: () => 1e12, admin: () => 1, notify: () => null });
+  assert.equal(z.load().mode, 'tudong', 'tệp cũ NHÁP → TỰ ĐỘNG');
+  z.command('nhap');
+  assert.equal(z.load().mode, 'nhap', 'sau đó chủ máy chọn NHÁP thì giữ');
+  assert.equal(defaults().mode, 'tudong');
+});
+
+test('zalo: /zalo dangnhap mỗi bot tự chụp mã QR trong Chrome của chính nó; đã đăng nhập thì báo; lỗi Chrome thì dặn làm tay', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'zl-login-')), file = path.join(dir, 'zalo.json');
+  let r = { loggedIn: false, file: '/tmp/qr.png' };
+  const z = createZalo({ file, now: () => 1e12, admin: () => 1, notify: () => null, loginShot: async () => r });
+  const a = await z.command('dangnhap');
+  assert.match(a.text, /Quét mã QR/); assert.equal(a.files[0].kind, 'photo'); assert.equal(a.files[0].path, '/tmp/qr.png'); assert.equal(a.files[0].temp, true);
+  r = { loggedIn: true, n: 7 };
+  assert.match(await z.command('dangnhap'), /ĐÃ đăng nhập.*7 hội thoại/);
+  const bad = createZalo({ file, now: () => 1e12, admin: () => 1, notify: () => null, loginShot: async () => { throw new Error('không nối được Chrome'); } });
+  assert.match(await bad.command('dangnhap'), /mở Chrome cho anh.*không nối được Chrome/s);
 });

@@ -24,7 +24,7 @@ function createLoginPoller(o) {
       try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* chưa có */ }
       try {
         const r = await o.loginShot(path.join(dir, PNG));
-        if (r && r.loggedIn) { try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* đã xóa */ } write({ state: 'loggedin', at: now(), n: r.n || 0 }); return { loggedIn: true }; }
+        if (r && r.loggedIn) { try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* đã xóa */ } write({ state: 'loggedin', at: now(), n: r.n || 0, account: r.account || '' }); return { loggedIn: true }; }
         write({ state: 'qr', at: now() }); return { qr: true };
       } catch (e) {
         const m = String((e && e.message) || e).split('\n')[0].slice(0, 200);

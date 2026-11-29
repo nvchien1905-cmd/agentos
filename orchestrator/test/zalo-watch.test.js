@@ -260,3 +260,11 @@ test('loginShot: chưa đăng nhập → chụp ảnh tab Zalo của bot (mã QR
   const r2 = await s.w.loginShot('/tmp/qr-y.png');
   assert.equal(r2.loggedIn, true); assert.equal(r2.n, 1); assert.equal(shots.length, 1, 'đã đăng nhập thì không chụp');
 });
+
+test('tiêu đề tab Zalo → tên tài khoản', () => {
+  const { accountOf, sameAccount } = require('../src/zaloWatch');
+  assert.equal(accountOf('Zalo - Chiến Nguyễn'), 'Chiến Nguyễn');
+  assert.equal(accountOf('Zalo - Tổng Kho Gia Dụng Huyền Anh'), 'Tổng Kho Gia Dụng Huyền Anh');
+  assert.equal(accountOf('Zalo'), ''); assert.equal(accountOf('Đăng nhập tài khoản Zalo'), ''); assert.equal(accountOf(''), '');
+  assert.equal(sameAccount('Chiến Nguyễn', 'chien nguyen'), true); assert.equal(sameAccount('A', 'B'), false);
+});

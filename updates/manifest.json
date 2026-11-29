@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.4",
-  "file": "agentos-update-2026.11.29.4.tar.gz",
-  "size": 688857,
-  "sha256": "c2a2b42ad5009af20a73c16689a926fd392512ab791e100242b3d0183bc87a14",
+  "version": "2026.11.29.5",
+  "file": "agentos-update-2026.11.29.5.tar.gz",
+  "size": 690347,
+  "sha256": "d7f6890871a0ac96d86f41a7803c0d092c6b9bc498cd34879bca63a0e13e01bc",
   "date": "2026-11-29",
-  "notes": "Cài đặt AgentOS có tab Zalo cá nhân: xem từng bot, đổi chế độ/giờ/hạn mức, đăng nhập bằng mã QR"
+  "notes": "Khoá tài khoản Zalo của từng bot: bot từ chối gửi khi Zalo đang đăng nhập sai tài khoản; chốt tài khoản ở Cài đặt → Zalo cá nhân"
 }

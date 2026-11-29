@@ -19,13 +19,15 @@ function createZaloAccounts(o) {
     if (fs.existsSync(path.join(t.dataDir, REQ))) return { state: 'wait' };
     const r = readJson(path.join(t.dataDir, RES));
     if (!r) return { state: 'none' };
-    return { state: r.state, at: r.at, n: r.n || 0, error: r.error || '' };
+    return { state: r.state, at: r.at, n: r.n || 0, error: r.error || '', account: r.account || '' };
   }
+  // Tài khoản Zalo đang đăng nhập: lấy nguồn MỚI hơn giữa lần bot canh Zalo (seenAt) và lần bấm Đăng nhập (login.at)
+  function currentAccount(c, t) { const la = loginView(t); const fromLogin = la.state === 'loggedin' && la.account ? { a: la.account, at: la.at || 0 } : null; const fromSeen = c.seenAccount ? { a: c.seenAccount, at: c.seenAt || 0 } : null; if (fromLogin && fromSeen) return fromLogin.at > fromSeen.at ? fromLogin.a : fromSeen.a; return (fromLogin || fromSeen || { a: '' }).a; }
   function view(t, name) {
     const c = store(t).load(), tt = now();
     const h = (c.history || []).filter((x) => tt - x.at < 3600000).length, d = (c.history || []).filter((x) => tt - x.at < 86400000).length;
     return { key: t.key, name: name || t.key, enabled: !!c.enabled, mode: c.mode, watch: !!c.watch, watchAct: c.watchAct, from: hhmm(c.from), to: hhmm(c.to),
-      perHour: c.perHour, perDay: c.perDay, sentHour: h, sentDay: d, blocked: (c.block || []).length, pending: (c.pending || []).filter((p) => p.state === 'cho').length, login: loginView(t) };
+      account: c.account || '', seenAccount: currentAccount(c, t), perHour: c.perHour, perDay: c.perDay, sentHour: h, sentDay: d, blocked: (c.block || []).length, pending: (c.pending || []).filter((p) => p.state === 'cho').length, login: loginView(t) };
   }
   function list(bots) { return (bots || [{ key: 'main', name: 'Bot quản lý' }]).map((b) => view(target(b.key), b.name)); }
 
@@ -45,6 +47,8 @@ function createZaloAccounts(o) {
       }
       if (patch.perHour !== undefined) { const n = Math.round(Number(patch.perHour)); if (!(n >= 1 && n <= 120)) throw new Error('Số tin mỗi giờ phải từ 1 đến 120'); c.perHour = n; if (c.perDay < n) c.perDay = n; }
       if (patch.perDay !== undefined) { const n = Math.round(Number(patch.perDay)); if (!(n >= c.perHour && n <= 1000)) throw new Error('Số tin mỗi ngày phải từ số tin mỗi giờ đến 1000'); c.perDay = n; }
+      if (patch.lockAccount) { const a = currentAccount(c, t); if (!a) throw new Error('Chưa đọc được tên tài khoản Zalo đang đăng nhập — bấm Đăng nhập Zalo để bot kiểm tra trước.'); c.account = a; c.seenAccount = a; c.seenAt = now(); }
+      if (patch.unlockAccount) c.account = '';
       c.autoMig = 2;
     });
     try { chown(path.join(t.dataDir, 'zalo.json'), t.owner); } catch (e) { /* bỏ qua */ }

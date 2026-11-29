@@ -85,3 +85,17 @@ test('Zalo cá nhân: trang Cài đặt có tab "Zalo cá nhân" và các đư�
   const srv = fs.readFileSync(path.join(__dirname, '..', 'settings', 'server.js'), 'utf8');
   for (const r of ["'GET /api/zalocn'", "'POST /api/zalocn/set'", "'POST /api/zalocn/login'", "'GET /api/zalocn/login'"]) assert.ok(srv.includes(r), r);
 });
+
+test('Zalo cá nhân: chốt / bỏ chốt tài khoản, lấy tên từ lần đăng nhập QR', () => {
+  const S = setup();
+  fs.mkdirSync(path.join(S.agents, 'a1', 'data'), { recursive: true });
+  assert.throws(() => S.z.set('a1', { lockAccount: true }), /Chưa đọc được tên/);
+  fs.writeFileSync(path.join(S.agents, 'a1', 'data', RES), JSON.stringify({ state: 'loggedin', at: 5, n: 3, account: 'Tổng Kho' }));
+  assert.equal(S.z.list([{ key: 'a1', name: 'x' }])[0].seenAccount, 'Tổng Kho');
+  const v = S.z.set('a1', { lockAccount: true });
+  assert.equal(v.account, 'Tổng Kho');
+  const c = JSON.parse(fs.readFileSync(path.join(S.agents, 'a1', 'data', 'zalo.json'), 'utf8')); assert.equal(c.account, 'Tổng Kho');
+  assert.equal(S.z.set('a1', { unlockAccount: true }).account, '');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'settings', 'index.html'), 'utf8');
+  assert.match(html, /data-act="lock"/); assert.match(html, /act === 'lock'/);
+});

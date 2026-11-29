@@ -492,9 +492,11 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
           h += '<div class="card" data-bot="' + k + '"><h3>' + esc(a.name) + ' <span class="mute">(' + k + ')</span></h3>' +
             '<p>' + chip(a.enabled, 'Trợ lý Zalo BẬT', 'Trợ lý Zalo TẮT') + ' · ' + (a.mode === 'tudong' ? '🤖 Tự động' : '✍️ Nháp (anh duyệt từng tin)') + ' · ' + chip(a.watch, 'Tự canh tin mới BẬT', 'Tự canh TẮT') + ' · ' + lgTxt + '</p>' +
             '<p class="mute">Đã gửi ' + a.sentHour + ' tin/giờ, ' + a.sentDay + ' tin/24 giờ (hạn mức ' + a.perHour + '/giờ, ' + a.perDay + '/ngày) · khung giờ trực ' + esc(a.from) + '–' + esc(a.to) + ' · chặn ' + a.blocked + ' · nháp chờ duyệt ' + a.pending + '</p>' +
+            '<p>👤 Tài khoản Zalo <b>đã chốt</b>: ' + (a.account ? '<b>' + esc(a.account) + '</b>' : '<span class="mute">(chưa chốt)</span>') + ' · đang đăng nhập: ' + (a.seenAccount ? '<b>' + esc(a.seenAccount) + '</b>' : '<span class="mute">(chưa đọc được — bấm Đăng nhập Zalo)</span>') + (a.account && a.seenAccount && a.account.toLowerCase() !== a.seenAccount.toLowerCase() ? ' <span class="bad">⛔ KHÁC tài khoản đã chốt — bot đang dừng gửi tin</span>' : '') + '</p>' +
             '<div class="row"><button class="b p" data-act="login">📱 Đăng nhập Zalo (lấy mã QR)</button>' +
             '<button class="b" data-act="onoff">' + (a.enabled ? 'Tắt trợ lý Zalo' : 'Bật trợ lý Zalo') + '</button>' +
             '<button class="b" data-act="mode">' + (a.mode === 'tudong' ? 'Chuyển sang Nháp' : 'Chuyển sang Tự động') + '</button>' +
+            '<button class="b" data-act="lock">' + (a.account ? '🔓 Bỏ chốt tài khoản' : '🔒 Chốt tài khoản đang đăng nhập') + '</button>' +
             '<button class="b" data-act="watch">' + (a.watch ? 'Tắt tự canh' : 'Bật tự canh tin mới') + '</button></div>' +
             '<div class="row" style="margin-top:8px"><label>Giờ trực từ <input type="time" data-f="from" value="' + esc(a.from) + '"></label><label>đến <input type="time" data-f="to" value="' + esc(a.to) + '"></label>' +
             '<label>Tối đa <input type="number" min="1" max="120" style="width:70px" data-f="perHour" value="' + a.perHour + '"> tin/giờ</label><label><input type="number" min="1" max="1000" style="width:80px" data-f="perDay" value="' + a.perDay + '"> tin/ngày</label><button class="b" data-act="limits">Lưu</button></div>' +
@@ -511,6 +513,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
               var act = btn.getAttribute('data-act');
               if (act === 'onoff') return save({ enabled: !acc.enabled }, acc.enabled ? 'Đã tắt trợ lý Zalo' : 'Đã bật trợ lý Zalo');
               if (act === 'mode') return save({ mode: acc.mode === 'tudong' ? 'nhap' : 'tudong' }, 'Đã đổi chế độ');
+              if (act === 'lock') return save(acc.account ? { unlockAccount: true } : { lockAccount: true }, acc.account ? 'Đã bỏ chốt tài khoản' : 'Đã chốt tài khoản Zalo của bot này');
               if (act === 'watch') return save({ watch: !acc.watch }, acc.watch ? 'Đã tắt tự canh' : 'Đã bật tự canh');
               if (act === 'limits') { var p = {}; [].forEach.call(card.querySelectorAll('input[data-f]'), function (i) { p[i.getAttribute('data-f')] = i.value; }); return save(p, 'Đã lưu khung giờ và hạn mức'); }
               if (act === 'login') {

@@ -172,3 +172,26 @@ test('zalo: /zalo dangnhap mỗi bot tự chụp mã QR trong Chrome của chín
   const bad = createZalo({ file, now: () => 1e12, admin: () => 1, notify: () => null, loginShot: async () => { throw new Error('không nối được Chrome'); } });
   assert.match(await bad.command('dangnhap'), /mở Chrome cho anh.*không nối được Chrome/s);
 });
+
+test('khoá tài khoản Zalo: đang đăng nhập khác tài khoản đã chốt thì KHÔNG cấp phiếu gửi; đúng tài khoản hoặc chưa chốt thì gửi bình thường', () => {
+  const os = require('os'), fs = require('fs'), path = require('path');
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'zka-')), 'zalo.json');
+  let t = Date.parse('2026-11-29T10:00:00+07:00');
+  const z = createZalo({ file, now: () => t, admin: 1 });
+  z.mut((c) => { c.enabled = true; c.mode = 'tudong'; c.account = 'Tổng Kho Gia Dụng Huyền Anh'; c.seenAccount = 'Chiến Nguyễn'; c.seenAt = t; });
+  const bad = z.authorize('Khách A', 'Chào chị', {});
+  assert.equal(bad.ok, false); assert.match(bad.reason, /Chiến Nguyễn.*Tổng Kho/s);
+  assert.equal(z.authorize('Khách A', 'Chào chị', { byOwner: true }).ok, false, 'chủ máy ra lệnh cũng không được gửi nhầm tài khoản');
+  z.mut((c) => { c.seenAccount = 'tong kho gia dung huyen anh'; });                       // khác hoa/thường, dấu → vẫn là cùng tài khoản
+  assert.equal(z.authorize('Khách A', 'Chào chị', {}).ok, true);
+  z.mut((c) => { c.seenAccount = 'Chiến Nguyễn'; c.seenAt = t - 7 * 3600000; });          // thông tin quá cũ (>6 giờ) → không chặn, để bộ canh đọc lại
+  t += 60000; assert.equal(z.authorize('Khách B', 'Chào anh', {}).ok, true);
+  z.mut((c) => { c.account = ''; c.seenAccount = 'Ai đó'; c.seenAt = t; });               // chưa chốt → không chặn
+  t += 60000; assert.equal(z.authorize('Khách C', 'Chào em', {}).ok, true);
+  assert.match(z.sendPrompt('X', 'abc'), /^\[ZALO-GỬI\]/);
+  z.mut((c) => { c.account = 'Tổng Kho'; });
+  assert.match(z.sendPrompt('X', 'abc'), /phải là "Tổng Kho".*DỪNG/s);
+  assert.match(z.readPrompt(['X']), /phải là "Tổng Kho"/);
+  assert.match(String(z.command('taikhoan', {})), /đã chốt.*Tổng Kho/s);
+  assert.match(String(z.command('taikhoan bo', {})), /Đã bỏ khoá/);
+});

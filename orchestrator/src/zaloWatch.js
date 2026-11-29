@@ -67,6 +67,10 @@ function diffUnread(seen, items) {
   return { next, fresh };
 }
 
+// Tiêu đề tab Zalo Web là "Zalo - <Tên tài khoản>" khi đã đăng nhập (chưa đăng nhập: "Zalo" hoặc "Đăng nhập tài khoản Zalo")
+const accountOf = (title) => { const m = /^Zalo\s*[-–]\s*(.+)$/.exec(String(title || '').trim()); return m ? m[1].replace(/\s+/g, ' ').trim().slice(0, 80) : ''; };
+const sameAccount = (a, b) => noAccent(a) === noAccent(b);
+
 function createZaloWatch(o) {
   o = o || {};
   const zalo = o.zalo, log = o.log || (() => {}), now = o.now || Date.now, rand = o.rand || Math.random;
@@ -91,6 +95,7 @@ function createZaloWatch(o) {
     if (!page) { page = await ctx.newPage(); await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }); if (settleMs) await page.waitForTimeout(settleMs); }
     let s = await page.evaluate(extractUnread);
     if (!s.listFound && !s.loggedOut && settleMs) { await page.waitForTimeout(Math.min(settleMs, 4000)); s = await page.evaluate(extractUnread); }
+    try { s.account = accountOf(await page.title()); } catch (e) { s.account = ''; }
     return s;
   });
   // Zalo Web chỉ cho một tab: đóng tab canh trước khi AI vào, tick sau sẽ mở lại
@@ -102,7 +107,7 @@ function createZaloWatch(o) {
     if (!page) { page = await ctx.newPage(); await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 }); }
     if (settleMs) await page.waitForTimeout(settleMs);
     const s = await page.evaluate(extractUnread);
-    if (!s.loggedOut && (s.listFound || s.titleCount)) return { loggedIn: true, n: s.items.length };
+    if (!s.loggedOut && (s.listFound || s.titleCount)) { let account = ''; try { account = accountOf(await page.title()); } catch (e) { /* không đọc được tên */ } return { loggedIn: true, n: s.items.length, account }; }
     await page.screenshot({ path: file, type: 'png' });
     return { loggedIn: false, file };
   });
@@ -123,7 +128,9 @@ function createZaloWatch(o) {
         if (fails >= 3) once('fail', 6 * 3600000, '⚠️ Em không nối được Chrome của bot để canh Zalo (' + fails + ' lần liền: ' + firstLine(e) + '). Em vẫn thử lại; nếu mãi không được, anh kiểm tra /mo webbot hoặc /zalo canh tat.');
         return { error: firstLine(e) };
       }
-      last = { at: t, listFound: snap.listFound, loggedOut: snap.loggedOut, n: snap.items.length, titleCount: snap.titleCount };
+      last = { at: t, listFound: snap.listFound, loggedOut: snap.loggedOut, n: snap.items.length, titleCount: snap.titleCount, account: snap.account || '' };
+      if (snap.account) zalo.mut((x) => { x.seenAccount = snap.account; x.seenAt = t; });        // ghi nhớ tài khoản Zalo ĐANG đăng nhập: hàng rào gửi tin (zalo.decide) và trang Cài đặt dùng
+      if (c.account && snap.account && !sameAccount(c.account, snap.account)) { once('acct', 6 * 3600000, '⛔ Zalo của bot này đang đăng nhập "' + snap.account + '" nhưng tài khoản đã chốt là "' + c.account + '". Em DỪNG gửi/canh tin để khỏi nhắn nhầm. Anh đăng nhập lại đúng tài khoản ở Cài đặt → Zalo cá nhân, hoặc chốt lại tài khoản mới.'); return { wrongAccount: snap.account }; }
       if (snap.loggedOut) { once('login', 6 * 3600000, '🔐 Zalo Web trong Chrome của bot đang CHƯA đăng nhập nên em không canh được tin. Anh nhắn "mở Chrome cho anh đăng nhập Zalo", quét QR rồi nhắn "xong".'); return { loggedOut: true }; }
       if (!snap.listFound && !snap.titleCount) {
         parseFails++; if (parseFails >= 3) once('parse', 24 * 3600000, '⚠️ Em mở được Zalo Web nhưng không đọc được danh sách hội thoại (Zalo có thể đã đổi giao diện). Em chưa canh được tin mới — anh báo em để sửa.');
@@ -179,4 +186,4 @@ function createZaloWatch(o) {
   return { tick, start, stop, status, snapshot, closeTab, loginShot };
 }
 
-module.exports = { createZaloWatch, extractUnread, diffUnread, ZALO_URL };
+module.exports = { createZaloWatch, extractUnread, diffUnread, accountOf, sameAccount, ZALO_URL };

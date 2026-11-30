@@ -48,6 +48,7 @@ function createQuick(o) {
         case 'mo': case 'dong': {
           if (!arg) return 'Cách dùng: /' + name + ' <ứng dụng>. Ứng dụng: zalo, deepseek, chrome, rustdesk, webbot (trình duyệt của bot, để đăng nhập trang AI cần)' + (name === 'mo' ? ', claude, codex, gemini' : '') + '.';
           const key = appKey(arg);
+          if (key === 'zalo' && name === 'mo') { const ex = await desk.call({ cmd: 'open', app: key, existing: true }); if (ex.ok && ex.already) return '✅ Zalo đang mở sẵn' + (ex.window ? ' (' + ex.window + ')' : '') + ', em đã đưa cửa sổ đó lên trước, không mở thêm Chrome khác. Gõ /manhinh để xem.'; }
           if ((key === 'fbbot' || key === 'webbot' || key === 'zalo') && name === 'mo' && o.onFbOpen) await o.onFbOpen(true).catch(() => {});        // trợ lý Facebook nhả hồ sơ trình duyệt để cửa sổ đăng nhập dùng
           if (name === 'mo' && o.browserHost && /^(fbbot|webbot|zalo)$/.test(key)) { try { await o.browserHost.stop('admin'); } catch (e) { /* bỏ qua */ } }   // cùng hồ sơ với Chrome dùng chung của AI: dừng nó để cửa sổ đăng nhập mở được; AI tự mở lại Chrome lần sau
           const r = await desk.call({ cmd: name === 'mo' ? 'open' : 'close', app: key });

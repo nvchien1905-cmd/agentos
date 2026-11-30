@@ -21,7 +21,7 @@ function make(extra) {
     if (cmd === 'xdotool' && args[0] === 'getwindowname') return { code: 0, out: args[1] === '100' ? 'Zalo\n' : 'Terminal\n', err: '' };
     return (extra && extra.run && extra.run(cmd, args, opts)) || { code: 0, out: '', err: '' };
   };
-  const desk = createDesk({ run, detach: (c, a) => { detached.push([c, a]); return 4321; }, session: async () => (extra && 'sess' in extra ? extra.sess : SESS), outDir: dir, now: () => 1700000000000, lockWaitMs: 0 });
+  const desk = createDesk({ run, detach: (c, a) => { detached.push([c, a]); return 4321; }, session: async () => (extra && 'sess' in extra ? extra.sess : SESS), outDir: dir, now: () => 1700000000000, lockWaitMs: 0, agentExists: (extra && extra.agentExists) || ((id) => id !== 'a9') });
   return { desk, calls, detached, dir };
 }
 
@@ -48,11 +48,11 @@ test('không ai đăng nhập màn hình chính: mọi lệnh màn hình báo l�
 
 test('mở ứng dụng: chỉ ứng dụng trong danh sách, chạy dưới người dùng màn hình chính (runuser), không qua shell', async () => {
   const { desk, detached } = make();
-  const r = await desk.handle({ cmd: 'open', app: 'ZaloCaNhan' });
-  assert.deepEqual([r.ok, r.app], [true, 'Zalo cá nhân (của chủ máy)']);
+  const r = await desk.handle({ cmd: 'open', app: 'ChatGPT' });
+  assert.deepEqual([r.ok, r.app], [true, 'ChatGPT']);
   const [cmd, args] = detached[0];
   assert.equal(cmd, 'runuser'); assert.deepEqual(args.slice(0, 3), ['-u', 'chien', '--']);
-  assert.ok(args.includes('DISPLAY=:0') && args.includes('/usr/local/bin/agentos-app') && args.includes('zalo'));
+  assert.ok(args.includes('DISPLAY=:0') && args.includes('/usr/local/bin/agentos-app') && args.includes('chatgpt'));
   for (const bad of ['rm -rf /', 'zalo; reboot', '../../bin/sh', '', undefined]) assert.equal((await desk.handle({ cmd: 'open', app: bad })).ok, false);
   assert.equal(detached.length, 1);
 });
@@ -255,7 +255,8 @@ test('bot phụ (agent): mở trình duyệt đăng nhập bằng HỒ SƠ RIÊN
 });
 
 test('Zalo của bot: /mo zalo mở ĐÚNG hồ sơ Chrome của bot (không phải hồ sơ riêng của chủ máy) ', async () => {
-  const { desk, detached } = make({ first: () => ({ code: 0, out: '' }) });
+  const noWin = (c, a) => (c === 'xdotool' && a.includes('^Zalo - ') ? { code: 0, out: '', err: '' } : null);
+  const { desk, detached } = make({ first: noWin });
   const r = await desk.handle({ cmd: 'open', app: 'zalo' });
   assert.equal(r.ok, true);
   const [bin, args] = detached[0]; assert.equal(bin, 'runuser'); assert.deepEqual(args.slice(0, 3), ['-u', 'agentos', '--']);
@@ -265,4 +266,27 @@ test('Zalo của bot: /mo zalo mở ĐÚNG hồ sơ Chrome của bot (không ph�
   assert.equal(a1.ok, true);
   const [, args1] = detached[1]; assert.deepEqual(args1.slice(0, 3), ['-u', 'agentos-a1', '--']);
   assert.ok(args1.includes('--user-data-dir=/var/lib/agentos-agents/a1/data/browser-profile'), 'bot phụ dùng hồ sơ riêng của nó');
+});
+
+test('Zalo: đã có cửa sổ Zalo đang đăng nhập thì đưa lên trước, KHÔNG mở thêm Chrome', async () => {
+  const { desk, detached, calls } = make({ first: (c, a) => (c === 'xdotool' && a.includes('^Zalo - ') ? { code: 0, out: '777\n', err: '' } : (c === 'xdotool' && a[0] === 'getwindowname' && a[1] === '777' ? { code: 0, out: 'Zalo - Tổng Kho - Google Chrome\n', err: '' } : null)) });
+  const r = await desk.handle({ cmd: 'open', app: 'zalo' });
+  assert.equal(r.ok, true); assert.equal(r.already, true); assert.equal(r.window, 'Zalo - Tổng Kho');
+  assert.equal(detached.length, 0, 'không mở Chrome mới');
+  assert.ok(calls.some((x) => x.cmd === 'xdotool' && x.args[0] === 'windowactivate' && x.args.includes('777')));
+});
+
+test('Zalo: yêu cầu existing mà chưa có cửa sổ thì báo none, không mở gì', async () => {
+  const { desk, detached } = make({ first: (c, a) => (c === 'xdotool' && a.includes('^Zalo - ') ? { code: 0, out: '', err: '' } : null) });
+  const r = await desk.handle({ cmd: 'open', app: 'zalo', existing: true });
+  assert.equal(r.ok, false); assert.equal(r.none, true); assert.equal(detached.length, 0);
+});
+
+test('Chrome phải thuộc về một bot: chrome trần/zalocanhan bị từ chối; bot chưa tồn tại thì không mở được Chrome', async () => {
+  const { desk, detached } = make({ first: (c, a) => (c === 'xdotool' && a.includes('^Zalo - ') ? { code: 0, out: '', err: '' } : null) });
+  for (const app of ['chrome', 'zalocanhan']) { const r = await desk.handle({ cmd: 'open', app }); assert.equal(r.ok, false); assert.match(r.error, /thuộc về một bot/); }
+  const r9 = await desk.handle({ cmd: 'open', app: 'zalo', agent: 'a9' }); assert.equal(r9.ok, false); assert.match(r9.error, /chưa tồn tại/);
+  assert.equal(detached.length, 0, 'không mở gì');
+  assert.equal((await desk.handle({ cmd: 'open', app: 'webbot', agent: 'a1' })).ok, true);
+  assert.equal((await desk.handle({ cmd: 'open', app: 'zalo' })).ok, true);
 });

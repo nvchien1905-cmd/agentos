@@ -104,6 +104,7 @@ function createDesk(o) {
   const detach = o.detach || realDetach;
   const outDir = o.outDir || OUT_DIR;
   const now = o.now || Date.now;
+  const agentExists = o.agentExists || ((id) => { try { return require('fs').existsSync('/var/lib/agentos-agents/' + id); } catch (e) { return false; } });
 
   // Phiên đồ họa đang hoạt động (người đang đăng nhập ở màn hình chính).
   async function session() {
@@ -240,7 +241,22 @@ function createDesk(o) {
     async open(req) {
       const app = appFor(String(req.app || '').toLowerCase(), req.agent);
       if (!app) return fail('Ứng dụng không có trong danh sách. Dùng: ' + Object.keys(APPS).join(', '));
+      // CHROME PHẢI THUỘC VỀ MỘT BOT: Chrome trần của chủ máy (chrome, zalocanhan) không mở được qua bot; Chrome của bot (fbbot/webbot/zalo) chỉ mở khi bot đó TỒN TẠI (bot chính luôn có; bot phụ phải đã được tạo).
+      const keyReq = String(req.app || '').toLowerCase();
+      if (keyReq === 'chrome' || keyReq === 'zalocanhan') return fail('Chrome mở ra phải thuộc về một bot. Dùng /mo zalo, /mo webbot hoặc /mo fbbot (mở Chrome của bot). Muốn thêm bot mới: Cài đặt → Bot.');
+      if (req.agent !== undefined && req.agent !== null && AGENT_RE.test(String(req.agent)) && /^(fbbot|webbot|zalo)$/.test(keyReq) && !agentExists(String(req.agent))) return fail('Bot ' + req.agent + ' chưa tồn tại nên không mở được Chrome. Hãy tạo bot trước (Cài đặt → Bot).');
       const s = await session(); if (!s) return fail('Không có ai đang đăng nhập màn hình chính.');
+      // ZALO: nếu trên màn hình ĐÃ có cửa sổ Zalo Web đang đăng nhập (tiêu đề "Zalo - <Tên>") thì đưa nó lên trước, KHÔNG mở thêm Chrome khác (Zalo chỉ cho một phiên, mở thêm sẽ đòi quét QR lại).
+      if (String(req.app || '').toLowerCase() === 'zalo' && live(s)) {
+        const f = await xrun(s, 'xdotool', ['search', '--onlyvisible', '--name', '^Zalo - '], { timeoutMs: 8000 });
+        const id = String(f.out).split('\n').filter((x) => /^\d+$/.test(x))[0];
+        if (id) {
+          const nm = await xrun(s, 'xdotool', ['getwindowname', id], { timeoutMs: 5000 });
+          const a = await xrun(s, 'xdotool', ['windowactivate', '--sync', id], { timeoutMs: 8000 });
+          if (a.code === 0) return { ok: true, app: app.label, already: true, window: String(nm.out).trim().replace(/ - Google Chrome$/, '') };
+        }
+      }
+      if (req.existing) return { ok: false, error: 'Chưa có cửa sổ Zalo nào đang đăng nhập trên màn hình.', none: true };
       if (app.runAs && !s.virtual) {
         // Ứng dụng phải chạy bằng người dùng KHÁC người ngồi máy (vd. trình duyệt của bot dùng hồ sơ thuộc `agentos`, quyền 700): cho người đó vẽ lên màn hình của người ngồi máy
         // (xhost chỉ cho đúng tài khoản cục bộ đó, gỡ khi đóng ứng dụng) rồi chạy bằng chính người đó.

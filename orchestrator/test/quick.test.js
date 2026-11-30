@@ -28,10 +28,10 @@ test('quick: /mo, /dong hiểu tên gọi tiếng Việt, không đoán bừa; t
   const d = fakeDesk((r) => (r.cmd === 'open' ? ok({ app: 'Zalo' }) : ok({ app: 'Zalo', closed: 0 })));
   const q = createQuick({ desk: d });
   assert.match(await q.run('mo', 'Zalo'), /Đã mở Zalo/);
-  assert.deepEqual(d.calls[0], { cmd: 'open', app: 'zalo' });
+  assert.deepEqual(d.calls[0], { cmd: 'open', app: 'zalo', existing: true }); assert.deepEqual(d.calls[1], { cmd: 'open', app: 'zalo' });
   assert.match(await q.run('dong', 'zalo'), /Zalo đang không mở/);
   assert.match(await q.run('mo', ''), /Cách dùng: \/mo/);
-  assert.equal(d.calls.length, 2);                                  // thiếu tên: không gọi trợ lý màn hình
+  assert.equal(d.calls.length, 3);                                  // thiếu tên: không gọi trợ lý màn hình
 });
 
 test('quick: /khoimay và /tatmay phải có chữ "co" xác nhận mới thực hiện; /khoamay khóa màn hình', async () => {
@@ -159,4 +159,13 @@ test('bot: lệnh nhanh chỉ quản trị viên, trả Promise; không phải a
   const help = bot.handle(m('/help'));
   for (const w of ['/manhinh', '/mo', '/deepseek']) assert.ok(help.includes(w), w);
   assert.equal(bot.handle({ from: { id: 99 }, chat: { id: 99, type: 'private' }, text: '/manhinh' }), null);   // người lạ: im lặng
+});
+
+test('quick: /mo zalo — đã có cửa sổ Zalo đang đăng nhập thì đưa lên trước, không dừng Chrome của bot, không mở Chrome khác', async () => {
+  const stopped = [];
+  const d = fakeDesk((r) => (r.existing ? ok({ app: 'Zalo', already: true, window: 'Zalo - Tổng Kho' }) : ok({ app: 'Zalo' })));
+  const q = createQuick({ desk: d, browserHost: { stop: async (k) => { stopped.push(k); } } });
+  const m = await q.run('mo', 'zalo');
+  assert.match(m, /Tổng Kho/); assert.match(m, /không mở thêm Chrome/);
+  assert.equal(d.calls.length, 1); assert.equal(stopped.length, 0);
 });

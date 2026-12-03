@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.7",
-  "file": "agentos-update-2026.11.29.7.tar.gz",
-  "size": 691307,
-  "sha256": "9f3ff7dbf267a140412fda6212e55d49675afe5a7e5b05dc2885e474a17179b9",
-  "date": "2026-11-30",
-  "notes": "Mỗi Chrome phải thuộc về một bot (chưa có bot thì không mở được); /mo zalo đưa cửa sổ Zalo đang đăng nhập lên trước thay vì mở Chrome khác"
+  "version": "2026.11.29.8",
+  "file": "agentos-update-2026.11.29.8.tar.gz",
+  "size": 693242,
+  "sha256": "7052e6f82a262a582d716eedbad3a72c96f1360fa38cc3dff1fde0a6f7a06619",
+  "date": "2026-12-03",
+  "notes": "Mỗi bot một Chrome duy nhất: /mo zalo|fbbot|webbot chỉ mở tab trong Chrome của bot (giữ đăng nhập, hiện trên màn hình thật); AI không tự mở Chrome khác"
 }

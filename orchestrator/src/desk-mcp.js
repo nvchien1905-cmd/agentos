@@ -35,7 +35,7 @@ const TOOLS = [
   { name: 'screen_scroll', description: 'Cuộn chuột: direction up|down|left|right, amount số nấc (mặc định 3), tại (x, y) nếu có.', inputSchema: { type: 'object', properties: { direction: { type: 'string', enum: ['up', 'down', 'left', 'right'] }, amount: num, x: num, y: num, screenshot: shot }, required: ['direction'] } },
   { name: 'screen_drag', description: 'Kéo thả từ (x1, y1) tới (x2, y2).', inputSchema: { type: 'object', properties: { x1: num, y1: num, x2: num, y2: num, screenshot: shot }, required: ['x1', 'y1', 'x2', 'y2'] } },
   { name: 'screen_move', description: 'Rê chuột tới (x, y) mà không bấm (để hiện tooltip, menu rê).', inputSchema: { type: 'object', properties: { x: num, y: num, screenshot: shot }, required: ['x', 'y'] } },
-  { name: 'screen_open', description: 'Mở ứng dụng trong danh sách an toàn: zalo, chrome, rustdesk, deepseek, chatgpt, claudeweb.', inputSchema: { type: 'object', properties: { app: { type: 'string' }, screenshot: shot }, required: ['app'] } },
+  { name: 'screen_open', description: 'Mở ứng dụng trong danh sách an toàn: rustdesk, deepseek, chatgpt, claudeweb. KHÔNG mở được Chrome (mỗi bot chỉ có một Chrome riêng, dùng công cụ trình duyệt).', inputSchema: { type: 'object', properties: { app: { type: 'string' }, screenshot: shot }, required: ['app'] } },
   { name: 'screen_focus', description: 'Đưa cửa sổ có tên chứa chữ này lên trước.', inputSchema: { type: 'object', properties: { name: { type: 'string' }, screenshot: shot }, required: ['name'] } },
   { name: 'screen_wait', description: 'Chờ vài giây (tối đa 10) cho trang/ứng dụng tải xong.', inputSchema: { type: 'object', properties: { seconds: num } } },
   { name: 'screen_clipboard_get', description: 'Đọc chữ đang ở bộ nhớ tạm của máy.', inputSchema: { type: 'object', properties: {} } },
@@ -114,7 +114,12 @@ function createHandler(deps) {
       case 'screen_scroll': req = { cmd: 'scroll', dir: a.direction, amount: a.amount || 3, x: a.x, y: a.y }; break;
       case 'screen_drag': req = { cmd: 'drag', x: a.x1, y: a.y1, x2: a.x2, y2: a.y2 }; break;
       case 'screen_move': req = { cmd: 'move', x: a.x, y: a.y }; break;
-      case 'screen_open': req = { cmd: 'open', app: String(a.app || '').toLowerCase() }; break;
+      case 'screen_open': {
+        const app = String(a.app || '').toLowerCase();
+        // MỖI BOT MỘT CHROME DUY NHẤT: AI không tự mở Chrome (kể cả Zalo/Facebook/trình duyệt của bot) — Chrome của bot do chủ máy gõ /mo zalo | /mo webbot | /mo fbbot, AI dùng công cụ trình duyệt trong chính Chrome đó.
+        if (/^(chrome|zalo|zalocanhan|fbbot|webbot)$/.test(app)) return err('Không mở Chrome khác được: mỗi bot chỉ có MỘT Chrome của riêng nó. Dùng công cụ trình duyệt (browser_*) trong Chrome đó; cần mở Zalo/Facebook thì nhờ chủ máy gõ /mo zalo hoặc /mo fbbot.');
+        req = { cmd: 'open', app }; break;
+      }
       case 'screen_focus': req = { cmd: 'focus', name: String(a.name || '') }; break;
       default: return err('Công cụ lạ: ' + name);
     }

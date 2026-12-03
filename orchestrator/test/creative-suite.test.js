@@ -303,7 +303,9 @@ test('màn hình: thao tác gửi đúng lệnh tới trợ lý màn hình rồi
   await call('screen_key', { key: 'ctrl+v', screenshot: false }); assert.ok(d.calls.some((c) => c.cmd === 'key' && c.key === 'ctrl+v'));
   await call('screen_scroll', { direction: 'down', amount: 5, screenshot: false }); assert.ok(d.calls.some((c) => c.cmd === 'scroll' && c.dir === 'down' && c.amount === 5));
   await call('screen_drag', { x1: 1, y1: 2, x2: 3, y2: 4, screenshot: false }); assert.ok(d.calls.some((c) => c.cmd === 'drag' && c.x2 === 3));
-  await call('screen_open', { app: 'Chrome', screenshot: false }); assert.ok(d.calls.some((c) => c.cmd === 'open' && c.app === 'chrome'));
+  for (const app of ['Chrome', 'zalo', 'fbbot', 'webbot']) { const ro = await call('screen_open', { app, screenshot: false }); assert.equal(ro.isError, true); assert.match(ro.content[0].text, /MỘT Chrome/); }
+  assert.ok(!d.calls.some((c) => c.cmd === 'open' && /^(chrome|zalo|fbbot|webbot)$/.test(c.app)), 'AI không mở được Chrome');
+  await call('screen_open', { app: 'chatgpt', screenshot: false }); assert.ok(d.calls.some((c) => c.cmd === 'open' && c.app === 'chatgpt'));
   await call('screen_focus', { name: 'Zalo', screenshot: false }); r = await call('screen_click_text', { text: 'Lưu', screenshot: false }); assert.match(r.content[0].text, /bấm vào "Lưu" \(100,200\)/);
   r = await call('screen_type', { text: 'x'.repeat(2001), screenshot: false }); assert.equal(r.isError, true);
   const f = mkHandler(fakeDesk({ fail: 'Không có ai đăng nhập' })); r = await f('screen_click', { x: 1, y: 1 }); assert.equal(r.isError, true); assert.match(r.content[0].text, /Không làm được: Không có ai/);

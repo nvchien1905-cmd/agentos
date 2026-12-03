@@ -290,3 +290,11 @@ test('Chrome phải thuộc về một bot: chrome trần/zalocanhan bị từ c
   assert.equal((await desk.handle({ cmd: 'open', app: 'webbot', agent: 'a1' })).ok, true);
   assert.equal((await desk.handle({ cmd: 'open', app: 'zalo' })).ok, true);
 });
+
+test('grantscreen: cho đúng tài khoản của bot vẽ lên màn hình thật (bot chính / bot phụ), mã lạ bị bỏ qua', async () => {
+  const { desk, calls } = make();
+  let r = await desk.handle({ cmd: 'grantscreen' }); assert.equal(r.ok, true); assert.equal(r.display, ':0'); assert.equal(r.user, 'agentos');
+  assert.ok(calls.some((c) => c.args.includes('xhost') && c.args.includes('+SI:localuser:agentos')));
+  r = await desk.handle({ cmd: 'grantscreen', agent: 'a3' }); assert.equal(r.user, 'agentos-a3');
+  r = await desk.handle({ cmd: 'grantscreen', agent: 'a3; reboot' }); assert.equal(r.user, 'agentos');
+});

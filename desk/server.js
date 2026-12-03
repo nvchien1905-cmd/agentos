@@ -238,6 +238,16 @@ function createDesk(o) {
       return { ok: true, windows: [...new Set(names)] };
     },
 
+    // Cho tài khoản của bot (bot chính hoặc bot phụ) vẽ cửa sổ Chrome lên màn hình thật của người ngồi máy; trả tên màn hình để bot mở Chrome của nó ở đó.
+    async grantscreen(req) {
+      const user = req.agent !== undefined && req.agent !== null && AGENT_RE.test(String(req.agent)) ? 'agentos-' + req.agent : 'agentos';
+      const s = await session(); if (!s) return fail('Không có ai đang đăng nhập màn hình chính.');
+      if (s.virtual) return { ok: true, display: s.display, user };
+      if (!live(s)) return fail(LOCKED);
+      await run('runuser', userArgs(s, ['xhost', '+SI:localuser:' + user]), { timeoutMs: 8000 });
+      return { ok: true, display: s.display, user };
+    },
+
     async open(req) {
       const app = appFor(String(req.app || '').toLowerCase(), req.agent);
       if (!app) return fail('Ứng dụng không có trong danh sách. Dùng: ' + Object.keys(APPS).join(', '));

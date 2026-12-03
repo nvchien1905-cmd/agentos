@@ -169,3 +169,25 @@ test('browserHost.sweepBlank: tab trắng thấy 2 lần liên tiếp thì đón
   pages = [{ id: 'x', type: 'page', url: 'about:blank' }, { id: 'y', type: 'page', url: 'about:blank' }]; closed.length = 0;
   await E.host.sweepBlank(90000); t += 200000; assert.equal(await E.host.sweepBlank(90000), 1); assert.equal(pages.length, 1);
 });
+
+test('browserHost: openTab mở TAB trong Chrome đang chạy (không khởi động Chrome mới), dùng lại tab cũ; closeTabs giữ Chrome sống; relocate đổi màn hình', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')); const reqs = [], spawned = []; const alive = new Set(); let disp = ':99';
+  let pages = [{ id: 'T1', type: 'page', url: 'about:blank' }];
+  const host = createBrowserHost({
+    spawn: (cmd, args, opts) => { spawned.push({ args, display: opts.env.DISPLAY }); alive.add(7001); return { pid: 55, unref() {}, on() {} }; },
+    probe: async (p) => alive.has(p), listPages: async () => pages, freePort: async () => 7001, kill: () => { alive.clear(); }, sleep: async () => {}, waitMs: 500,
+    display: () => disp, stateFile: path.join(dir, 'h.json'), log() {}, closeTab: async (p, id) => { pages = pages.filter((x) => x.id !== id); return true; },
+    httpReq: async (m, p, u) => { reqs.push(m + ' ' + u); if (u.startsWith('/json/new')) { const id = 'N' + reqs.length; pages = pages.concat([{ id, type: 'page', url: decodeURIComponent(u.slice(10)) }]); return { status: 200, body: JSON.stringify({ id }) }; } return { status: 200, body: '' }; },
+  });
+  const PROF = path.join(dir, 'prof'); const re = new RegExp('^https://chat[.]zalo[.]me/');
+  const a = await host.openTab('admin', PROF, 'https://chat.zalo.me/', re);
+  assert.equal(a.ok, true); assert.equal(a.reused, false); assert.equal(spawned.length, 1, 'chỉ một Chrome'); assert.ok(reqs.some((x) => x.startsWith('PUT /json/new?https://chat.zalo.me/')));
+  const b = await host.openTab('admin', PROF, 'https://chat.zalo.me/', re);
+  assert.equal(b.reused, true); assert.equal(spawned.length, 1, 'vẫn một Chrome'); assert.ok(reqs.some((x) => x.startsWith('GET /json/activate/')));
+  assert.equal(await host.relocate('admin', PROF), false, 'cùng màn hình: không đổi');
+  disp = ':0'; assert.equal(await host.relocate('admin', PROF), true, 'đổi màn hình: dừng để mở lại đúng màn hình');
+  await host.openTab('admin', PROF, 'https://chat.zalo.me/', re);
+  assert.equal(spawned.length, 2); assert.equal(spawned[1].display, ':0');
+  pages = [{ id: 'Z', type: 'page', url: 'https://chat.zalo.me/' }];
+  assert.equal(await host.closeTabs('admin', re), 1); assert.ok(reqs.some((x) => x === 'PUT /json/new?about:blank'), 'mở tab trắng trước để Chrome không thoát');
+});

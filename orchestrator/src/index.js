@@ -235,7 +235,29 @@ async function main() {
   const browserProfile = path.join(dataDir, 'browser-profile');
   fs.mkdirSync(browserProfile, { recursive: true });
   const browserProfilesDir = path.join(dataDir, 'browser-profiles');
-  const browserHost = createBrowserHost({ chromeBin: cfg.chromePath || '/usr/bin/google-chrome-stable', display: cfg.display, stateFile: path.join(dataDir, 'browser-hosts.json'), log });
+  // MÀN HÌNH CỦA CHROME BOT: mặc định theo cấu hình (màn hình ảo :99); khi chủ máy gõ /mo zalo thì xin màn hình THẬT (desk cấp quyền vẽ) để cửa sổ Chrome của bot hiện ra cho chủ máy đăng nhập/xem.
+  let visibleDisplay = '';
+  const browserHost = createBrowserHost({ chromeBin: cfg.chromePath || '/usr/bin/google-chrome-stable', display: () => visibleDisplay || cfg.display, stateFile: path.join(dataDir, 'browser-hosts.json'), log });
+  // CHROME CỦA BOT LÀ DUY NHẤT (mỗi bot một Chrome, một hồ sơ): Zalo/Facebook/trình duyệt chỉ mở thành TAB trong chính Chrome này.
+  const BOT_TABS = { zalo: { url: 'https://chat.zalo.me/', re: new RegExp('^https://(chat|id)[.]zalo[.]me/'), app: 'Zalo', focus: 'Zalo' }, fbbot: { url: 'https://www.facebook.com/messages', re: new RegExp('^https://(www[.])?(facebook|messenger)[.]com/'), app: 'Facebook', focus: 'Facebook' }, webbot: { url: 'https://www.google.com/', re: new RegExp('^https://(www[.])?google[.]com/'), app: 'Trình duyệt của bot', focus: '' } };
+  const botChromeDesk = createDeskClient();
+  const botChrome = {
+    async open(key) {
+      const t = BOT_TABS[key]; if (!t) return { ok: false, error: 'Ứng dụng không phải của Chrome bot.' };
+      let shown = false;
+      try { const g = await botChromeDesk.call({ cmd: 'grantscreen', agent: cfg.agentId || undefined }); if (g && g.ok && g.display) { visibleDisplay = g.display; shown = true; } } catch (e) { /* không có màn hình thật: Chrome chạy ở màn hình ảo */ }
+      try { await browserHost.relocate('admin', browserProfile); } catch (e) { /* bỏ qua */ }
+      const r = await browserHost.openTab('admin', browserProfile, t.url, t.re).catch((e) => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
+      if (!r.ok) return r;
+      if (shown && t.focus) { try { await botChromeDesk.call({ cmd: 'focus', name: t.focus }); } catch (e) { /* bỏ qua */ } }
+      return { ok: true, app: t.app, reused: !!r.reused, shown };
+    },
+    async close(key) {
+      const t = BOT_TABS[key]; if (!t) return { ok: false, error: 'Ứng dụng không phải của Chrome bot.' };
+      const n = await browserHost.closeTabs('admin', t.re).catch(() => 0);
+      return { ok: true, app: t.app, closed: n };
+    },
+  };
   const sandbox = createSandbox({
     mode: cfg.sandboxMode, log, netGuard: cfg.netGuard,
     paths: { home: process.env.HOME || require('os').homedir(), workdir: cfg.workdir, dataDir, jobDir, rw: [cfg.oneDriveDir], hide: [...cfg.sandboxHide, path.join(__dirname, '..', '.env')] },
@@ -862,7 +884,7 @@ async function main() {
     googleStatus: () => createGoogleAuth({ dir: path.join(dataDir, 'google') }).status(),
     agentMode: !!cfg.agentId, agentsUi: cfg.agentId ? null : createAgentsUi({ agents: agentsReg, mail, isAdmin, send: botSend, deleteMessage: (c, m) => tg.deleteMessage(c, m) }),
     send: botSend, connectorsUi, pluginsUi, skillsUi: createSkillsUi({ projects, isAdmin, send: botSend, layers: skillLayers }),
-    quick: createQuick({ hw, vault, access, isAdmin, browserHost, onFbOpen: (open) => facebook.pause(open ? 30 : 0), guard: { get: guardOn, set: (on) => { db.kvSet('guard', on ? '1' : '0'); log('hàng rào chế độ toàn quyền: ' + (on ? 'BẬT' : 'TẮT')); } }, triggers, selftest, engineNames: cfg.engineOrder, pingStart: (name, prompt) => engines[name].start({ job: { id: -(Date.now() % 1000000), chat_id: [...cfg.adminUserIds][0], profile: null }, prompt, resumeId: null }), snapshot: snap, wol, office: createOffice({ inboxDir, oneDriveDir: cfg.oneDriveDir, cwd: cfg.workdir }), devices: { get: () => { try { return JSON.parse(db.kvGet('wol_devices') || '{}'); } catch (e) { return {}; } }, set: (v) => db.kvSet('wol_devices', JSON.stringify(v)) },
+    quick: createQuick({ hw, vault, access, isAdmin, browserHost, botChrome, onFbOpen: (open) => facebook.pause(open ? 30 : 0), guard: { get: guardOn, set: (on) => { db.kvSet('guard', on ? '1' : '0'); log('hàng rào chế độ toàn quyền: ' + (on ? 'BẬT' : 'TẮT')); } }, triggers, selftest, engineNames: cfg.engineOrder, pingStart: (name, prompt) => engines[name].start({ job: { id: -(Date.now() % 1000000), chat_id: [...cfg.adminUserIds][0], profile: null }, prompt, resumeId: null }), snapshot: snap, wol, office: createOffice({ inboxDir, oneDriveDir: cfg.oneDriveDir, cwd: cfg.workdir }), devices: { get: () => { try { return JSON.parse(db.kvGet('wol_devices') || '{}'); } catch (e) { return {}; } }, set: (v) => db.kvSet('wol_devices', JSON.stringify(v)) },
     remote: createRemote({ cwd: cfg.workdir, isFull, tailscale, log, snapshot: (label) => snap.create(label), state: { get: () => Number(db.kvGet('tuxa_until')) || null, set: (v) => (v ? db.kvSet('tuxa_until', v) : db.kvDel('tuxa_until')) } }), links, desk: createDeskClient(), onedrive: createOneDrive({ dir: cfg.oneDriveDir }), projects, backup, usage, alerts, fleet, iot, kiotviet, schedule, tailscale, update: updates, memory, printing: createPrinting({ dir: cfg.oneDriveDir }) }),
     fullAccess: {
       get: isFull, set: (on) => { db.kvSet('fullAccess', on ? '1' : '0'); log('chế độ ' + (on ? 'TOÀN QUYỀN' : 'bảo vệ') + ' (đổi bằng lệnh Telegram)'); },

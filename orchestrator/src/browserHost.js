@@ -22,13 +22,17 @@ const closeDefault = (port, id) => new Promise((resolve) => {
   const req = http.get({ host: '127.0.0.1', port, path: '/json/close/' + encodeURIComponent(id), timeout: 2000 }, (r) => { r.resume(); resolve(r.statusCode === 200); });
   req.on('timeout', () => { req.destroy(); resolve(false); }); req.on('error', () => resolve(false));
 });
+const httpDefault = (method, port, path) => new Promise((resolve) => {
+  const req = http.request({ host: '127.0.0.1', port, path, method, timeout: 4000 }, (r) => { let b = ''; r.on('data', (x) => { b += x; }); r.on('end', () => resolve({ status: r.statusCode, body: b })); });
+  req.on('timeout', () => { req.destroy(); resolve({ status: 0, body: '' }); }); req.on('error', () => resolve({ status: 0, body: '' })); req.end();
+});
 const freePortDefault = () => new Promise((resolve, reject) => { const s = net.createServer(); s.on('error', reject); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
 
 function createBrowserHost(o) {
   o = o || {};
-  const chromeBin = o.chromeBin || '/usr/bin/google-chrome-stable', display = o.display || ':99';
+  const chromeBin = o.chromeBin || '/usr/bin/google-chrome-stable', getDisplay = typeof o.display === 'function' ? o.display : () => o.display || ':99';
   const log = o.log || (() => {}), now = o.now || Date.now, stateFile = o.stateFile || '';
-  const probe = o.probe || probeDefault, listPages = o.listPages || listDefault, freePort = o.freePort || freePortDefault, closeTab = o.closeTab || closeDefault;
+  const httpReq = o.httpReq || httpDefault, probe = o.probe || probeDefault, listPages = o.listPages || listDefault, freePort = o.freePort || freePortDefault, closeTab = o.closeTab || closeDefault;
   const spawn = o.spawn || ((cmd, args, opts) => { const c = cp.spawn(cmd, args, opts); c.on('error', () => {}); c.unref(); return c; });
   const kill = o.kill || ((pid, sig) => { try { process.kill(-pid, sig); } catch (e) { try { process.kill(pid, sig); } catch (e2) { /* đã thoát */ } } });
   const sleep = o.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -38,7 +42,7 @@ function createBrowserHost(o) {
   const loadState = () => { try { const j = JSON.parse(fs.readFileSync(stateFile, 'utf8')); return j && typeof j === 'object' ? j : {}; } catch (e) { return {}; } };
   const saveState = () => {
     if (!stateFile) return;
-    const out = {}; for (const [k, h] of hosts) out[k] = { port: h.port, profile: h.profile, pid: h.pid || 0 };
+    const out = {}; for (const [k, h] of hosts) out[k] = { port: h.port, profile: h.profile, pid: h.pid || 0, display: h.display || '' };
     try { fs.mkdirSync(path.dirname(stateFile), { recursive: true }); fs.writeFileSync(stateFile, JSON.stringify(out, null, 1), { mode: 0o600 }); } catch (e) { /* bỏ qua */ }
   };
   const endpoint = (port) => 'http://127.0.0.1:' + port;
@@ -49,7 +53,7 @@ function createBrowserHost(o) {
     if (noSandbox) args.push('--no-sandbox');
     if (o.headless) args.push('--headless=new');                          // chỉ dùng khi thử nghiệm (không có màn hình)
     args.push('about:blank');
-    const child = spawn(chromeBin, args, { env: Object.assign({}, process.env, { DISPLAY: display }), detached: true, stdio: 'ignore' });
+    const child = spawn(chromeBin, args, { env: Object.assign({}, process.env, { DISPLAY: (h.display = getDisplay()) }), detached: true, stdio: 'ignore' });
     h.pid = child && child.pid;
     for (let t = 0; t < waitMs; t += 250) { if (await probe(h.port)) return true; await sleep(250); }
     if (h.pid) kill(h.pid, 'SIGKILL');
@@ -71,7 +75,7 @@ function createBrowserHost(o) {
   }
   async function ensureOnce(key, profile) {
     let h = hosts.get(key);
-    if (!h) { const st = loadState()[key]; if (st && st.port && st.profile === profile) { h = { key, port: st.port, profile, pid: st.pid, lastUse: now() }; hosts.set(key, h); } }
+    if (!h) { const st = loadState()[key]; if (st && st.port && st.profile === profile) { h = { key, port: st.port, profile, pid: st.pid, lastUse: now(), display: st.display || '' }; hosts.set(key, h); } }
     if (h && h.starting) { await h.starting; return endpoint(h.port); }
     if (h && await probe(h.port)) { h.lastUse = now(); return endpoint(h.port); }
     const port = await freePort();
@@ -126,9 +130,39 @@ function createBrowserHost(o) {
     }
     return n;
   }
+  // Chrome của bot có đang chạy trên màn hình khác với màn hình đang muốn dùng không (vd. đang ở màn hình ảo :99 mà nay muốn hiện trên màn hình thật :0)?
+  async function relocate(key, profile) {
+    const h = hosts.get(key) || (() => { const st = loadState()[key]; return st && st.port ? { key, port: st.port, display: st.display || '' } : null; })();
+    if (!h || !(await probe(h.port, 800))) return false;
+    if (h.display && h.display === getDisplay()) return false;
+    await stop(key); return true;                                      // dừng nhẹ nhàng (SIGTERM giữ đăng nhập); ensure() mở lại đúng màn hình
+  }
+  // Mở (hoặc đưa lên trước) một TAB trong Chrome của bot. KHÔNG bao giờ mở Chrome thứ hai: cùng một Chrome, cùng một hồ sơ.
+  async function openTab(key, profile, url, reuse) {
+    const ep = await ensure(key, profile), port = Number(String(ep).split(':').pop());
+    const tabs = (await listPages(port)).filter((t) => t.type === 'page');
+    const ex = reuse ? tabs.find((t) => reuse.test(t.url || '')) : null;
+    if (ex) { await httpReq('GET', port, '/json/activate/' + encodeURIComponent(ex.id)); return { ok: true, id: ex.id, reused: true, port }; }
+    let r = await httpReq('PUT', port, '/json/new?' + url);
+    if (r.status !== 200) r = await httpReq('GET', port, '/json/new?' + url);
+    let id = ''; try { id = JSON.parse(r.body).id || ''; } catch (e) { /* bỏ qua */ }
+    if (!id) return { ok: false, error: 'Chrome của bot không mở được tab mới.' };
+    await httpReq('GET', port, '/json/activate/' + encodeURIComponent(id));
+    return { ok: true, id, reused: false, port };
+  }
+  // Đóng các tab khớp (giữ Chrome sống: nếu sẽ đóng hết tab thì mở trước một tab trắng).
+  async function closeTabs(key, test) {
+    const h = hosts.get(key) || (() => { const st = loadState()[key]; return st && st.port ? { key, port: st.port } : null; })();
+    if (!h || !(await probe(h.port, 800))) return 0;
+    const tabs = (await listPages(h.port)).filter((t) => t.type === 'page'), hit = tabs.filter((t) => test.test(t.url || ''));
+    if (!hit.length) return 0;
+    if (hit.length === tabs.length) await httpReq('PUT', h.port, '/json/new?about:blank');
+    let n = 0; for (const t of hit) if (await closeTab(h.port, t.id)) n++;
+    return n;
+  }
   const status = () => [...hosts.values()].map((h) => ({ key: h.key, port: h.port, profile: h.profile, pid: h.pid, idleMs: now() - h.lastUse, starting: !!h.starting }));
 
-  return { ensure, stop, stopAll, reap, sweepBlank, status, endpoint };
+  return { ensure, stop, stopAll, reap, sweepBlank, status, endpoint, openTab, closeTabs, relocate };
 }
 
 module.exports = { createBrowserHost };

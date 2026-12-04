@@ -47,10 +47,10 @@ test('nội dung chuyển khoản: tìm mã dù hoa/thường, có dấu cách/g
 
 function mkServer(t) { const now = { v: Date.parse('2026-12-04T00:00:00Z') }; const s = createLicenseServer({ privPem: PRIV, sepayKey: 'K', adminKey: 'ADM', bankAcc: '123', bankName: 'MBBank', now: () => now.v }); return { s, now }; }
 
-test('máy chủ: lần đầu tặng 1 năm miễn phí; QR có đúng số tiền + nội dung; mã sai bị từ chối', () => {
+test('máy chủ: lần đầu tặng 6 tháng miễn phí; QR có đúng số tiền + nội dung; mã sai bị từ chối', () => {
   const { s, now } = mkServer(); const code = core.machineCode('m1');
   const r = s.check({ code }); assert.equal(r.status, 200);
-  const p = core.verify(r.body.license, PUB); assert.equal(p.plan, 'trial'); assert.equal(p.expires, new Date(now.v + 365 * D).toISOString());
+  const p = core.verify(r.body.license, PUB); assert.equal(p.plan, 'trial'); assert.equal(p.expires, new Date(now.v + core.TRIAL_DAYS * D).toISOString());
   const [y, life] = r.body.pay.options; assert.equal(y.amount, 1990000); assert.equal(life.amount, 15990000);
   assert.match(y.qr, /qr\.sepay\.vn\/img\?acc=123&bank=MBBank&amount=1990000&des=AOS/); assert.ok(y.qr.endsWith('des=' + code));
   assert.equal(s.check({ code: 'xxx' }).status, 400);
@@ -104,7 +104,7 @@ test('máy khách: tắt khi không có LICENSE_URL (máy của chủ không bao
 test('máy khách: kích hoạt → còn hạn; quá hạn + ân hạn 7 ngày → khóa; trả tiền xong → mở lại', async () => {
   const { lic, dir, now, s } = mkClient();
   let st = await lic.check(); assert.equal(st.state, 'ok'); assert.equal(st.locked, false); assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'license-state.json'), 'utf8')).code, lic.code);
-  now.v += 366 * D; assert.equal(lic.state().state, 'grace');                  // quá hạn 1 ngày: vẫn chạy
+  now.v += core.TRIAL_DAYS * D + D; assert.equal(lic.state().state, 'grace');                  // quá hạn 1 ngày: vẫn chạy
   now.v += 8 * D; assert.equal(lic.state().locked, true);
   assert.match(lic.lockText(), new RegExp(lic.code)); assert.match(lic.lockText(), /1\.990\.000/); assert.match(lic.lockText(), /15\.990\.000/);
   s.payment({ id: 77, transferType: 'in', transferAmount: 1990000, content: lic.code });
@@ -125,5 +125,5 @@ test('/banquyen: nói rõ tình trạng (năm miễn phí / còn bao nhiêu ngà
   const off = createLicense({ dir: fs.mkdtempSync(path.join(os.tmpdir(), 'lic-')), url: '', pubPem: PUB, machineRaw: 'x' }); assert.match(off.statusText(), /chưa bật/);
   const { lic, now } = mkClient(); await lic.check();
   let t = lic.statusText(); assert.match(t, /Còn hạn/); assert.match(t, /miễn phí/); assert.match(t, new RegExp(lic.code)); assert.match(t, /1\.990\.000/); assert.match(t, /15\.990\.000/);
-  now.v += 380 * D; assert.match(lic.statusText(), /bị khóa/);
+  now.v += (core.TRIAL_DAYS + 15) * D; assert.match(lic.statusText(), /bị khóa/);
 });

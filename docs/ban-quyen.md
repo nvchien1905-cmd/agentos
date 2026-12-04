@@ -1,9 +1,9 @@
 # Bản quyền AgentOS — bán và thu tiền hằng năm tự động (SePay)
 
-**Giá (chủ dự án chốt):** năm đầu MIỄN PHÍ kể từ lần kích hoạt đầu · các năm sau 1.990.000đ/năm · trọn đời 15.990.000đ.
+**Giá (chủ dự án chốt):** 6 THÁNG đầu MIỄN PHÍ kể từ lần kích hoạt đầu · các năm sau 1.990.000đ/năm · trọn đời 15.990.000đ.
 
 ## Cách hoạt động
-1. Mỗi máy có **mã máy** `AOS` + 10 ký tự (băm của `/etc/machine-id`). Máy gọi `POST /api/check` lên máy chủ cấp phép mỗi 6 giờ; lần đầu máy chủ tạo thiết bị và tặng 365 ngày.
+1. Mỗi máy có **mã máy** `AOS` + 10 ký tự (băm của `/etc/machine-id`). Máy gọi `POST /api/check` lên máy chủ cấp phép mỗi 6 giờ; lần đầu máy chủ tạo thiết bị và tặng 183 ngày (6 tháng).
 2. Máy chủ trả **giấy phép có chữ ký Ed25519** (khóa riêng chỉ ở máy chủ) + hai mã QR SePay (1 năm / trọn đời) đã điền sẵn số tiền và nội dung = mã máy.
 3. Còn ≤30 ngày: `/banquyen` báo sắp hết hạn. Quá hạn: còn **7 ngày ân hạn** (bot vẫn chạy). Sau đó **khóa**: bot ngừng nhận việc/tin/canh Zalo (chỉ trả lời tin nhắn bằng thông tin gia hạn) và trang Cài đặt phủ màn hình khóa chỉ có mã QR.
 4. Khách quét QR trả tiền → SePay gọi `POST /api/sepay` (Authorization: `Apikey <khóa>`) → máy chủ thấy mã máy trong nội dung → cộng 1 năm (hoặc trọn đời nếu ≥15.990.000đ) → máy khách đang khóa hỏi lại mỗi 20 giây nên mở lại trong ít phút. Giao dịch trùng (SePay gửi lại) không cộng hai lần.
@@ -23,5 +23,5 @@ Thêm `LICENSE_URL=https://banquyen.<tên miền>` (và `LICENSE_NAME=<tên khá
 
 ## Giới hạn cần biết
 - Mã nguồn nằm trên máy khách nên người rành kỹ thuật có thể gỡ phần kiểm tra; giá trị thật nằm ở cập nhật, hỗ trợ và dịch vụ chạy trên máy chủ của chủ dự án.
-- Cài lại hệ điều hành đổi mã máy → máy chủ tạo thiết bị mới và tặng lại năm đầu. Muốn chặn: chủ dự án đối chiếu thủ công (`/admin/devices`) hoặc gắn mã máy với số điện thoại/hợp đồng khách khi bán.
+- Cài lại hệ điều hành đổi mã máy → máy chủ tạo thiết bị mới và tặng lại 6 tháng đầu. Muốn chặn: chủ dự án đối chiếu thủ công (`/admin/devices`) hoặc gắn mã máy với số điện thoại/hợp đồng khách khi bán.
 - Cần luật sư/kế toán: hợp đồng ghi rõ hết hạn thì khóa, hóa đơn điện tử, thuế.

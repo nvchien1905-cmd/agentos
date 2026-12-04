@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.9",
-  "file": "agentos-update-2026.11.29.9.tar.gz",
-  "size": 698864,
-  "sha256": "fbbbd12313f6054cadd3fee335fea0349f97204d0bd12f61d80f76826cf7791a",
+  "version": "2026.11.29.10",
+  "file": "agentos-update-2026.11.29.10.tar.gz",
+  "size": 698887,
+  "sha256": "a6c30de9a763959a758016f93ba4bc44d2cd0558ea7832acf19e82b7052df44b",
   "date": "2026-12-04",
-  "notes": "Bản quyền: năm đầu miễn phí, 1.990.000đ/năm hoặc trọn đời 15.990.000đ, thu tiền qua SePay, hết hạn thì khóa và hiện mã QR (chưa bật: cần LICENSE_URL)"
+  "notes": "Bản quyền: miễn phí 6 tháng đầu (trước là 1 năm)"
 }

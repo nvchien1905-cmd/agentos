@@ -920,7 +920,10 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - AI không tự mở được Chrome nào (`screen_open` từ chối chrome/zalo/fbbot/webbot; trợ lý màn hình từ chối `chrome`, `zalocanhan`, bot phụ chưa tồn tại). AI dùng công cụ trình duyệt trong Chrome của bot. Mật khẩu lưu trong hồ sơ Chrome của bot (chính sách `PasswordManagerEnabled`, kho khóa `basic`) như bản trước.
 - Chưa làm trong bản này (cần chủ máy quyết): bỏ các câu hỏi xin phép khi AI thao tác trình duyệt/gõ mật khẩu (đây là lớp chống trang web lừa AI nhập mật khẩu), cho AI thấy mọi tab của Chrome (hiện mỗi AI chỉ thấy tab do chính nó mở), giấu tệp Chrome khỏi hộp cô lập AI.
 
-## 2026.11.29.9 — Bản quyền: năm đầu miễn phí, 1.990.000đ/năm, trọn đời 15.990.000đ, thu tiền tự động qua SePay
+## 2026.11.29.9 — Bản quyền: 6 tháng đầu miễn phí (bản .10 đổi từ 1 năm), 1.990.000đ/năm, trọn đời 15.990.000đ, thu tiền tự động qua SePay
 - Máy khách (`orchestrator/src/license.js`, `licenseCore.js`): hỏi máy chủ cấp phép (`LICENSE_URL`) mỗi 6 giờ, nhận giấy phép ký Ed25519 gắn MÃ MÁY (băm `/etc/machine-id`, không lộ mã gốc). Còn ≤30 ngày báo trước; quá hạn còn 7 ngày ân hạn; sau đó KHÓA: bot ngừng nhận việc AI / tin Telegram / canh Zalo (chỉ trả lời thông tin gia hạn), trang Cài đặt phủ màn hình khóa chỉ có mã QR SePay (1 năm / trọn đời, đã điền sẵn số tiền + nội dung = mã máy). Trả tiền xong máy tự mở lại (hỏi 20 giây/lần khi đang khóa). `/banquyen` xem tình trạng.
 - TẮT mặc định: chỉ bật khi có `LICENSE_URL` (máy của chủ/máy chưa bán không bị ảnh hưởng). Giấy phép của máy khác hoặc sửa tay bị bỏ; mất mạng dùng bản đã lưu; chưa từng kích hoạt được thì chạy thử 14 ngày.
 - Máy chủ cấp phép (`license-server/`, KHÔNG đóng gói vào máy khách): webhook SePay (`Authorization: Apikey`), cộng năm theo số tiền, không cộng trùng giao dịch, quản trị tặng/thu hồi. Chi tiết dựng và vận hành: `docs/ban-quyen.md`. Khóa ký giấy phép tách khỏi khóa ký bản cập nhật.
+
+## 2026.11.29.10 — Thời gian miễn phí đổi từ 1 năm thành 6 tháng (183 ngày)
+- `TRIAL_DAYS` = 183 (chủ máy chốt 05/12/2026). Chỉ ảnh hưởng thiết bị đăng ký MỚI; giá gia hạn không đổi (1.990.000đ/năm, trọn đời 15.990.000đ). Máy chủ cấp phép đã chạy với bản cũ thì thiết bị đã đăng ký giữ hạn cũ.

@@ -82,7 +82,7 @@ function createLicense(o) {
     const s = state(), d = (iso) => String(iso || '').slice(0, 10);
     const NL = String.fromCharCode(10); let t = 'Mã máy: ' + code + NL;
     if (s.plan === 'life') t += '✅ Bản quyền TRỌN ĐỜI.';
-    else if (s.state === 'ok' || s.state === 'warn') t += (s.state === 'warn' ? '⚠️ Sắp hết hạn: ' : '✅ Còn hạn: ') + 'đến ' + d(s.expires) + ' (còn ' + s.daysLeft + ' ngày). ' + (s.plan === 'trial' ? 'Đang trong năm dùng miễn phí.' : '');
+    else if (s.state === 'ok' || s.state === 'warn') t += (s.state === 'warn' ? '⚠️ Sắp hết hạn: ' : '✅ Còn hạn: ') + 'đến ' + d(s.expires) + ' (còn ' + s.daysLeft + ' ngày). ' + (s.plan === 'trial' ? 'Đang trong thời gian dùng miễn phí.' : '');
     else if (s.state === 'grace') t += '⚠️ Đã hết hạn, đang trong thời gian ân hạn' + (s.graceLeft ? ' (còn ' + s.graceLeft + ' ngày)' : '') + '.';
     else t += '🔒 Đã hết hạn và bị khóa.';
     if ((s.state !== 'ok' || s.plan === 'trial') && saved.pay && saved.pay.options) { t += NL + 'Gia hạn: chuyển khoản ' + (saved.pay.bankName || '') + ' ' + (saved.pay.bankAcc || '') + ', nội dung ghi đúng ' + code + '.'; for (const op of saved.pay.options) t += NL + '• ' + op.label + ': ' + Number(op.amount).toLocaleString('vi-VN') + 'đ'; }

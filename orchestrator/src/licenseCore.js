@@ -2,10 +2,10 @@
 const crypto = require('crypto');
 
 // BẢN QUYỀN AGENTOS — phần dùng chung cho máy khách (kiểm tra) và máy chủ cấp phép (ký).
-// Mô hình giá (chủ máy chốt): NĂM ĐẦU MIỄN PHÍ kể từ lần kích hoạt đầu, các năm sau 1.990.000đ/năm, mua TRỌN ĐỜI 15.990.000đ. Thu tiền qua SePay (chuyển khoản ngân hàng, đối chiếu theo nội dung).
+// Mô hình giá (chủ máy chốt): 6 THÁNG ĐẦU MIỄN PHÍ (183 ngày) kể từ lần kích hoạt đầu, các năm sau 1.990.000đ/năm, mua TRỌN ĐỜI 15.990.000đ. Thu tiền qua SePay (chuyển khoản ngân hàng, đối chiếu theo nội dung).
 // Giấy phép = JSON có chữ ký Ed25519 (khóa riêng chỉ nằm ở máy chủ cấp phép), gắn với MÃ MÁY (băm của /etc/machine-id, không lộ mã gốc).
 const PLANS = { year: { price: 1990000, label: 'Gia hạn 1 năm' }, life: { price: 15990000, label: 'Mua trọn đời' } };
-const TRIAL_DAYS = 365;
+const TRIAL_DAYS = 183;       // 6 tháng miễn phí (chủ máy chốt 05/12/2026; trước đó là 1 năm)
 const GRACE_DAYS = 7;      // quá hạn vẫn chạy thêm ngần ấy ngày (mất mạng / máy chủ cấp phép trục trặc / khách đang chuyển khoản)
 const WARN_DAYS = 30;      // báo trước ngần ấy ngày
 const DAY = 86400000;

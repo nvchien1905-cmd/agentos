@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 // MÁY CHỦ CẤP PHÉP AGENTOS (chạy trên VPS của chủ dự án, KHÔNG đóng gói vào máy khách).
-//  - POST /api/check  {code}  → giấy phép có chữ ký + thông tin thanh toán (lần đầu: tạo thiết bị, tặng 1 năm miễn phí)
+//  - POST /api/check  {code}  → giấy phép có chữ ký + thông tin thanh toán (lần đầu: tạo thiết bị, tặng 6 tháng miễn phí)
 //  - POST /api/sepay          → webhook của SePay (Authorization: Apikey <SEPAY_API_KEY>): thấy tiền vào có nội dung chứa mã máy → tự gia hạn / trọn đời
 //  - GET  /admin/devices, POST /admin/grant  (tiêu đề x-admin-key) — xem thiết bị, tặng thêm năm / trọn đời / thu hồi
 // Cấu hình qua biến môi trường: PORT, DATA_FILE, PRIVATE_KEY_FILE, SEPAY_API_KEY, BANK_ACC, BANK_NAME, ADMIN_KEY.

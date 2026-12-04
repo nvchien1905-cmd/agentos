@@ -117,6 +117,7 @@ function createZaloWatch(o) {
   async function tick() {
     const c = zalo.load(), t = now();
     if (!c.enabled || !c.watch) return { skipped: 'tat' };
+    if (o.blocked && o.blocked()) return { skipped: 'ban-quyen' };
     if (!inHours(c, new Date(t))) return { skipped: 'ngoai-gio' };
     if (running) return { skipped: 'dang-chay' };
     if (jobBusy()) return { skipped: 'viec-ai-dang-chay' };

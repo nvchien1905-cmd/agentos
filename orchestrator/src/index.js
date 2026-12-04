@@ -258,6 +258,11 @@ async function main() {
       return { ok: true, app: t.app, closed: n };
     },
   };
+  // BẢN QUYỀN: chỉ bật khi có LICENSE_URL (máy chủ cấp phép). Hết hạn (quá thêm 7 ngày ân hạn) → bot ngừng làm việc, màn hình Cài đặt hiện mã QR gia hạn qua SePay; trả tiền xong tự mở lại.
+  const licenseRead = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return ''; } };
+  const license = require('./license').createLicense({ dir: dataDir, url: process.env.LICENSE_URL || '', pubPem: licenseRead(path.join(__dirname, 'license-public.pem')), machineRaw: licenseRead('/etc/machine-id'), version: licenseRead('/opt/agentos/VERSION').trim(), name: process.env.LICENSE_NAME || '', log });
+  if (license.enabled) { license.start(); log('Bản quyền: BẬT (mã máy ' + license.code + ')'); }
+  const licenseLocked = () => license.enabled && license.state().locked;
   const sandbox = createSandbox({
     mode: cfg.sandboxMode, log, netGuard: cfg.netGuard,
     paths: { home: process.env.HOME || require('os').homedir(), workdir: cfg.workdir, dataDir, jobDir, rw: [cfg.oneDriveDir], hide: [...cfg.sandboxHide, path.join(__dirname, '..', '.env')] },
@@ -633,7 +638,7 @@ async function main() {
     engineFilter: (job) => (jobFull(job) ? cfg.engineOrder : tools.enginesFor(job.profile)),
     retryDelaysMs: cfg.retryDelaysMs, perChat: true, exclusiveProfiles, lessons,
     // Ổ đĩa gần đầy thì không nhận việc (Chromium/AI ghi nhiều file tạm; đầy đĩa làm hỏng cả cơ sở dữ liệu).
-    preflight: async (job) => { const mb = maint.diskFreeMb(cfg.workdir); if (mb < cfg.minFreeMb) return 'ổ đĩa gần đầy (còn ' + mb + ' MB, cần ít nhất ' + cfg.minFreeMb + ' MB). Hãy dọn bớt dữ liệu.'; try { await browserFor(job); } catch (e) { return '⚠️ ' + e.message; } return null; },
+    preflight: async (job) => { if (licenseLocked()) return license.lockText(); const mb = maint.diskFreeMb(cfg.workdir); if (mb < cfg.minFreeMb) return 'ổ đĩa gần đầy (còn ' + mb + ' MB, cần ít nhất ' + cfg.minFreeMb + ' MB). Hãy dọn bớt dữ liệu.'; try { await browserFor(job); } catch (e) { return '⚠️ ' + e.message; } return null; },
   });
   const mainWorkers = Array.from({ length: cfg.mainParallel }, makeMain);
   const worker = mainWorkers[0];
@@ -641,7 +646,7 @@ async function main() {
   const bgWorkers = [1, 2].map(() => createWorker({
     db, log, notify, engines, answer, context: memory, projectEngine, overBudget: (e) => usage.overBudget(e), router: { order: (job, cands) => router.order(job, cands, { enabled: cfg.routeByDifficulty, lightEngines: cfg.lightEngines }) }, order: cfg.engineOrder, cooldownMs: cfg.limitCooldownMs,
     engineFilter: (job) => (jobFull(job) ? cfg.engineOrder : tools.enginesFor(job.profile)), retryDelaysMs: cfg.retryDelaysMs, lanes: ['bg', 'event', 'hook'], lessons,
-    preflight: async (job) => { const mb = maint.diskFreeMb(cfg.workdir); if (mb < cfg.minFreeMb) return 'ổ đĩa gần đầy (còn ' + mb + ' MB). Hãy dọn bớt dữ liệu.'; try { await browserFor(job); } catch (e) { return '⚠️ ' + e.message; } return null; },
+    preflight: async (job) => { if (licenseLocked()) return license.lockText(); const mb = maint.diskFreeMb(cfg.workdir); if (mb < cfg.minFreeMb) return 'ổ đĩa gần đầy (còn ' + mb + ' MB). Hãy dọn bớt dữ liệu.'; try { await browserFor(job); } catch (e) { return '⚠️ ' + e.message; } return null; },
   }));
   const allWorkers = [...mainWorkers, ...bgWorkers];
   const crew = {
@@ -735,6 +740,7 @@ async function main() {
   fbRelease.fn = () => facebook.release().catch(() => {});
   // Tự canh tin Zalo mới (zaloWatch.js): đọc huy hiệu chưa đọc trong Chrome của bot bằng mã thường (0 token); có tin mới mới báo chủ máy + nhờ AI đọc/soạn
   const zaloWatch = createZaloWatch({
+    blocked: licenseLocked,
     zalo: zaloRef.v, log, endpoint: () => browserHost.ensure('admin', browserProfile),
     notify: (text) => { const a = adminChat(); return a ? tg.sendMessage(a, text) : null; },
     submit: (prompt) => { if (!cfg.engineOrder.includes('claude')) throw new Error('máy này chưa bật Claude'); const id = db.addJob(adminChat(), prompt, 'claude', 'web', 'event'); setImmediate(() => crew.wake()); return id; },
@@ -996,6 +1002,8 @@ async function main() {
             bot.handleCallback(cq).then((text) => tg.answerCallback(cq.id, text || '')).catch((e) => log('xử lý nút bấm lỗi: ' + e.message));
           } else {
             const um = u.message;
+            if (new RegExp("^[/](giahan|banquyen)", "i").test(String(um.text || "")) && cfg.allowedUserIds.has(String(um.from && um.from.id))) { await tg.sendMessage(um.chat.id, license.statusText()); continue; }
+            if (licenseLocked() && !new RegExp("^[/](giahan|banquyen)", "i").test(String(um.text || ""))) { await tg.sendMessage(um.chat.id, license.lockText()); continue; }
             let reply = bot.handle(u.message);
             if (reply && typeof reply.then === 'function') reply = await reply;           // lệnh nhanh trả Promise
             const chat = u.message.chat.id;

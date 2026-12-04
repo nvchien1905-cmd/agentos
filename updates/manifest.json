@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.8",
-  "file": "agentos-update-2026.11.29.8.tar.gz",
-  "size": 693242,
-  "sha256": "7052e6f82a262a582d716eedbad3a72c96f1360fa38cc3dff1fde0a6f7a06619",
-  "date": "2026-12-03",
-  "notes": "Mỗi bot một Chrome duy nhất: /mo zalo|fbbot|webbot chỉ mở tab trong Chrome của bot (giữ đăng nhập, hiện trên màn hình thật); AI không tự mở Chrome khác"
+  "version": "2026.11.29.9",
+  "file": "agentos-update-2026.11.29.9.tar.gz",
+  "size": 698864,
+  "sha256": "fbbbd12313f6054cadd3fee335fea0349f97204d0bd12f61d80f76826cf7791a",
+  "date": "2026-12-04",
+  "notes": "Bản quyền: năm đầu miễn phí, 1.990.000đ/năm hoặc trọn đời 15.990.000đ, thu tiền qua SePay, hết hạn thì khóa và hiện mã QR (chưa bật: cần LICENSE_URL)"
 }

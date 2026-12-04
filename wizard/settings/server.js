@@ -983,6 +983,8 @@ function createSettings(o) {
     async 'POST /api/google/disconnect'(b) { if (b.confirm !== true) throw new Error('Cần xác nhận'); await googleAuth.revoke(); if (b.removeClient === true) googleAuth.removeClient(); plugLib(); try { connLib().remove('google'); } catch (e) { /* chưa thêm */ } fixConnOwner(); return googleOut(); },
     // ---- Bảng điều khiển bot: lệnh đã nhận, kết quả, thành quả, đánh giá AI, dạy bot, tài liệu lưu trữ ----
     // Zalo cá nhân của từng bot (wizard/lib/zalocn.js): xem/đổi cấu hình, lấy mã QR đăng nhập (thả tệp yêu cầu cho đúng bot)
+    // Trạng thái bản quyền của bot chính (license-state.json do bộ điều phối ghi): trang Cài đặt hiện màn hình khóa + mã QR khi hết hạn
+    async 'GET /api/license'() { try { return JSON.parse(fs.readFileSync(path.join(boardLib().target('main').dataDir, 'license-state.json'), 'utf8')); } catch (e) { return { state: 'off', locked: false }; } },
     async 'GET /api/zalocn'() { const l = await botsLib().list().catch(() => ({ agents: [] })); return { accounts: zaloCnLib().list(boardLib().bots(l.agents)) }; },
     async 'POST /api/zalocn/set'(b) { return zaloCnLib().set(String(b.bot || 'main'), b.patch || {}); },
     async 'POST /api/zalocn/login'(b) { return zaloCnLib().requestLogin(String(b.bot || 'main')); },

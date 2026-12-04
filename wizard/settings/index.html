@@ -1620,4 +1620,28 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
   function render() { clearInterval(timer); (pages[cur] || pages.overview)(); }
   nav(); render();
 })();
+// MÀN HÌNH KHÓA BẢN QUYỀN: hết hạn (quá ân hạn) → phủ kín trang, chỉ còn mã QR gia hạn (SePay). Trả tiền xong máy chủ cấp phép gia hạn, bot tự mở lại, màn hình này tự biến mất.
+(function () {
+  var box = null;
+  function money(n) { return Number(n).toLocaleString("vi-VN") + "đ"; }
+  function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function show(st) {
+    if (!box) { box = document.createElement('div'); box.id = 'licLock'; box.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;z-index:99999;background:#0b1620;color:#fff;overflow:auto;text-align:center;font-family:inherit'; document.body.appendChild(box); }
+    var pay = st.pay || {}, ops = pay.options || [];
+    var h = '<div style="max-width:760px;margin:0 auto;padding:28px 16px"><div style="font-size:42px">🔒</div><h1 style="margin:8px 0">AgentOS đã hết hạn bản quyền</h1>' +
+      '<p style="opacity:.85;margin:6px 0 18px">Dữ liệu và đăng nhập của anh vẫn được giữ nguyên. Chuyển khoản xong, máy tự mở lại sau ít phút.</p>';
+    if (ops.length) {
+      h += '<div style="display:flex;gap:16px;flex-wrap:wrap;justify-content:center">';
+      for (var i = 0; i < ops.length; i++) h += '<div style="background:#fff;color:#111;border-radius:14px;padding:14px;width:300px"><b>' + esc(ops[i].label) + '</b><div style="font-size:22px;margin:4px 0">' + money(ops[i].amount) + '</div><img src="' + esc(ops[i].qr) + '" alt="QR" style="width:260px;height:260px;object-fit:contain"></div>';
+      h += '</div><p style="margin-top:16px">Ngân hàng: <b>' + esc(pay.bankName) + '</b> · Số tài khoản: <b>' + esc(pay.bankAcc) + '</b><br>Nội dung chuyển khoản (BẮT BUỘC đúng): <b style="font-size:20px">' + esc(st.code) + '</b></p>';
+    } else h += '<p style="color:#ffb4a8">Chưa kết nối được máy chủ cấp phép. Anh kiểm tra mạng hoặc liên hệ nhà cung cấp.</p><p>Mã máy: <b>' + esc(st.code) + '</b></p>';
+    box.innerHTML = h + '</div>';
+  }
+  function poll() {
+    fetch('/api/license', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (st) {
+      if (st && st.locked) show(st); else if (box) { box.remove(); box = null; }
+    }).catch(function () {});
+  }
+  poll(); setInterval(poll, 15000);
+})();
 </script></body></html>

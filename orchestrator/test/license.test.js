@@ -127,3 +127,12 @@ test('/banquyen: nói rõ tình trạng (năm miễn phí / còn bao nhiêu ngà
   let t = lic.statusText(); assert.match(t, /Còn hạn/); assert.match(t, /miễn phí/); assert.match(t, new RegExp(lic.code)); assert.match(t, /1\.990\.000/); assert.match(t, /15\.990\.000/);
   now.v += (core.TRIAL_DAYS + 15) * D; assert.match(lic.statusText(), /bị khóa/);
 });
+
+test('máy khách: chỉnh đồng hồ lùi lại không kéo dài hạn; nối mạng thì lấy giờ máy chủ làm chuẩn', async () => {
+  const c = mkClient(); await c.lic.check();
+  c.now.v += (core.TRIAL_DAYS + 9) * D; assert.equal(c.lic.state().locked, true);
+  c.lic.publish(); c.now.v -= 100 * D;                                    // khách lùi đồng hồ 100 ngày
+  assert.equal(c.lic.state().locked, true, 'vẫn khóa dù đồng hồ lùi');
+  const re = createLicense({ dir: c.dir, url: 'https://x', pubPem: PUB, machineRaw: 'raw-1', now: () => c.now.v, fetch: async () => { throw new Error('mất mạng'); }, log() {} });
+  assert.equal(re.state().locked, true, 'khởi động lại rồi vẫn khóa');
+});

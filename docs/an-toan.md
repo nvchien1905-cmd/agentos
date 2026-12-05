@@ -927,3 +927,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.10 — Thời gian miễn phí đổi từ 1 năm thành 6 tháng (183 ngày)
 - `TRIAL_DAYS` = 183 (chủ máy chốt 05/12/2026). Chỉ ảnh hưởng thiết bị đăng ký MỚI; giá gia hạn không đổi (1.990.000đ/năm, trọn đời 15.990.000đ). Máy chủ cấp phép đã chạy với bản cũ thì thiết bị đã đăng ký giữ hạn cũ.
+
+## 2026.11.29.11 — Bản quyền: chống chỉnh đồng hồ lùi lại
+- Máy khách nhớ mốc thời gian lớn nhất từng thấy (`maxSeen` trong `license.json`) và tính hạn theo `max(giờ máy, mốc)`, nên lùi đồng hồ / khởi động lại không kéo dài hạn. Hỏi được máy chủ cấp phép thì lấy giờ máy chủ (`time` trong phản hồi) làm chuẩn, đồng hồ máy khách chạy nhanh nhầm cũng tự sửa khi có mạng, không khóa oan.
+- Không chặn được: xóa giấy phép khi mất mạng hoàn toàn (được thêm 14 ngày chạy thử, nối mạng là máy chủ trả lại đúng hạn), cài lại hệ điều hành (mã máy mới). Xem `/admin/devices` để phát hiện.

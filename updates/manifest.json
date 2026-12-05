@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.10",
-  "file": "agentos-update-2026.11.29.10.tar.gz",
-  "size": 698887,
-  "sha256": "a6c30de9a763959a758016f93ba4bc44d2cd0558ea7832acf19e82b7052df44b",
-  "date": "2026-12-04",
-  "notes": "Bản quyền: miễn phí 6 tháng đầu (trước là 1 năm)"
+  "version": "2026.11.29.11",
+  "file": "agentos-update-2026.11.29.11.tar.gz",
+  "size": 699182,
+  "sha256": "022603b097cb855f9c1d276aae765ffc7e365d3258c13db8105638dc49e46a6d",
+  "date": "2026-12-05",
+  "notes": "Bản quyền: chống chỉnh đồng hồ lùi lại"
 }

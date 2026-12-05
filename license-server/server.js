@@ -40,8 +40,8 @@ function createLicenseServer(o) {
     if (!/^AOS[A-Z2-7]{10}$/.test(code)) return { status: 400, body: { error: 'Mã máy không hợp lệ' } };
     const d = device(code, true); d.seen = now(); d.version = String((body && body.version) || '').slice(0, 20); d.name = String((body && body.name) || d.name || '').slice(0, 60);
     save();
-    if (d.revoked) return { status: 403, body: { error: 'Giấy phép đã bị thu hồi', revoked: true, pay: payInfo(code) } };
-    return { status: 200, body: { license: licenseOf(d), pay: payInfo(code) } };
+    if (d.revoked) return { status: 403, body: { error: 'Giấy phép đã bị thu hồi', revoked: true, time: new Date(now()).toISOString(), pay: payInfo(code) } };
+    return { status: 200, body: { license: licenseOf(d), time: new Date(now()).toISOString(), pay: payInfo(code) } };
   }
 
   // Một giao dịch SePay: { id, transferType:'in', transferAmount, content, ... }. Trả { ok, applied, why }.

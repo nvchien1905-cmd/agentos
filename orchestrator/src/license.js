@@ -24,20 +24,25 @@ function createLicense(o) {
   saved = readJson(LIC) || { firstRun: now(), token: '', pay: null, checkedAt: 0 };
   if (!saved.firstRun) saved.firstRun = now();
 
+  // Giờ dùng để tính hạn: không bao giờ lùi dưới mốc lớn nhất từng thấy (chống chỉnh đồng hồ máy lùi lại để kéo dài hạn). Hỏi được máy chủ cấp phép thì lấy giờ máy chủ làm chuẩn.
+  let lastSaved = saved.maxSeen || 0;
+  function eff() { const n = now(); if (n > (saved.maxSeen || 0)) saved.maxSeen = n; return Math.max(n, saved.maxSeen || 0); }
+
   // Trạng thái hiện tại (tính lại theo giờ hiện tại, không cần gọi mạng)
   function state() {
     if (!enabled) return { state: 'off', code, locked: false };
+    const T = eff();
     const p = core.verify(saved.token, pubPem);
     const good = p && p.code === code ? p : null;                        // giấy phép của máy khác / sửa tay → coi như không có
     let st;
-    if (good) st = core.status(good, now());
+    if (good) st = core.status(good, T);
     else {
-      const left = FIRST_RUN_GRACE_DAYS - Math.floor((now() - saved.firstRun) / core.DAY);
+      const left = FIRST_RUN_GRACE_DAYS - Math.floor((T - saved.firstRun) / core.DAY);
       st = left > 0 ? { state: 'grace', plan: 'chua-kich-hoat', daysLeft: -0, graceLeft: left, reason: 'unactivated' } : { state: 'locked', reason: 'unactivated', plan: '', daysLeft: 0 };
     }
     return Object.assign({ code, locked: st.state === 'locked', pay: saved.pay || null, checkedAt: saved.checkedAt || 0 }, st);
   }
-  const publish = () => { const s = state(); writeJson(STATE, s); return s; };
+  const publish = () => { const s = state(); writeJson(STATE, s); if ((saved.maxSeen || 0) - lastSaved > 600000) { lastSaved = saved.maxSeen; writeJson(LIC, saved); } return s; };
 
   // Hỏi máy chủ cấp phép. Lỗi mạng → giữ giấy phép cũ.
   async function check() {
@@ -48,6 +53,7 @@ function createLicense(o) {
       const r = await fetchFn(url + '/api/check', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, version: o.version || '', name: o.name || '' }), signal: typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? AbortSignal.timeout(15000) : undefined });
       const j = await r.json().catch(() => null);
       if (j && j.pay) saved.pay = j.pay;
+      const srv = j && j.time ? Date.parse(j.time) : NaN; if (Number.isFinite(srv)) { saved.maxSeen = srv; lastSaved = srv; }     // giờ máy chủ là chuẩn (kể cả khi đồng hồ máy khách chạy nhanh)
       if (r.status === 200 && j && j.license && core.verify(j.license, pubPem)) { saved.token = j.license; saved.checkedAt = now(); }
       else if (r.status === 403 && j && j.revoked) { saved.token = ''; saved.firstRun = 1; }     // thu hồi: khóa ngay
       writeJson(LIC, saved);

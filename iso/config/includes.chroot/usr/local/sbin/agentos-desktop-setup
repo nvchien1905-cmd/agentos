@@ -53,6 +53,38 @@ use-system-keyboard-layout=true
 triggers=['<Control>space', '<Super>space']
 EOF
 dconf update
+# Chụp ảnh màn hình: Windows+Shift+S (Super+Shift+S) kéo chọn vùng rồi ảnh vào bộ nhớ tạm (dán bằng Ctrl+V) và lưu thêm vào Pictures/Screenshots; PrintScreen = chụp cả màn hình.
+# Thiếu mạng thì bỏ qua, lần cập nhật sau thử lại.
+dpkg -s xfce4-screenshooter >/dev/null 2>&1 || apt-get install -y --no-install-recommends xfce4-screenshooter xclip >/dev/null 2>&1 || echo "agentos-desktop-setup: chưa cài được xfce4-screenshooter, sẽ thử lại ở lần cập nhật sau"
+cat > /usr/local/bin/agentos-screenshot <<'EOF5'
+#!/bin/sh
+# agentos-screenshot [vung|toan]: chụp ảnh màn hình, lưu ~/Pictures/Screenshots và chép vào bộ nhớ tạm
+d="$HOME/Pictures/Screenshots"; mkdir -p "$d"; f="$d/Anh-$(date +%Y%m%d-%H%M%S).png"
+if [ "$1" = toan ]; then xfce4-screenshooter -f -s "$f"; else xfce4-screenshooter -r -s "$f"; fi
+[ -s "$f" ] && command -v xclip >/dev/null 2>&1 && xclip -selection clipboard -t image/png -i "$f"
+exit 0
+EOF5
+chmod 755 /usr/local/bin/agentos-screenshot
+cat > /usr/local/bin/agentos-shortcuts <<'EOF6'
+#!/bin/sh
+# Đặt phím tắt cho người dùng đang đăng nhập (chạy lại không hại)
+sleep 3
+q() { xfconf-query -c xfce4-keyboard-shortcuts -p "$1" -n -t string -s "$2" 2>/dev/null || xfconf-query -c xfce4-keyboard-shortcuts -p "$1" -s "$2" 2>/dev/null; }
+q "/commands/custom/<Super><Shift>s" "/usr/local/bin/agentos-screenshot vung"
+q "/commands/custom/<Shift>Print" "/usr/local/bin/agentos-screenshot vung"
+q "/commands/custom/Print" "/usr/local/bin/agentos-screenshot toan"
+exit 0
+EOF6
+chmod 755 /usr/local/bin/agentos-shortcuts
+cat > /etc/xdg/autostart/agentos-shortcuts.desktop <<'EOF7'
+[Desktop Entry]
+Type=Application
+Name=AgentOS - phím tắt chụp màn hình
+Exec=/usr/local/bin/agentos-shortcuts
+Terminal=false
+X-GNOME-Autostart-enabled=true
+EOF7
+
 # IBus là bộ gõ mặc định của phiên Xfce (im-config chọn ibus khi chỉ có ibus)
 mkdir -p /etc/X11/Xsession.d
 cat > /etc/X11/Xsession.d/75agentos-ibus <<'EOF'

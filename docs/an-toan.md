@@ -931,3 +931,6 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.29.11 — Bản quyền: chống chỉnh đồng hồ lùi lại
 - Máy khách nhớ mốc thời gian lớn nhất từng thấy (`maxSeen` trong `license.json`) và tính hạn theo `max(giờ máy, mốc)`, nên lùi đồng hồ / khởi động lại không kéo dài hạn. Hỏi được máy chủ cấp phép thì lấy giờ máy chủ (`time` trong phản hồi) làm chuẩn, đồng hồ máy khách chạy nhanh nhầm cũng tự sửa khi có mạng, không khóa oan.
 - Không chặn được: xóa giấy phép khi mất mạng hoàn toàn (được thêm 14 ngày chạy thử, nối mạng là máy chủ trả lại đúng hạn), cài lại hệ điều hành (mã máy mới). Xem `/admin/devices` để phát hiện.
+
+## 2026.11.29.12 — Phím tắt chụp ảnh màn hình
+- `agentos-desktop-setup` cài `xfce4-screenshooter` + `xclip` (thiếu mạng thì bỏ qua), tạo `/usr/local/bin/agentos-screenshot` và autostart `agentos-shortcuts` đặt phím cho người dùng đang đăng nhập: **Windows+Shift+S** = kéo chọn vùng, **PrintScreen** = cả màn hình. Ảnh lưu `~/Pictures/Screenshots` và chép vào bộ nhớ tạm (dán Ctrl+V). Áp dụng cho máy cài mới và qua cập nhật; có hiệu lực từ lần đăng nhập kế tiếp.

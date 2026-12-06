@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.12",
-  "file": "agentos-update-2026.11.29.12.tar.gz",
-  "size": 699663,
-  "sha256": "b3efa7f649cf8a060869ee0472538f8ba981dfcf367bf9a028b500d2ae0fd4eb",
+  "version": "2026.11.29.13",
+  "file": "agentos-update-2026.11.29.13.tar.gz",
+  "size": 699750,
+  "sha256": "d398c2ef6fdead428baef685d3273c15a089e25a59643bd28c94ee5791787658",
   "date": "2026-12-06",
-  "notes": "Phím tắt Windows+Shift+S chụp ảnh màn hình"
+  "notes": "Dặn AI không bấm biểu tượng Chrome của chủ máy"
 }

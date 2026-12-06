@@ -934,3 +934,6 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.12 — Phím tắt chụp ảnh màn hình
 - `agentos-desktop-setup` cài `xfce4-screenshooter` + `xclip` (thiếu mạng thì bỏ qua), tạo `/usr/local/bin/agentos-screenshot` và autostart `agentos-shortcuts` đặt phím cho người dùng đang đăng nhập: **Windows+Shift+S** = kéo chọn vùng, **PrintScreen** = cả màn hình. Ảnh lưu `~/Pictures/Screenshots` và chép vào bộ nhớ tạm (dán Ctrl+V). Áp dụng cho máy cài mới và qua cập nhật; có hiệu lực từ lần đăng nhập kế tiếp.
+
+## 2026.11.29.13 — Dặn AI không bấm biểu tượng Chrome trên thanh công cụ
+- Thực tế 06/12: bot Zalo Chiến (a3) bị chặn mở Chrome khác nên AI bấm biểu tượng Chrome trên thanh công cụ — đó là Chrome của CHỦ MÁY (đã đăng nhập Zalo Tổng Kho), không phải Chrome của bot (a3 đang CHƯA đăng nhập, trang Cài đặt hiện đúng mã QR). Thông báo lỗi của `screen_open` nay dặn rõ không được bấm biểu tượng Chrome. Cách xử lý đúng: quét mã QR ở Cài đặt → Zalo cá nhân cho đúng bot, rồi "Chốt tài khoản".

@@ -117,7 +117,7 @@ function createHandler(deps) {
       case 'screen_open': {
         const app = String(a.app || '').toLowerCase();
         // MỖI BOT MỘT CHROME DUY NHẤT: AI không tự mở Chrome (kể cả Zalo/Facebook/trình duyệt của bot) — Chrome của bot do chủ máy gõ /mo zalo | /mo webbot | /mo fbbot, AI dùng công cụ trình duyệt trong chính Chrome đó.
-        if (/^(chrome|zalo|zalocanhan|fbbot|webbot)$/.test(app)) return err('Không mở Chrome khác được: mỗi bot chỉ có MỘT Chrome của riêng nó. Dùng công cụ trình duyệt (browser_*) trong Chrome đó; cần mở Zalo/Facebook thì nhờ chủ máy gõ /mo zalo hoặc /mo fbbot.');
+        if (/^(chrome|zalo|zalocanhan|fbbot|webbot)$/.test(app)) return err('Không mở Chrome khác được: mỗi bot chỉ có MỘT Chrome của riêng nó. Dùng công cụ trình duyệt (browser_*) trong Chrome đó; cần mở Zalo/Facebook thì nhờ chủ máy gõ /mo zalo hoặc /mo fbbot. TUYỆT ĐỐI không bấm biểu tượng Chrome trên thanh công cụ/màn hình: đó là Chrome của chủ máy (đăng nhập khác), không phải Chrome của bot — làm việc ở đó là sai tài khoản.');
         req = { cmd: 'open', app }; break;
       }
       case 'screen_focus': req = { cmd: 'focus', name: String(a.name || '') }; break;

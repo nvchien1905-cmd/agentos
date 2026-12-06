@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.14",
-  "file": "agentos-update-2026.11.29.14.tar.gz",
-  "size": 700355,
-  "sha256": "028fe455b04bce46558c7fb3284a61f9a720179a648693b66d9f5fcb875bee86",
+  "version": "2026.11.29.15",
+  "file": "agentos-update-2026.11.29.15.tar.gz",
+  "size": 700557,
+  "sha256": "4328400fc52d198fc74378d0df8b237f5999dcf6729ad42f020367bdc5e9c673",
   "date": "2026-12-06",
-  "notes": "Nút Mở Chrome của bot ở Zalo cá nhân"
+  "notes": "Quét QR Zalo xong báo đăng nhập ngay"
 }

@@ -113,3 +113,14 @@ test('Zalo cá nhân: nút "Mở Chrome của bot" → thả tệp yêu cầu, b
   const html = fs.readFileSync(path.join(__dirname, '..', 'settings', 'index.html'), 'utf8'), srv = fs.readFileSync(path.join(__dirname, '..', 'settings', 'server.js'), 'utf8');
   assert.match(html, /data-act="open"/); assert.match(html, /Mở Chrome của bot/); assert.match(srv, /POST \/api\/zalocn\/open/);
 });
+
+test('Zalo cá nhân: hiện QR rồi chủ máy quét xong → bot tự kiểm lại và báo "đã đăng nhập" ngay (không đứng ở màn hình QR)', async () => {
+  const S = setup(); const dir = S.board.target('a1').dataDir; let t = 1e12, logged = false;
+  const p = createLoginPoller({ dir, now: () => t, watchMs: 60000, loginShot: async (f) => { if (logged) return { loggedIn: true, n: 3, account: 'Tổng Kho' }; fs.writeFileSync(f, 'png'); return { loggedIn: false }; } });
+  S.z.requestLogin('a1'); assert.equal((await p.tick()).qr, true); assert.equal(S.z.loginState('a1').state, 'qr');
+  t += 5000; assert.equal((await p.tick()).qr, true, 'chưa quét: vẫn QR, làm mới ảnh');
+  logged = true; t += 5000; assert.equal((await p.tick()).loggedIn, true);
+  const st = S.z.loginState('a1'); assert.equal(st.state, 'loggedin'); assert.equal(st.account, 'Tổng Kho');
+  t += 5000; assert.equal((await p.tick()).skipped, 'none', 'xong rồi thì thôi kiểm');
+  S.z.requestLogin('a1'); logged = false; await p.tick(); t += 70000; assert.equal((await p.tick()).skipped, 'none', 'quá hạn chờ thì dừng');
+});

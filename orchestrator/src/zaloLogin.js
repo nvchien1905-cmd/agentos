@@ -11,7 +11,8 @@ function createLoginPoller(o) {
   o = o || {};
   const dir = o.dir, now = o.now || Date.now, log = o.log || (() => {});
   const every = o.everyMs || 4000;
-  let busy = false, timer = null;
+  const watchMs = o.watchMs === undefined ? 4 * 60000 : o.watchMs;   // sau khi hiện QR: tiếp tục kiểm tra chừng ấy thời gian để báo ngay khi chủ máy quét xong
+  let busy = false, timer = null, watchUntil = 0;
   const write = (obj) => { try { const f = path.join(dir, RES), t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(obj), { mode: 0o644 }); fs.renameSync(t, f); } catch (e) { log('zaloLogin: không ghi được kết quả: ' + e.message); } };
   async function tick() {
     if (busy) return { skipped: 'busy' };
@@ -26,7 +27,16 @@ function createLoginPoller(o) {
       } finally { busy = false; }
     }
     const req = path.join(dir, REQ);
-    if (!fs.existsSync(req)) return { skipped: 'none' };
+    if (!fs.existsSync(req)) {
+      if (!watchUntil || now() > watchUntil) { watchUntil = 0; return { skipped: 'none' }; }
+      busy = true;                                                    // đang chờ quét QR: kiểm lại, đã đăng nhập thì báo ngay, chưa thì làm mới ảnh (mã QR hết hạn sẽ đổi)
+      try {
+        const r = await o.loginShot(path.join(dir, PNG));
+        if (r && r.loggedIn) { watchUntil = 0; try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* đã xóa */ } write({ state: 'loggedin', at: now(), n: r.n || 0, account: r.account || '' }); return { loggedIn: true }; }
+        write({ state: 'qr', at: now() }); return { qr: true };
+      } catch (e) { return { error: String((e && e.message) || e).split('\n')[0].slice(0, 200) }; }
+      finally { busy = false; }
+    }
     busy = true;
     try {
       try { fs.unlinkSync(req); } catch (e) { return { skipped: 'no-delete' }; }                 // không xóa được thì không xử lý (tránh lặp vô hạn)
@@ -35,7 +45,7 @@ function createLoginPoller(o) {
       try {
         const r = await o.loginShot(path.join(dir, PNG));
         if (r && r.loggedIn) { try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* đã xóa */ } write({ state: 'loggedin', at: now(), n: r.n || 0, account: r.account || '' }); return { loggedIn: true }; }
-        write({ state: 'qr', at: now() }); return { qr: true };
+        write({ state: 'qr', at: now() }); watchUntil = now() + watchMs; return { qr: true };
       } catch (e) {
         const m = String((e && e.message) || e).split('\n')[0].slice(0, 200);
         write({ state: 'error', at: now(), error: m }); return { error: m };

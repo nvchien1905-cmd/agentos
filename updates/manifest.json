@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.13",
-  "file": "agentos-update-2026.11.29.13.tar.gz",
-  "size": 699750,
-  "sha256": "d398c2ef6fdead428baef685d3273c15a089e25a59643bd28c94ee5791787658",
+  "version": "2026.11.29.14",
+  "file": "agentos-update-2026.11.29.14.tar.gz",
+  "size": 700355,
+  "sha256": "028fe455b04bce46558c7fb3284a61f9a720179a648693b66d9f5fcb875bee86",
   "date": "2026-12-06",
-  "notes": "Dặn AI không bấm biểu tượng Chrome của chủ máy"
+  "notes": "Nút Mở Chrome của bot ở Zalo cá nhân"
 }

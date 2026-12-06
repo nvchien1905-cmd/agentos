@@ -494,6 +494,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
             '<p class="mute">Đã gửi ' + a.sentHour + ' tin/giờ, ' + a.sentDay + ' tin/24 giờ (hạn mức ' + a.perHour + '/giờ, ' + a.perDay + '/ngày) · khung giờ trực ' + esc(a.from) + '–' + esc(a.to) + ' · chặn ' + a.blocked + ' · nháp chờ duyệt ' + a.pending + '</p>' +
             '<p>👤 Tài khoản Zalo <b>đã chốt</b>: ' + (a.account ? '<b>' + esc(a.account) + '</b>' : '<span class="mute">(chưa chốt)</span>') + ' · đang đăng nhập: ' + (a.seenAccount ? '<b>' + esc(a.seenAccount) + '</b>' : '<span class="mute">(chưa đọc được — bấm Đăng nhập Zalo)</span>') + (a.account && a.seenAccount && a.account.toLowerCase() !== a.seenAccount.toLowerCase() ? ' <span class="bad">⛔ KHÁC tài khoản đã chốt — bot đang dừng gửi tin</span>' : '') + '</p>' +
             '<div class="row"><button class="b p" data-act="login">📱 Đăng nhập Zalo (lấy mã QR)</button>' +
+            '<button class="b" data-act="open">🖥️ Mở Chrome của bot</button>' +
             '<button class="b" data-act="onoff">' + (a.enabled ? 'Tắt trợ lý Zalo' : 'Bật trợ lý Zalo') + '</button>' +
             '<button class="b" data-act="mode">' + (a.mode === 'tudong' ? 'Chuyển sang Nháp' : 'Chuyển sang Tự động') + '</button>' +
             '<button class="b" data-act="lock">' + (a.account ? '🔓 Bỏ chốt tài khoản' : '🔒 Chốt tài khoản đang đăng nhập') + '</button>' +
@@ -516,6 +517,12 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
               if (act === 'lock') return save(acc.account ? { unlockAccount: true } : { lockAccount: true }, acc.account ? 'Đã bỏ chốt tài khoản' : 'Đã chốt tài khoản Zalo của bot này');
               if (act === 'watch') return save({ watch: !acc.watch }, acc.watch ? 'Đã tắt tự canh' : 'Đã bật tự canh');
               if (act === 'limits') { var p = {}; [].forEach.call(card.querySelectorAll('input[data-f]'), function (i) { p[i.getAttribute('data-f')] = i.value; }); return save(p, 'Đã lưu khung giờ và hạn mức'); }
+              if (act === 'open') {
+                btn.disabled = true; toast('Đang mở Chrome của bot trên màn hình…');
+                return api('POST', 'zalocn/open', { bot: bot }).then(function () {
+                  var n = 0, t2 = setInterval(function () { n++; api('GET', 'zalocn/open?bot=' + encodeURIComponent(bot)).then(function (j) { if (j.state === 'done') { clearInterval(t2); btn.disabled = false; toast(j.shown ? 'Đã đưa Chrome của bot lên màn hình' : 'Đã mở Chrome của bot (không thấy màn hình thật)'); } else if (j.state === 'error') { clearInterval(t2); btn.disabled = false; toast('Không mở được: ' + (j.error || 'lỗi')); } else if (n > 20) { clearInterval(t2); btn.disabled = false; toast('Bot chưa trả lời. Bot có đang chạy không?'); } }).catch(function () {}); }, 1500);
+                }).catch(function (e) { btn.disabled = false; fail(e); });
+              }
               if (act === 'login') {
                 stopPoll(); show({ state: 'wait' });
                 api('POST', 'zalocn/login', { bot: bot }).then(function () {

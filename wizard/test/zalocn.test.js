@@ -99,3 +99,17 @@ test('Zalo cá nhân: chốt / bỏ chốt tài khoản, lấy tên từ lần �
   const html = fs.readFileSync(path.join(__dirname, '..', 'settings', 'index.html'), 'utf8');
   assert.match(html, /data-act="lock"/); assert.match(html, /act === 'lock'/);
 });
+
+test('Zalo cá nhân: nút "Mở Chrome của bot" → thả tệp yêu cầu, bot đưa Chrome của chính nó lên màn hình, trang thấy kết quả; có nút + API', async () => {
+  const S = setup();
+  assert.equal(S.z.openState('a1').state, 'none');
+  S.z.requestOpen('a1'); assert.equal(S.z.openState('a1').state, 'wait');
+  let calls = 0;
+  const p = createLoginPoller({ dir: S.board.target('a1').dataDir, loginShot: async () => { throw new Error('không được gọi'); }, openOnScreen: async () => { calls++; return { ok: true, shown: true }; } });
+  const r = await p.tick(); assert.equal(r.opened, true); assert.equal(calls, 1);
+  assert.deepEqual(S.z.openState('a1'), { state: 'done', shown: true, error: '' });
+  S.z.requestOpen('a1'); const bad = createLoginPoller({ dir: S.board.target('a1').dataDir, loginShot: async () => ({}), openOnScreen: async () => ({ ok: false, error: 'lỗi thử' }) });
+  await bad.tick(); assert.equal(S.z.openState('a1').state, 'error'); assert.equal(S.z.openState('a1').error, 'lỗi thử');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'settings', 'index.html'), 'utf8'), srv = fs.readFileSync(path.join(__dirname, '..', 'settings', 'server.js'), 'utf8');
+  assert.match(html, /data-act="open"/); assert.match(html, /Mở Chrome của bot/); assert.match(srv, /POST \/api\/zalocn\/open/);
+});

@@ -2,7 +2,7 @@
 const fs = require('fs');
 const path = require('path');
 const { makeStore } = require('../../orchestrator/src/zalo');
-const { REQ, RES, PNG } = require('../../orchestrator/src/zaloLogin');
+const { REQ, RES, PNG, OPEN_REQ, OPEN_RES } = require('../../orchestrator/src/zaloLogin');
 
 // ZALO CÁ NHÂN CỦA TỪNG BOT (Cài đặt → Zalo cá nhân). Mỗi bot (bot quản lý + mỗi bot phụ) là một tiến trình riêng với zalo.json, hồ sơ Chrome, hạn mức riêng = một tài khoản Zalo.
 // Trang Cài đặt chạy bằng root nên đọc/ghi được tệp cấu hình Zalo của mọi bot; bot đọc lại tệp ở mỗi lần dùng nên đổi có hiệu lực ngay, không cần khởi động lại.
@@ -62,13 +62,28 @@ function createZaloAccounts(o) {
     try { chown(f, t.owner); } catch (e) { /* bỏ qua */ }
     return { ok: true };
   }
+  // "Mở Chrome của bot": thả tệp yêu cầu, bot tự đưa Chrome của chính nó (tab Zalo) lên màn hình thật
+  function requestOpen(key) {
+    const t = target(key);
+    fs.mkdirSync(t.dataDir, { recursive: true });
+    try { fs.unlinkSync(path.join(t.dataDir, OPEN_RES)); } catch (e) { /* chưa có */ }
+    const f = path.join(t.dataDir, OPEN_REQ); fs.writeFileSync(f, JSON.stringify({ at: now() }), { mode: 0o644 });
+    try { chown(f, t.owner); } catch (e) { /* bỏ qua */ }
+    return { ok: true };
+  }
+  function openState(key) {
+    const t = target(key);
+    if (fs.existsSync(path.join(t.dataDir, OPEN_REQ))) return { state: 'wait' };
+    const r = readJson(path.join(t.dataDir, OPEN_RES));
+    return r ? { state: r.ok ? 'done' : 'error', shown: !!r.shown, error: r.error || '' } : { state: 'none' };
+  }
   function loginState(key) {
     const t = target(key), v = loginView(t);
     let image = null;
     if (v.state === 'qr') { try { const b = fs.readFileSync(path.join(t.dataDir, PNG)); if (b.length < 3 * 1024 * 1024) image = 'data:image/png;base64,' + b.toString('base64'); } catch (e) { /* chưa có ảnh */ } }
     return Object.assign(v, { image });
   }
-  return { list, set, requestLogin, loginState, view };
+  return { list, set, requestLogin, loginState, requestOpen, openState, view };
 }
 
 module.exports = { createZaloAccounts };

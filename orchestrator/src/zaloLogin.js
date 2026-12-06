@@ -5,7 +5,7 @@ const path = require('path');
 // ĐĂNG NHẬP ZALO TỪ TRANG CÀI ĐẶT. Trang Cài đặt (chạy bằng root) KHÔNG nối được vào Chrome của từng bot (mỗi bot một tiến trình, một hồ sơ Chrome riêng, dữ liệu cô lập),
 // nên nó thả TỆP YÊU CẦU vào thư mục dữ liệu của đúng bot; bot này (vòng kiểm tra vài giây một lần) mở Zalo Web trong Chrome RIÊNG của mình, chụp ảnh trang mã QR
 // và ghi kết quả ra zalo-login.json + zalo-login.png để trang Cài đặt hiển thị. Không có mật khẩu nào đi qua đây: chủ máy tự quét QR bằng điện thoại.
-const REQ = 'zalo-login-request.json', RES = 'zalo-login.json', PNG = 'zalo-login.png';
+const REQ = 'zalo-login-request.json', RES = 'zalo-login.json', PNG = 'zalo-login.png', OPEN_REQ = 'zalo-open-request.json', OPEN_RES = 'zalo-open.json';
 
 function createLoginPoller(o) {
   o = o || {};
@@ -15,6 +15,16 @@ function createLoginPoller(o) {
   const write = (obj) => { try { const f = path.join(dir, RES), t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(obj), { mode: 0o644 }); fs.renameSync(t, f); } catch (e) { log('zaloLogin: không ghi được kết quả: ' + e.message); } };
   async function tick() {
     if (busy) return { skipped: 'busy' };
+    const oreq = path.join(dir, OPEN_REQ);
+    if (o.openOnScreen && fs.existsSync(oreq)) {                       // "Mở Chrome của bot": đưa Chrome của bot (tab Zalo) lên màn hình thật
+      busy = true;
+      try {
+        try { fs.unlinkSync(oreq); } catch (e) { return { skipped: 'no-delete' }; }
+        let r; try { r = await o.openOnScreen(); } catch (e) { r = { ok: false, error: String((e && e.message) || e).slice(0, 160) }; }
+        try { const f = path.join(dir, OPEN_RES), t = f + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify({ at: now(), ok: !!(r && r.ok), shown: !!(r && r.shown), error: (r && r.error) || '' }), { mode: 0o644 }); fs.renameSync(t, f); } catch (e) { log('zaloLogin: không ghi được ' + OPEN_RES); }
+        return { opened: !!(r && r.ok) };
+      } finally { busy = false; }
+    }
     const req = path.join(dir, REQ);
     if (!fs.existsSync(req)) return { skipped: 'none' };
     busy = true;
@@ -37,4 +47,4 @@ function createLoginPoller(o) {
   return { tick, start, stop };
 }
 
-module.exports = { createLoginPoller, REQ, RES, PNG };
+module.exports = { createLoginPoller, REQ, RES, PNG, OPEN_REQ, OPEN_RES };

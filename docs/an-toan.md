@@ -937,3 +937,6 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.13 — Dặn AI không bấm biểu tượng Chrome trên thanh công cụ
 - Thực tế 06/12: bot Zalo Chiến (a3) bị chặn mở Chrome khác nên AI bấm biểu tượng Chrome trên thanh công cụ — đó là Chrome của CHỦ MÁY (đã đăng nhập Zalo Tổng Kho), không phải Chrome của bot (a3 đang CHƯA đăng nhập, trang Cài đặt hiện đúng mã QR). Thông báo lỗi của `screen_open` nay dặn rõ không được bấm biểu tượng Chrome. Cách xử lý đúng: quét mã QR ở Cài đặt → Zalo cá nhân cho đúng bot, rồi "Chốt tài khoản".
+
+## 2026.11.29.14 — Nút "Mở Chrome của bot" ở Cài đặt → Zalo cá nhân
+- Mỗi bot có nút 🖥️ **Mở Chrome của bot**: Cài đặt thả tệp `zalo-open-request.json` vào thư mục dữ liệu của đúng bot, vòng kiểm tra của bot (zaloLogin) gọi `botChrome.open('zalo')` — đưa CHÍNH Chrome của bot (một hồ sơ, đăng nhập một lần) lên màn hình thật, mở/đưa lên tab Zalo. Kết quả ghi `zalo-open.json` để trang báo "đã đưa lên màn hình". Không mở Chrome nào khác.

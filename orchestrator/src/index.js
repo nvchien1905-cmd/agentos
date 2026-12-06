@@ -749,7 +749,7 @@ async function main() {
   zaloWatchRef.v = zaloWatch;
   zaloWatch.start();
   // Trang Cài đặt xin mã QR đăng nhập Zalo của bot này bằng tệp yêu cầu (zaloLogin.js)
-  require('./zaloLogin').createLoginPoller({ dir: dataDir, loginShot: (f) => zaloWatch.loginShot(f), log }).start();
+  require('./zaloLogin').createLoginPoller({ dir: dataDir, loginShot: (f) => zaloWatch.loginShot(f), openOnScreen: () => botChrome.open('zalo'), log }).start();
   // Bot Zalo chính thức (zaloBot.js): chủ máy @nhắc bot trong nhóm Zalo → AI trả lời bằng chữ; không cần Chrome. Cần ZALOBOT_TOKEN (Cài đặt → Bot Zalo).
   const zaloBot = createZaloBot({ kvData: zaloKv, summarize: (s, u) => summarizer.run(s, u), ownerMemory: () => { const own = [...cfg.adminUserIds].find((x) => String(x).startsWith('zl:')); if (!own) return []; try { return db.recentJobs(own, 14).filter((h) => h.status !== 'cancelled').reverse().map((h) => String(h.prompt || '').split('\n[Bối cảnh')[0].split('\n[Tệp đính kèm')[0].trim()).filter((t) => t && !t.startsWith('/')).slice(-8); } catch (e) { return []; } }, core: { handle: async (m) => { let r = botRef.handle(m); if (r && typeof r.then === 'function') r = await r; await botSend(m.chat.id, r); }, callback: (cq) => botRef.handleCallback(cq), takePending: (c, t) => tg.takePending(c, t) }, inboxDir: path.join(cfg.workdir, 'inbox'), file: path.join(dataDir, 'zalobot.json'), log, runAI: runSysAI, notify: (text) => { const a = adminChat(); return a ? tg.sendMessage(a, text) : Promise.resolve(); } });
   zlRoute.v = zaloBot.channel;

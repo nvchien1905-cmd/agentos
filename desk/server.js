@@ -205,6 +205,7 @@ function createDesk(o) {
       detach('runuser', ['-u', user, '--', 'env', 'DISPLAY=' + display, 'HOME=' + home, 'XDG_RUNTIME_DIR=' + runDir, 'sh', '-c', script], process.env);
       await sleepMs(o.wmWaitMs === undefined ? 900 : o.wmWaitMs);
     }
+    await limitChrome(user).catch(() => 0);
     return { virtual: true, slot: 'agent-' + id, n, id: 'g' + n, uid, user, display, home, runDir, active: true, xauth: '', agent: id };
   }
   const xenv = (s) => Object.assign({}, process.env, { DISPLAY: s.display }, s.xauth ? { XAUTHORITY: s.xauth } : {});
@@ -243,6 +244,25 @@ function createDesk(o) {
     return String(r.out).split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.indexOf(' '); return { pid: Number(l.slice(0, i)), cmd: l.slice(i + 1) }; });
   }
 
+  // MỖI MÀN HÌNH RIÊNG CỦA BOT CHỈ CÓ MỘT CHROME: Chrome chính = tiến trình chrome không có --type=. Nếu có nhiều hơn một hồ sơ (--user-data-dir) thì giữ Chrome của bot (có --remote-debugging-port, do bộ điều phối mở), đóng các Chrome còn lại.
+  async function limitChrome(user) {
+    const procs = await listProcs({ user });
+    const mains = procs.filter((p) => /(^|[/])(chrome|google-chrome|google-chrome-stable|chromium)$/.test(p.cmd.split(' ')[0]) && !/--type=/.test(p.cmd));
+    const profOf = (c) => { const m = /--user-data-dir=(\S+)/.exec(c); return m ? m[1] : ''; };
+    const groups = new Map(); for (const p of mains) { const k = profOf(p.cmd); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
+    if (groups.size <= 1) return 0;
+    const keys = [...groups.keys()]; let keep = keys.find((k) => groups.get(k).some((p) => /--remote-debugging-port=/.test(p.cmd)));
+    if (keep === undefined) keep = keys.sort((a, b) => Math.min(...groups.get(a).map((p) => p.pid)) - Math.min(...groups.get(b).map((p) => p.pid)))[0];
+    const kill = []; for (const k of keys) if (k !== keep) for (const p of groups.get(k)) kill.push(String(p.pid));
+    if (kill.length) await run('kill', ['-TERM', ...kill], { timeoutMs: 8000 });
+    return kill.length;
+  }
+  // Quét mọi màn hình riêng của bot đang chạy (gọi định kỳ từ deskd)
+  async function sweepChrome() {
+    let n = 0; let ids = []; try { ids = fs.readdirSync('/var/lib/agentos-agents').filter((x) => AGENT_RE.test(x)); } catch (e) { /* chưa có bot phụ */ }
+    for (const id of ids) { if (await alive('agentos-' + id, 'Xvfb').catch(() => false)) n += await limitChrome('agentos-' + id).catch(() => 0); }
+    return n;
+  }
   const cmds = {
     async who() { const s = await session(); return s ? { ok: true, user: s.user, display: s.display, locked: !live(s), ...(s.virtual ? { virtual: true } : {}) } : fail('Không có ai đang đăng nhập màn hình chính.'); },
 
@@ -556,6 +576,7 @@ function createDesk(o) {
 
   return {
     apps: () => Object.keys(APPS),
+    sweepChrome,
     async handle(req) {
       if (!req || typeof req !== 'object' || typeof req.cmd !== 'string' || !Object.prototype.hasOwnProperty.call(cmds, req.cmd)) return fail('Lệnh không có');
       const slot = req.slot == null || req.slot === '' ? '' : String(req.slot);
@@ -601,6 +622,8 @@ if (require.main === module) {
   // Không để màn hình tự khóa khi nhàn rỗi (mỗi phút, tốn rất ít)
   setInterval(() => { desk.handle({ cmd: 'nolock' }).catch(() => {}); }, 60000).unref();
   setTimeout(() => { desk.handle({ cmd: 'nolock' }).catch(() => {}); }, 5000).unref();
+  // Mỗi màn hình riêng của bot chỉ một Chrome: 20 giây quét một lần, đóng Chrome thừa
+  setInterval(() => { desk.sweepChrome().catch(() => {}); }, 20000).unref();
   // Dọn ảnh chụp cũ (>10 phút)
   setInterval(() => { try { for (const f of fs.readdirSync(dir)) if (/^manhinh-\d+\.png$/.test(f) && Date.now() - fs.statSync(path.join(dir, f)).mtimeMs > 600000) fs.rmSync(path.join(dir, f), { force: true }); } catch (e) { /* */ } }, 120000).unref();
   console.log('deskd nghe ở ' + SOCK);

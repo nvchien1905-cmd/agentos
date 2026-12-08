@@ -959,3 +959,6 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.19 — Sửa: thư mục chạy của màn hình riêng không vào được
 - `mkdir -p` với quyền 700 làm cả thư mục cha `/run/agentos-vd` thành 700 (chỉ root) nên tài khoản của bot không vào được thư mục con của chính nó → xfwm4 không ghi/chạy được. Nay thư mục cha đặt 755, thư mục con của từng bot 700 (áp dụng cho cả màn hình riêng theo ID Telegram).
+
+## 2026.11.29.20 — Mỗi màn hình riêng của bot chỉ một Chrome
+- deskd kiểm mỗi lần bot thao tác màn hình và quét định kỳ 20 giây: nếu trong màn hình riêng của bot có hơn một Chrome (khác `--user-data-dir`) thì giữ Chrome của bot (có `--remote-debugging-port`, do bộ điều phối mở) và đóng các Chrome còn lại. Một Chrome nhiều tab/cửa sổ thì không đụng.

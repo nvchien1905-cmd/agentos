@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.19",
-  "file": "agentos-update-2026.11.29.19.tar.gz",
-  "size": 778107,
-  "sha256": "7e918e8cf0e5f73b4a12eceaf138b001bde1eee1af29f1076b0256525e060b48",
+  "version": "2026.11.29.20",
+  "file": "agentos-update-2026.11.29.20.tar.gz",
+  "size": 778724,
+  "sha256": "c0a367880af4713cacb941c229b4b75ba9d8cd4b24614cde7b2460e22238736b",
   "date": "2026-12-08",
-  "notes": "Sửa quyền thư mục chạy của màn hình riêng (xfwm4 lên được)"
+  "notes": "Mỗi màn hình riêng của bot chỉ một Chrome"
 }

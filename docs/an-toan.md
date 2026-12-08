@@ -943,3 +943,6 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.15 — Quét QR Zalo xong thì báo "đã đăng nhập" ngay
 - Lỗi: bấm "Đăng nhập Zalo" chỉ chụp MỘT ảnh QR rồi dừng, nên chủ máy quét xong trang Cài đặt vẫn đứng ở màn hình QR. Nay sau khi hiện QR, bot kiểm lại mỗi vài giây (tối đa 4 phút): đã đăng nhập thì ghi `loggedin` ngay, chưa thì làm mới ảnh (QR hết hạn tự đổi). Hết 4 phút thì dừng.
+
+## 2026.11.29.16 — Bot không được gõ/bấm/gửi trong Chrome của người khác
+- Lỗi thực tế 08/12: bot chạy nick Tổng Kho nhưng thao tác màn hình rơi vào cửa sổ Chrome của CHỦ MÁY (đăng nhập Zalo Chiến Nguyễn) nên trả lời nhóm bằng nick của chủ máy. Nay `desk info` trả thêm `owner` (tài khoản hệ thống chạy cửa sổ đang chọn); `screen_click / click_text / type / key / drag` bị DỪNG nếu cửa sổ là Chrome mà `owner` khác tài khoản của bot. `screen_focus` vẫn dùng được để thoát. Bot làm việc qua công cụ trình duyệt trong đúng Chrome của mình.

@@ -15,7 +15,8 @@ const { PHONE_WIN_RE } = require('./policy');
 const zalo = require('./zalo');
 const ZALO_RE = /zalo/i;
 
-const SENSITIVE_RE = /captcha|i.?m not a robot|recaptcha|hcaptcha/i;   // chỉ còn CAPTCHA (máy không giải được). Ngân hàng/thanh toán/đăng nhập/mật khẩu/OTP KHÔNG còn bị chặn (chủ máy chốt 2026.11.18)
+const BROWSER_WIN_RE = /chrome|chromium/i;
+const SENSITIVE_RE =/captcha|i.?m not a robot|recaptcha|hcaptcha/i;   // chỉ còn CAPTCHA (máy không giải được). Ngân hàng/thanh toán/đăng nhập/mật khẩu/OTP KHÔNG còn bị chặn (chủ máy chốt 2026.11.18)
 const CHAT_RE = /zalo|messenger|telegram|whatsapp|viber|skype|gmail|outlook|thunderbird|mail|thư điện tử|slack|discord|facebook|instagram/i;
 const SEND_KEY_RE = /^(return|kp_enter|enter|ctrl\+(return|enter))$/i;
 const SEND_TEXT_RE = /^(gửi|gui|send|đăng|dang|post|chuyển|chuyen)$/i;
@@ -54,7 +55,8 @@ function createHandler(deps) {
   const settleMs = deps.settleMs === undefined ? 700 : deps.settleMs;
   const zaloFile = deps.zaloFile || process.env.ZALO_FILE || '/var/lib/agentos/data/zalo.json';
   const rand = deps.rand || Math.random;
-  let actions = 0;
+  let actions = 0, lastOwner = '';
+  const me = deps.me || (() => { try { return require('os').userInfo().username; } catch (e) { return ''; } })();
 
   const text = (t) => ({ type: 'text', text: String(t) });
   const err = (t) => ({ content: [text(t)], isError: true });
@@ -72,11 +74,14 @@ function createHandler(deps) {
   // Cửa sổ đang chọn: để chặn thao tác ở nơi nhạy cảm
   async function activeTitle() {
     const r = await desk.call({ cmd: 'info' }, 15000);
+    lastOwner = r && r.ok && r.owner ? String(r.owner) : '';
     return r && r.ok ? String(r.active || '') : '';
   }
 
   async function act(name, a) {
     const title = await activeTitle();
+    // Cửa sổ trình duyệt đang chọn thuộc người khác (VD Chrome của chủ máy đăng nhập Zalo/Facebook khác) → không phải Chrome của bot này: DỪNG, tránh nhắn nhầm bằng tài khoản của chủ máy.
+    if (/^screen_(click|click_text|type|key|drag)$/.test(name) && BROWSER_WIN_RE.test(title) && lastOwner && lastOwner !== me) return err('DỪNG: cửa sổ trình duyệt đang chọn ("' + title.slice(0, 80) + '") là Chrome của tài khoản "' + lastOwner + '", KHÔNG phải Chrome của bot này (đăng nhập tài khoản khác). Không bấm/gõ/gửi ở đó. Dùng công cụ trình duyệt (browser_*) trong Chrome của bot; nếu không thấy Chrome của bot thì báo chủ máy gõ /mo zalo hoặc bấm "Mở Chrome của bot" trong Cài đặt.');
     if (PHONE_WIN_RE.test(title)) return err('DỪNG: cửa sổ đang chọn ("' + title.slice(0, 80) + '") là màn hình/ứng dụng của ĐIỆN THOẠI. Bot không được lấy thông tin hay điều khiển điện thoại — chủ máy tự làm.');
     if (SENSITIVE_RE.test(title)) return err('DỪNG: cửa sổ đang chọn ("' + title.slice(0, 80) + '") đang hiện CAPTCHA (xác minh "không phải robot"). Máy không giải được — gọi công cụ ask_human (nếu có) nhờ chủ máy tự giải rồi bấm "Em xong rồi" và làm tiếp; không có công cụ đó thì báo chủ máy tự làm rồi dừng.');
     const zaloOn = ZALO_RE.test(title) && zalo.isEnabled(zaloFile);

@@ -179,7 +179,7 @@ test('info / focus / clipget / unlock', async () => {
     if (cmd === 'xclip') return { code: 0, out: 'nội dung chép', err: '' };
     return null;
   } });
-  assert.deepEqual(await desk.handle({ cmd: 'info' }), { ok: true, width: 1920, height: 1080, active: 'Chrome' });
+  assert.deepEqual(await desk.handle({ cmd: 'info' }), { ok: true, width: 1920, height: 1080, active: 'Chrome', owner: null });
   assert.equal((await desk.handle({ cmd: 'focus', name: 'Zalo' })).ok, true);
   assert.deepEqual(calls.filter((c) => c.cmd === 'xdotool').pop().args, ['windowactivate', '--sync', '100']);
   assert.equal((await desk.handle({ cmd: 'focus', name: '' })).ok, false);

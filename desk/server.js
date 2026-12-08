@@ -324,7 +324,14 @@ function createDesk(o) {
       const g = await xrun(s, 'xdotool', ['getdisplaygeometry'], { timeoutMs: 5000 });
       const w = await xrun(s, 'xdotool', ['getactivewindow', 'getwindowname'], { timeoutMs: 5000 });
       const m = String(g.out).trim().split(/\s+/).map(Number);
-      return { ok: true, width: m[0] || null, height: m[1] || null, active: String(w.out).trim() || null };
+      // Chủ của cửa sổ đang chọn (tài khoản hệ thống chạy tiến trình đó): để chặn bot thao tác nhầm cửa sổ Chrome của người khác (VD Chrome của chủ máy đăng nhập Zalo khác)
+      let owner = null;
+      try {
+        const p = await xrun(s, 'xdotool', ['getactivewindow', 'getwindowpid'], { timeoutMs: 5000 });
+        const pid = String(p.out).trim();
+        if (/^\d+$/.test(pid)) { const u = await run('ps', ['-o', 'user=', '-p', pid], { timeoutMs: 5000 }); const name = String(u.out).trim(); if (name) owner = name; }
+      } catch (e) { /* không biết chủ thì để null */ }
+      return { ok: true, width: m[0] || null, height: m[1] || null, active: String(w.out).trim() || null, owner };
     },
 
     // Đưa cửa sổ có tên chứa <name> lên trước (nhận bàn phím)

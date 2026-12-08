@@ -195,3 +195,15 @@ test('khoá tài khoản Zalo: đang đăng nhập khác tài khoản đã chố
   assert.match(String(z.command('taikhoan', {})), /đã chốt.*Tổng Kho/s);
   assert.match(String(z.command('taikhoan bo', {})), /Đã bỏ khoá/);
 });
+
+test('desk: cửa sổ Chrome của người khác (chủ máy) → bot không được gõ/bấm/gửi', async () => {
+  const mkOwned = (owner) => ({ calls: [], call: async function (req) { this.calls.push(req); if (req.cmd === 'info') return { ok: true, width: 1, height: 1, active: 'Zalo - Google Chrome', owner }; if (req.cmd === 'screenshot') return { ok: true, file: '/x.png' }; return { ok: true }; } });
+  const other = mkOwned('chien'); const h = mkDesk(other, tmp(), { me: 'agentos-a3' });
+  for (const [n, a] of [['screen_type', { text: 'xin chào' }], ['screen_key', { key: 'Return' }], ['screen_click', { x: 5, y: 5 }]]) {
+    const r = await h(n, a); assert.equal(r.isError, true); assert.match(r.content[0].text, /KHÔNG phải Chrome của bot/);
+  }
+  assert.equal(other.calls.some((c) => ['type', 'key', 'click'].includes(c.cmd)), false, 'không có thao tác nào lọt xuống màn hình');
+  const mine = mkOwned('agentos-a3'); const h2 = mkDesk(mine, tmp(), { me: 'agentos-a3' });
+  assert.notEqual((await h2('screen_click', { x: 5, y: 5 })).isError, true);
+  assert.notEqual((await h('screen_focus', { name: 'Zalo' })).isError, true, 'đưa cửa sổ lên vẫn được để thoát khỏi cửa sổ sai');
+});

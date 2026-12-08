@@ -128,7 +128,8 @@ function createZaloBot(o) {
     if (a.length >= NOTE_MAX) return { ok: false, msg: 'sổ tay đầy (' + NOTE_MAX + ' mục) — xóa bớt bằng /zalobot quen' };
     a.push({ t, at: now(), by: clip(by || 'chủ máy', 40) }); save(); return { ok: true, n: a.length };
   }
-  const ASKS_GROUPS = (t) => t.length <= 80 && /\bnhom\b/.test(t) && /(thay|vao|tham gia|dang o|co mat|nhung nhom|nhom nao|danh sach|bao nhieu nhom)/.test(t) && !/\|/.test(t);
+  // Chỉ là CÂU HỎI xem danh sách nhóm. Câu có động từ giao việc (gửi/nhắn/báo/đăng…) KHÔNG tính: đó là lệnh cho AI, không được chặn bằng danh sách (lỗi 08/12: "gửi vào nhóm chứ không phải gửi cho anh" bị trả danh sách nhóm rồi dừng).
+  const ASKS_GROUPS = (t) => t.length <= 80 && /\bnhom\b/.test(t) && !/\b(gui|nhan|bao cao|bao cho|bao lai|nhac|dang bai|dang len|chuyen|forward|chia se|tra loi|viet|soan|post|hen|moi)\b/.test(t) && /(nhom nao|nhung nhom|danh sach nhom|bao nhieu nhom|nhom (bot|em|minh) (dang|co|thay)|(thay|dang o|co mat|tham gia) (\S+ )?(\S+ )?nhom)/.test(t) && !/\|/.test(t);
   const OWNER_NOTE_RE =/^(?:@\S+\s+)?(?:ghi nho|nho (?:rang|la|nhe|giup)|nho:|tu nay|luon luon|dung bao gio|quy dinh)\b/;
   const groupName = (cid) => { const st = load(); return st.alias[cid] || ('nhóm ' + String(cid).slice(0, 6)); };
   function groupsList() {

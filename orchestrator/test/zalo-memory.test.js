@@ -162,3 +162,18 @@ test('KiotViet: "zalobot" là mã bot hợp lệ, gian chỉ tích bot Zalo thì
   assert.deepEqual(kv.shopsForBot(shops, 'main').map((s) => s.retailer), ['b', 'c']);
   assert.deepEqual(kv.botsField(['zalobot', 'main', 'evil']), ['zalobot', 'main']);
 });
+
+test('lệnh giao việc có chữ "nhóm" (VD "Gửi vào nhóm chứ không phải gửi cho anh") đi tới AI, KHÔNG bị chặn bằng danh sách nhóm; câu hỏi danh sách nhóm thì trả danh sách', async () => {
+  const { z, core, sent } = mk();
+  await z.onUpdate(ev('xin chào', { chat: { id: 'grpHA0', chat_type: 'GROUP' } }), true);       // để bot "thấy" một nhóm
+  sent.length = 0;
+  const priv = { chat: { id: 'boss1', chat_type: 'PRIVATE' } };
+  await z.onUpdate(ev('Gửi vào nhóm chứ không phải gửi cho anh', priv), true);
+  assert.equal(core.length, 1, 'phải chuyển cho AI xử lý');
+  assert.equal(sent.some((s) => /Các nhóm bot Zalo đã thấy/.test(s.text || '')), false, 'không được chỉ trả danh sách rồi dừng');
+  await z.onUpdate(ev('báo cáo vào nhóm Hồng Hà giúp anh', priv), true);
+  assert.equal(core.length, 2);
+  await z.onUpdate(ev('em đang ở những nhóm nào', priv), true);
+  assert.equal(core.length, 2, 'câu hỏi danh sách nhóm vẫn được trả lời thẳng');
+  assert.ok(sent.some((s) => /Các nhóm bot Zalo đã thấy/.test(s.text || '')));
+});

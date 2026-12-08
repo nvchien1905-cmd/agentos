@@ -962,3 +962,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.20 — Mỗi màn hình riêng của bot chỉ một Chrome
 - deskd kiểm mỗi lần bot thao tác màn hình và quét định kỳ 20 giây: nếu trong màn hình riêng của bot có hơn một Chrome (khác `--user-data-dir`) thì giữ Chrome của bot (có `--remote-debugging-port`, do bộ điều phối mở) và đóng các Chrome còn lại. Một Chrome nhiều tab/cửa sổ thì không đụng.
+
+## 2026.11.29.21 — Sửa: bot Zalo chính thức nói đến "nhóm" là chỉ trả danh sách nhóm
+- Lối tắt "hỏi danh sách nhóm" ở chat riêng của chủ máy bắt mọi tin ngắn có chữ "nhóm" (VD "Gửi vào nhóm chứ không phải gửi cho anh") nên chỉ trả danh sách rồi dừng. Nay chỉ bắt đúng câu HỎI danh sách (nhóm nào / những nhóm / bao nhiêu nhóm / đã thấy … nhóm); tin có động từ giao việc (gửi, báo cáo, nhắc, đăng…) hoặc dấu `|` đi thẳng cho AI.
+- Lời nhắc cho AI: chủ máy bảo gửi vào nhóm mà chưa nêu rõ nhóm nào thì hỏi lại ngắn "gửi vào nhóm nào?" thay vì chỉ liệt kê.

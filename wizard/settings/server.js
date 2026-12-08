@@ -200,6 +200,8 @@ function createSettings(o) {
     chown: (p, user) => { try { cp.execFileSync('chown', [user + ':' + (user === 'agentos' ? 'agentos' : user), p]); } catch (e) { /* bỏ qua */ } },
   }));
   let zaloCnInst = null;
+  let agentScreenInst = null;
+  const agentScreenLib = () => agentScreenInst || (agentScreenInst = o.agentScreen || require('../lib/agentscreen').createAgentScreen({ desk: require('../../orchestrator/src/desk').createDeskClient('', { agent: '' }) }));
   const zaloCnLib = () => zaloCnInst || (zaloCnInst = require('../lib/zalocn').createZaloAccounts({ target: (k) => boardLib().target(k), chown: (p, user) => { try { cp.execFileSync('chown', [user + ':' + user, p]); } catch (e) { /* bỏ qua */ } } }));
   const botKey = (ctx) => String(ctx.query.get('bot') || 'main');
   // Xưởng sáng tạo: tạo ảnh bằng AI + soạn Word/Excel/PDF/PowerPoint chỉnh bằng giao diện (wizard/lib/studio.js). Khóa API lấy từ tệp cấu hình ở mỗi lần gọi.
@@ -988,6 +990,8 @@ function createSettings(o) {
     async 'GET /api/zalocn'() { const l = await botsLib().list().catch(() => ({ agents: [] })); return { accounts: zaloCnLib().list(boardLib().bots(l.agents)) }; },
     async 'POST /api/zalocn/set'(b) { return zaloCnLib().set(String(b.bot || 'main'), b.patch || {}); },
     async 'POST /api/zalocn/login'(b) { return zaloCnLib().requestLogin(String(b.bot || 'main')); },
+    // Màn hình riêng của bot (noVNC): bật VNC của bot rồi trả vé dùng 1 lần để mở WebSocket /api/agentscreen/ws?t=<vé>
+    async 'POST /api/agentscreen/open'(b) { return agentScreenLib().open(String(b.bot || '')); },
     async 'POST /api/zalocn/open'(b) { return zaloCnLib().requestOpen(String(b.bot || 'main')); },
     async 'GET /api/zalocn/open'(b, ctx) { return zaloCnLib().openState(botKey(ctx)); },
     async 'GET /api/zalocn/login'(b, ctx) { return zaloCnLib().loginState(botKey(ctx)); },
@@ -1181,6 +1185,7 @@ function createSettings(o) {
       const uid = getPeerUid(req.socket);
       if (uid === null || !allowedUids().has(uid)) return json(res, 403, { error: 'Chỉ chủ máy (tài khoản quản trị) được mở Cài đặt.' });
       if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) { const b = fs.readFileSync(pageFile); res.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); return res.end(b); }
+      if (req.method === 'GET' && url.pathname === '/novnc/novnc.min.js') { const b = fs.readFileSync(path.join(__dirname, 'novnc', 'novnc.min.js')); res.writeHead(200, { 'content-type': 'application/javascript; charset=utf-8', 'cache-control': 'no-store' }); return res.end(b); }
       // Google chuyển trình duyệt về đây sau khi chủ máy bấm Cho phép (chỉ loopback + đúng uid chủ máy, mã "state" khớp phiên đã mở)
       if (req.method === 'GET' && url.pathname === '/google/callback') {
         const page = (ok, msg) => { res.writeHead(ok ? 200 : 400, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }); res.end('<!doctype html><meta charset=utf-8><title>Google</title><body style="font:16px system-ui;max-width:520px;margin:12vh auto;padding:0 16px"><h2>' + (ok ? '✅ Đã kết nối Google' : '⚠️ Chưa kết nối được') + '</h2><p>' + String(msg).replace(/[&<>]/g, '') + '</p><p>Đóng tab này và quay lại Cài đặt.</p>'); };
@@ -1230,6 +1235,17 @@ function createSettings(o) {
       if (AI_SYNC_PATHS.test(req.method + ' ' + url.pathname)) scheduleAiSync();             // đổi đăng nhập/khóa/thứ tự AI → mọi bot phụ dùng theo
       json(res, 200, out);
     } catch (e) { json(res, 400, { error: e.message || String(e) }); }
+  });
+
+  // WebSocket của màn hình riêng bot: cùng các kiểm tra như yêu cầu thường (máy này, đúng chủ máy) + vé dùng 1 lần
+  server.on('upgrade', (req, socket, head) => {
+    try {
+      const url = new URL(req.url, 'http://x'), host = String(req.headers.host || '').split(':')[0];
+      const orig = req.headers.origin ? String(req.headers.origin).replace(/^https?:[/][/]/, '').split(':')[0] : '';
+      const uid = getPeerUid(req.socket);
+      if ((host !== '127.0.0.1' && host !== 'localhost') || (orig && orig !== '127.0.0.1' && orig !== 'localhost') || uid === null || !allowedUids().has(uid) || url.pathname !== '/api/agentscreen/ws') { socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n'); return; }
+      agentScreenLib().upgrade(req, socket, head);
+    } catch (e) { try { socket.destroy(); } catch (e2) { /* bỏ */ } }
   });
 
   // TỰ KHỞI ĐỘNG LẠI SAU KHI CẬP NHẬT: trang (index.html) đọc lại từ đĩa mỗi lần nên thành bản mới ngay, còn MÃ máy chủ này đã nạp trong bộ nhớ vẫn là bản cũ

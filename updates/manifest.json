@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.16",
-  "file": "agentos-update-2026.11.29.16.tar.gz",
-  "size": 700994,
-  "sha256": "786afde28e9caa9bd70b1008c41af054d06c5a7f6dffaecb761736077b6cc28a",
+  "version": "2026.11.29.17",
+  "file": "agentos-update-2026.11.29.17.tar.gz",
+  "size": 777705,
+  "sha256": "825de44dd1fa600b23f5002892a128aeb36cc3904615a9ff161277d1ca318321",
   "date": "2026-12-08",
-  "notes": "Bot không gõ/bấm/gửi trong Chrome của người khác (tránh nhắn nhầm bằng nick chủ máy)"
+  "notes": "Mỗi bot phụ một màn hình ảo riêng + xem/điều khiển trong Cài đặt; Zalo cá nhân vào thẻ bot"
 }

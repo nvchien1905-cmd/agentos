@@ -258,6 +258,15 @@ async function main() {
       return { ok: true, app: t.app, closed: n };
     },
   };
+  // BOT PHỤ: Chrome luôn chạy trong MÀN HÌNH ẢO RIÊNG của bot (deskd dựng Xvfb :70+N). Lúc khởi động xin màn hình đó trước; Chrome đang chạy ở màn hình cũ thì chuyển sang (dừng nhẹ, giữ đăng nhập).
+  if (cfg.agentId) {
+    (async () => {
+      for (let i = 0; i < 6; i++) {
+        try { const g = await botChromeDesk.call({ cmd: 'grantscreen', agent: cfg.agentId }); if (g && g.ok && g.display) { visibleDisplay = g.display; await browserHost.relocate('admin', browserProfile).catch(() => {}); return; } } catch (e) { /* thử lại */ }
+        await new Promise((r) => setTimeout(r, 10000));
+      }
+    })();
+  }
   // BẢN QUYỀN: chỉ bật khi có LICENSE_URL (máy chủ cấp phép). Hết hạn (quá thêm 7 ngày ân hạn) → bot ngừng làm việc, màn hình Cài đặt hiện mã QR gia hạn qua SePay; trả tiền xong tự mở lại.
   const licenseRead = (f) => { try { return fs.readFileSync(f, 'utf8'); } catch (e) { return ''; } };
   const license = require('./license').createLicense({ dir: dataDir, url: process.env.LICENSE_URL || '', pubPem: licenseRead(path.join(__dirname, 'license-public.pem')), machineRaw: licenseRead('/etc/machine-id'), version: licenseRead('/opt/agentos/VERSION').trim(), name: process.env.LICENSE_NAME || '', log });

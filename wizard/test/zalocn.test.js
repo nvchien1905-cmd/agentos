@@ -77,13 +77,14 @@ test('Zalo cá nhân: xin mã QR → bot nhận tệp yêu cầu, chụp ảnh, 
   const er = S.z.loginState('a2'); assert.equal(er.state, 'error'); assert.match(er.error, /không nối được Chrome/);
 });
 
-test('Zalo cá nhân: trang Cài đặt có tab "Zalo cá nhân" và các đường API', () => {
+test('Zalo cá nhân: nằm trong thẻ bot Telegram (không còn tab riêng), có màn hình riêng của bot và các đường API', () => {
   const html = fs.readFileSync(path.join(__dirname, '..', 'settings', 'index.html'), 'utf8');
-  assert.match(html, /\['zcn', '📱', 'Zalo cá nhân'\]/);
-  assert.match(html, /zcn: function \(\)/);
+  assert.doesNotMatch(html, /\['zcn', '📱'/);
+  assert.match(html, /function zaloCardsInto\(/);
+  assert.match(html, /agentscreen\/open/);
   assert.match(html, /zalocn\/login/);
   const srv = fs.readFileSync(path.join(__dirname, '..', 'settings', 'server.js'), 'utf8');
-  for (const r of ["'GET /api/zalocn'", "'POST /api/zalocn/set'", "'POST /api/zalocn/login'", "'GET /api/zalocn/login'"]) assert.ok(srv.includes(r), r);
+  for (const r of ["'GET /api/zalocn'", "'POST /api/zalocn/set'", "'POST /api/zalocn/login'", "'GET /api/zalocn/login'", "'POST /api/agentscreen/open'", "/api/agentscreen/ws"]) assert.ok(srv.includes(r), r);
 });
 
 test('Zalo cá nhân: chốt / bỏ chốt tài khoản, lấy tên từ lần đăng nhập QR', () => {

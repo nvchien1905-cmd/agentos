@@ -108,7 +108,8 @@ function createDesk(o) {
 
   // Phiên đồ họa đang hoạt động (người đang đăng nhập ở màn hình chính).
   async function session() {
-    const st = als.getStore(); if (st && st.slot) return ensureSlot(st.slot);          // yêu cầu của ID thường: màn hình ảo riêng
+    const st = als.getStore(); if (st && st.agent) return ensureAgentScreen(st.agent);
+    if (st && st.slot) return ensureSlot(st.slot);          // yêu cầu của ID thường: màn hình ảo riêng
     if (o.session) return o.session();
     const ls = await run('loginctl', ['list-sessions', '--no-legend'], { timeoutMs: 8000 });
     const cands = [];
@@ -176,6 +177,31 @@ function createDesk(o) {
       await sleepMs(o.wmWaitMs === undefined ? 600 : o.wmWaitMs);
     }
     return { virtual: true, slot: key, n, id: 'v' + n, uid, user: p.user, display: p.display, home: p.home, runDir: p.runDir, active: true, xauth: '' };
+  }
+  // ---------- MÀN HÌNH RIÊNG CỦA TỪNG BOT PHỤ (a1, a2…) ----------
+  // Mỗi bot phụ có MỘT màn hình ảo riêng (Xvfb :70+N chạy bằng chính tài khoản agentos-aN + xfwm4). Chrome, Zalo, mọi thao tác chuột/phím của bot chỉ nằm trong màn hình này nên không thể
+  // chạm vào cửa sổ của chủ máy hay của bot khác (lỗi thực tế 08/12: bot nhắn nhầm bằng Chrome đăng nhập Zalo của chủ máy). Chủ máy xem/điều khiển bằng VNC (lệnh agentvnc) từ trang Cài đặt.
+  const AS = Object.assign({ base: 70, vncBase: 5970 }, o.agentScreen || {});
+  const agentNum = (id) => Number(String(id).slice(1));
+  async function ensureAgentScreen(id) {
+    id = String(id); if (!AGENT_RE.test(id)) throw new Error('Mã bot không hợp lệ.');
+    const n = agentNum(id); if (n < 1 || n > 99) throw new Error('Mã bot ngoài phạm vi.');
+    const user = 'agentos-' + id, display = ':' + (AS.base + n), home = '/var/lib/agentos-agents/' + id, runDir = path.join(VD.runDir, 'agent-' + id);
+    const uid = await uidOf(user); if (!uid) throw new Error('Bot ' + id + ' chưa tồn tại.');
+    fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
+    await run('chown', [user + ':' + user, runDir], { timeoutMs: 5000 }); await run('chmod', ['700', runDir], { timeoutMs: 5000 });
+    const sock = path.join(VD.sockDir, 'X' + (AS.base + n));
+    if (!(await alive(user, 'Xvfb'))) {
+      for (const f of [sock, path.join(VD.lockDir, '.X' + (AS.base + n) + '-lock')]) { try { fs.rmSync(f, { force: true }); } catch (e) { /* chưa có */ } }
+      detach('runuser', ['-u', user, '--', 'Xvfb', display, '-screen', '0', VD.geometry, '-nolisten', 'tcp'], process.env);
+      for (let t = 0; t < VD.waitMs && !fs.existsSync(sock); t += 200) await sleepMs(200);
+      if (!fs.existsSync(sock)) throw new Error('Màn hình riêng của bot ' + id + ' (' + display + ') không khởi động được.');
+    }
+    if (!(await alive(user, 'xfwm4'))) {
+      detach('runuser', ['-u', user, '--', 'env', 'DISPLAY=' + display, 'HOME=' + home, 'XDG_RUNTIME_DIR=' + runDir, 'xfwm4', '--compositor=off'], process.env);
+      await sleepMs(o.wmWaitMs === undefined ? 600 : o.wmWaitMs);
+    }
+    return { virtual: true, slot: 'agent-' + id, n, id: 'g' + n, uid, user, display, home, runDir, active: true, xauth: '', agent: id };
   }
   const xenv = (s) => Object.assign({}, process.env, { DISPLAY: s.display }, s.xauth ? { XAUTHORITY: s.xauth } : {});
   // Chạy công cụ X (xdotool, scrot, xset) trên màn hình của phiên s: màn hình thật dùng môi trường người ngồi máy; màn hình ảo chạy bằng tài khoản riêng của slot.
@@ -491,6 +517,24 @@ function createDesk(o) {
       for (const [key, n] of Object.entries(map)) { const p = slotParts(Number(n)); out.push({ slot: key, n: Number(n), user: p.user, display: p.display, running: await alive(p.user, 'Xvfb') }); }
       return { ok: true, slots: out, max: VD.max };
     },
+    // Cho chủ máy xem/điều khiển màn hình riêng của bot bằng VNC (chỉ nghe 127.0.0.1; trang Cài đặt chuyển tiếp có xác thực). Trả cổng VNC.
+    async agentvnc(req) {
+      const id = String(req.agent || ''); if (!AGENT_RE.test(id)) return fail('Mã bot không hợp lệ.');
+      const s = await ensureAgentScreen(id);
+      const port = AS.vncBase + s.n;
+      if (!(await alive(s.user, 'x11vnc'))) {
+        detach('runuser', ['-u', s.user, '--', 'x11vnc', '-display', s.display, '-localhost', '-nopw', '-forever', '-shared', '-noxdamage', '-rfbport', String(port)], process.env);
+        await sleepMs(o.wmWaitMs === undefined ? 800 : o.wmWaitMs);
+      }
+      return { ok: true, port, display: s.display, width: 1366, height: 768 };
+    },
+    // Tắt mọi thứ trong màn hình riêng của bot (Chrome, Xvfb…); lần sau dùng lại tự dựng lại
+    async agentclose(req) {
+      const id = String(req.agent || ''); if (!AGENT_RE.test(id)) return fail('Mã bot không hợp lệ.');
+      const r = await run('pkill', ['-KILL', '-x', 'Xvfb', '-u', 'agentos-' + id], { timeoutMs: 8000 });
+      await run('pkill', ['-KILL', '-x', 'x11vnc', '-u', 'agentos-' + id], { timeoutMs: 8000 });
+      return { ok: true, closed: r.code === 0 };
+    },
     async vdclose(req) {
       const key = String(req.slot || ''); const n = Number(loadSlots()[key]);
       if (!n) return { ok: true, closed: false };
@@ -511,7 +555,8 @@ function createDesk(o) {
       const slot = req.slot == null || req.slot === '' ? '' : String(req.slot);
       if (slot && !/^\d{3,15}$/.test(slot)) return fail('Mã màn hình riêng không hợp lệ.');
       if (slot && ['reboot', 'poweroff', 'nolock', 'lock'].includes(req.cmd)) return fail('Lệnh này chỉ áp dụng cho màn hình thật của máy.');
-      try { return await als.run({ slot }, () => cmds[req.cmd](req)); } catch (e) { return fail('Lỗi: ' + e.message); }
+      const agent = !slot && req.vscreen === true && req.agent != null && AGENT_RE.test(String(req.agent)) && agentExists(String(req.agent)) && !['reboot', 'poweroff', 'nolock', 'lock'].includes(req.cmd) ? String(req.agent) : '';
+      try { return await als.run({ slot, agent }, () => cmds[req.cmd](req)); } catch (e) { return fail('Lỗi: ' + e.message); }
     },
   };
 }

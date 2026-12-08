@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.17",
-  "file": "agentos-update-2026.11.29.17.tar.gz",
-  "size": 777705,
-  "sha256": "825de44dd1fa600b23f5002892a128aeb36cc3904615a9ff161277d1ca318321",
+  "version": "2026.11.29.19",
+  "file": "agentos-update-2026.11.29.19.tar.gz",
+  "size": 778107,
+  "sha256": "7e918e8cf0e5f73b4a12eceaf138b001bde1eee1af29f1076b0256525e060b48",
   "date": "2026-12-08",
-  "notes": "Mỗi bot phụ một màn hình ảo riêng + xem/điều khiển trong Cài đặt; Zalo cá nhân vào thẻ bot"
+  "notes": "Sửa quyền thư mục chạy của màn hình riêng (xfwm4 lên được)"
 }

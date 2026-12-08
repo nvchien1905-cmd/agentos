@@ -24,7 +24,7 @@ function setup(extra) {
     detached.push({ cmd, args });
     const u = args[args.indexOf('-u') + 1];
     if (args.includes('Xvfb')) { fs.writeFileSync(path.join(vd.sockDir, 'X' + args[args.indexOf('Xvfb') + 1].slice(1)), ''); alive.add(u + ':Xvfb'); }
-    if (args.includes('xfwm4')) alive.add(u + ':xfwm4');
+    if (args.some((a) => /xfwm4/.test(a))) alive.add(u + ':xfwm4');
     if (args.includes('x11vnc')) alive.add(u + ':x11vnc');
     return 1;
   };

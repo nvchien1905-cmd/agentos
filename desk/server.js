@@ -163,6 +163,7 @@ function createDesk(o) {
       if (r.code !== 0) throw new Error('Không tạo được tài khoản màn hình riêng: ' + String(r.err || r.out).trim().slice(0, 160));
       uid = await uidOf(p.user);
     }
+    fs.mkdirSync(VD.runDir, { recursive: true, mode: 0o755 }); try { fs.chmodSync(VD.runDir, 0o755); } catch (e) { /* bỏ */ }      // thư mục cha phải đi qua được (recursive+mode 700 từng làm tài khoản của bot không vào được thư mục con của chính nó)
     fs.mkdirSync(p.runDir, { recursive: true, mode: 0o700 });
     await run('chown', [p.user + ':' + p.user, p.runDir], { timeoutMs: 5000 }); await run('chmod', ['700', p.runDir], { timeoutMs: 5000 });
     const sock = path.join(VD.sockDir, 'X' + (VD.base + n));
@@ -188,6 +189,7 @@ function createDesk(o) {
     const n = agentNum(id); if (n < 1 || n > 99) throw new Error('Mã bot ngoài phạm vi.');
     const user = 'agentos-' + id, display = ':' + (AS.base + n), home = '/var/lib/agentos-agents/' + id, runDir = path.join(VD.runDir, 'agent-' + id);
     const uid = await uidOf(user); if (!uid) throw new Error('Bot ' + id + ' chưa tồn tại.');
+    fs.mkdirSync(VD.runDir, { recursive: true, mode: 0o755 }); try { fs.chmodSync(VD.runDir, 0o755); } catch (e) { /* bỏ */ }      // thư mục cha phải đi qua được (recursive+mode 700 từng làm tài khoản của bot không vào được thư mục con của chính nó)
     fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
     await run('chown', [user + ':' + user, runDir], { timeoutMs: 5000 }); await run('chmod', ['700', runDir], { timeoutMs: 5000 });
     const sock = path.join(VD.sockDir, 'X' + (AS.base + n));
@@ -198,8 +200,10 @@ function createDesk(o) {
       if (!fs.existsSync(sock)) throw new Error('Màn hình riêng của bot ' + id + ' (' + display + ') không khởi động được.');
     }
     if (!(await alive(user, 'xfwm4'))) {
-      detach('runuser', ['-u', user, '--', 'env', 'DISPLAY=' + display, 'HOME=' + home, 'XDG_RUNTIME_DIR=' + runDir, 'xfwm4', '--compositor=off'], process.env);
-      await sleepMs(o.wmWaitMs === undefined ? 600 : o.wmWaitMs);
+      // Chạy trong phiên dbus riêng (xfwm4 cần dbus; tài khoản hệ thống của bot không có phiên người dùng) và ghi lỗi ra tệp để chẩn đoán.
+      const script = '{ if command -v dbus-run-session >/dev/null 2>&1; then exec dbus-run-session -- xfwm4 --compositor=off; else exec xfwm4 --compositor=off; fi; } >>"$XDG_RUNTIME_DIR/xfwm4.log" 2>&1';
+      detach('runuser', ['-u', user, '--', 'env', 'DISPLAY=' + display, 'HOME=' + home, 'XDG_RUNTIME_DIR=' + runDir, 'sh', '-c', script], process.env);
+      await sleepMs(o.wmWaitMs === undefined ? 900 : o.wmWaitMs);
     }
     return { virtual: true, slot: 'agent-' + id, n, id: 'g' + n, uid, user, display, home, runDir, active: true, xauth: '', agent: id };
   }
@@ -526,7 +530,9 @@ function createDesk(o) {
         detach('runuser', ['-u', s.user, '--', 'x11vnc', '-display', s.display, '-localhost', '-nopw', '-forever', '-shared', '-noxdamage', '-rfbport', String(port)], process.env);
         await sleepMs(o.wmWaitMs === undefined ? 800 : o.wmWaitMs);
       }
-      return { ok: true, port, display: s.display, width: 1366, height: 768 };
+      const wm = await alive(s.user, 'xfwm4'); let wmLog = '';
+      if (!wm) { try { wmLog = fs.readFileSync(path.join(s.runDir, 'xfwm4.log'), 'utf8').slice(-400); } catch (e) { /* chưa có */ } }
+      return { ok: true, port, display: s.display, width: 1366, height: 768, wm, wmLog };
     },
     // Tắt mọi thứ trong màn hình riêng của bot (Chrome, Xvfb…); lần sau dùng lại tự dựng lại
     async agentclose(req) {

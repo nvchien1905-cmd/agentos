@@ -165,7 +165,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
         try {
           rfb = new window.RFB(v, (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/agentscreen/ws?t=' + j.ticket, { wsProtocols: ['binary'] });
           rfb.scaleViewport = true; rfb.resizeSession = false;
-          rfb.addEventListener('connect', function () { st.textContent = '● Đã kết nối — bấm vào màn hình để thao tác'; });
+          rfb.addEventListener('connect', function () { st.textContent = '● Đã kết nối — bấm vào màn hình để thao tác' + (j.wm === false ? ' (chưa có trình quản lý cửa sổ' + (j.wmLog ? ': ' + j.wmLog.replace(/s+/g, ' ').slice(-160) : '') + ')' : ''); });
           rfb.addEventListener('disconnect', function () { st.className = 'mute grow'; st.textContent = '○ Đã ngắt kết nối (bấm Mở màn hình bot để nối lại)'; });
         } catch (e) { st.className = 'bad grow'; st.textContent = 'Lỗi: ' + (e.message || e); }
         document.getElementById('scx-' + bot).onclick = function () { try { rfb.disconnect(); } catch (e) { /* đã ngắt */ } box.innerHTML = ''; };

@@ -55,7 +55,7 @@ function createAgentScreen(o) {
     sweep();
     const ticket = crypto.randomBytes(18).toString('hex');
     tickets.set(ticket, { port: r.port, bot, exp: now() + 60000 });
-    return { ok: true, ticket, width: r.width || 1366, height: r.height || 768 };
+    return { ok: true, ticket, width: r.width || 1366, height: r.height || 768, wm: r.wm !== false, wmLog: r.wmLog || '' };
   }
 
   function upgrade(req, socket, head) {

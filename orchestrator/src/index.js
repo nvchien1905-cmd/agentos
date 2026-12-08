@@ -245,7 +245,7 @@ async function main() {
     async open(key) {
       const t = BOT_TABS[key]; if (!t) return { ok: false, error: 'Ứng dụng không phải của Chrome bot.' };
       let shown = false;
-      try { const g = await botChromeDesk.call({ cmd: 'grantscreen', agent: cfg.agentId || undefined }); if (g && g.ok && g.display) { visibleDisplay = g.display; shown = true; } } catch (e) { /* không có màn hình thật: Chrome chạy ở màn hình ảo */ }
+      try { const g = await botChromeDesk.call({ cmd: 'grantscreen', agent: cfg.agentId || undefined, vscreen: !!cfg.agentId }); if (g && g.ok && g.display) { visibleDisplay = g.display; shown = true; } } catch (e) { /* không có màn hình thật: Chrome chạy ở màn hình ảo */ }
       try { await browserHost.relocate('admin', browserProfile); } catch (e) { /* bỏ qua */ }
       const r = await browserHost.openTab('admin', browserProfile, t.url, t.re).catch((e) => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
       if (!r.ok) return r;
@@ -262,7 +262,7 @@ async function main() {
   if (cfg.agentId) {
     (async () => {
       for (let i = 0; i < 6; i++) {
-        try { const g = await botChromeDesk.call({ cmd: 'grantscreen', agent: cfg.agentId }); if (g && g.ok && g.display) { visibleDisplay = g.display; await browserHost.relocate('admin', browserProfile).catch(() => {}); return; } } catch (e) { /* thử lại */ }
+        try { const g = await botChromeDesk.call({ cmd: 'grantscreen', agent: cfg.agentId, vscreen: true }); if (g && g.ok && g.display) { visibleDisplay = g.display; await browserHost.relocate('admin', browserProfile).catch(() => {}); return; } } catch (e) { /* thử lại */ }
         await new Promise((r) => setTimeout(r, 10000));
       }
     })();

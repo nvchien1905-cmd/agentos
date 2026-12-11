@@ -966,3 +966,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.29.21 — Sửa: bot Zalo chính thức nói đến "nhóm" là chỉ trả danh sách nhóm
 - Lối tắt "hỏi danh sách nhóm" ở chat riêng của chủ máy bắt mọi tin ngắn có chữ "nhóm" (VD "Gửi vào nhóm chứ không phải gửi cho anh") nên chỉ trả danh sách rồi dừng. Nay chỉ bắt đúng câu HỎI danh sách (nhóm nào / những nhóm / bao nhiêu nhóm / đã thấy … nhóm); tin có động từ giao việc (gửi, báo cáo, nhắc, đăng…) hoặc dấu `|` đi thẳng cho AI.
 - Lời nhắc cho AI: chủ máy bảo gửi vào nhóm mà chưa nêu rõ nhóm nào thì hỏi lại ngắn "gửi vào nhóm nào?" thay vì chỉ liệt kê.
+
+## 2026.11.29.22 — Cài đặt: tab "Cấu hình và hiệu suất" (đời máy, thông số, tình trạng đang chạy)
+- Tab mới 📈 trong Cài đặt (chỉ đọc, không đổi gì trên máy): hãng + đời máy (model), BIOS và năm BIOS (≈ tuổi máy), CPU (tên/nhân/luồng/xung), RAM (từng thanh), ổ đĩa (loại SSD/HDD/NVMe, sức khỏe SMART, giờ chạy, hao mòn), card đồ họa, pin, hệ điều hành; "Đánh giá nhanh" nêu máy cũ, RAM ít, ổ báo hỏng/hao mòn, nóng, đầy.
+- Phần "Đang hoạt động" tự làm mới 3 giây: CPU %, RAM/swap, nhiệt độ, ổ đĩa đang dùng, tốc độ mạng, pin, 6 chương trình nặng nhất, thời gian máy chạy liên tục.
+- API `GET /api/sysinfo` (+ `?force=1` đọc lại), `GET /api/sysinfo/live`. Dùng dmidecode/smartctl/lspci (cài thêm khi cập nhật, và có trong ISO mới); thiếu thì bỏ phần đó và ghi chú, không lỗi cả trang. Số serial chỉ hiện trong trang Cài đặt (đã đăng nhập chủ máy).

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.21",
-  "file": "agentos-update-2026.11.29.21.tar.gz",
-  "size": 779082,
-  "sha256": "a4ca61e0a90bc536a19f47bf2269564927e934c712b463aece636c9f7ab8c509",
-  "date": "2026-12-08",
-  "notes": "Sửa bot Zalo chính thức: nói đến nhóm không còn chỉ trả danh sách nhóm"
+  "version": "2026.11.29.22",
+  "file": "agentos-update-2026.11.29.22.tar.gz",
+  "size": 787753,
+  "sha256": "877c2a804f85b2d41c8361c83bf533a3c279fe93bf760d1fdf7fc8b7a3cb4667",
+  "date": "2026-12-11",
+  "notes": "Cài đặt: tab Cấu hình và hiệu suất (đời máy, thông số, tình trạng đang chạy)"
 }

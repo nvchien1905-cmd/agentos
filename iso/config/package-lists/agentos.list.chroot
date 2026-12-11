@@ -125,3 +125,7 @@ cups-client
 cups-filters
 printer-driver-all
 system-config-printer
+
+dmidecode
+smartmontools
+pciutils

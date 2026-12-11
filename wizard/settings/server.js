@@ -338,6 +338,7 @@ function createSettings(o) {
   }
   const sleep = o.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const vaultLib = () => createVault({ file: o.vaultFile || '/var/lib/agentos/data/vault.enc', keyFile: o.vaultKey || '/var/lib/agentos/vault.key', chown: (f) => chownAgentos(f) });
+  let sysInfoInst = null; const sysInfoLib = () => sysInfoInst || (sysInfoInst = o.sysinfo || require('../lib/sysinfo').createSysInfo({ run }));
   let accessInst = null;
   const accessLib = () => accessInst || (accessInst = createMachineAccess({ file: path.join(path.dirname(o.vaultFile || '/var/lib/agentos/data/vault.enc'), 'machine-acl.json'), isAdmin: () => false, chown: (f) => chownAgentos(f) }));
   const chownAgentos = (p) => { try { const l = fs.readFileSync('/etc/passwd', 'utf8').split('\n').find((x) => x.startsWith('agentos:')).split(':'); fs.chownSync(p, Number(l[2]), Number(l[3])); } catch (e) { /* máy thử */ } };
@@ -349,6 +350,9 @@ function createSettings(o) {
       if (hwCache && Date.now() - hwCache.at < 60000 && !(ctx && ctx.query && ctx.query.get('force'))) return hwCache.rep;
       const rep = hwEvaluate(await hwCollect(o.hwOptions || {})); hwCache = { at: Date.now(), rep }; return rep;
     },
+    // Cấu hình + hiệu suất máy (wizard/lib/sysinfo.js, chỉ đọc): tab "Cấu hình & hiệu suất"
+    async 'GET /api/sysinfo'(b, ctx) { const L = sysInfoLib(); const info = await L.info(!!(ctx && ctx.query && ctx.query.get('force'))); const live = await L.live(); return { info, live, verdict: require('../lib/sysinfo').verdict(info, live) }; },
+    async 'GET /api/sysinfo/live'() { return { live: await sysInfoLib().live() }; },
     async 'GET /api/overview'() {
       const stats = (() => { try { const s = fs.statfsSync('/'); return { freeMb: Math.floor((s.bavail * s.bsize) / 1048576), totalMb: Math.floor((s.blocks * s.bsize) / 1048576) }; } catch (e) { return { freeMb: null, totalMb: null }; } })();
       const services = {};

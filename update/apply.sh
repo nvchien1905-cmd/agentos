@@ -115,3 +115,6 @@ for u in $(getent passwd | awk -F: '$1 ~ /^agentos-a[0-9]+$/ {print $1}'); do
   # nhóm mới chỉ có hiệu lực sau khi bot khởi động lại (hoãn 60 giây: sau lúc trợ lý màn hình đổi nhóm ổ cắm)
   systemctl is-active --quiet agentos-agent-$id.service && systemd-run --on-active=60 --unit=agentos-agent-$id-desk-$(date +%s) systemctl restart agentos-agent-$id.service >/dev/null 2>&1 || true
 done
+# Tab "Cấu hình và hiệu suất" đọc đời máy (dmidecode), sức khỏe ổ đĩa (smartctl), card đồ họa (lspci): cài nếu thiếu, lỗi mạng thì bỏ qua (tab vẫn chạy, chỉ thiếu phần đó).
+need=""; for c in dmidecode smartctl lspci; do command -v $c >/dev/null 2>&1 || need="$need $c"; done
+if [ -n "$need" ]; then DEBIAN_FRONTEND=noninteractive timeout 240 apt-get install -y --no-install-recommends dmidecode smartmontools pciutils >/dev/null 2>&1 || true; fi

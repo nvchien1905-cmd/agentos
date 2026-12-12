@@ -194,6 +194,21 @@ function createWizard(options) {
     }
   }
 
+  // ---------- lấy dữ liệu từ máy cũ ----------
+  const chuyenBin = o.chuyenNhaBin || '/usr/local/sbin/agentos-chuyen-nha';
+  const chuyenPassDir = o.chuyenNhaPassDir || '/run';
+  let mig = { status: 'idle', action: null, lines: [], error: null };
+  // Nhập xong: máy đã có đủ cấu hình của máy cũ → trình hướng dẫn không còn việc, tự tắt như khi bấm "Bắt đầu".
+  function finishImported() {
+    state.finished = true;
+    store.clear(o.stateFile);
+    stopHotspot().catch(() => {});
+    setTimeout(() => {
+      run('pkill', ['-f', 'chrome.*127\\.0\\.0\\.1:8088'], { timeoutMs: 5000 });
+      run('systemctl', ['disable', '--now', 'agentos-wizard.service'], { timeoutMs: 30000 });
+    }, o.finishDelayMs == null ? 8000 : o.finishDelayMs).unref();
+  }
+
   // ---------- các hành động ----------
   const actions = {
     async state(req) {
@@ -304,6 +319,38 @@ function createWizard(options) {
       return { opened: true };
     },
     async qr(text) { return qr.svg(run, text); },
+    // ---- Lấy dữ liệu từ máy cũ (gói "Chuyển nhà" trên USB): làm ngay từ trình hướng dẫn, không cần Telegram/AI đăng nhập lại
+    async chuyenList() {
+      const r = await run(chuyenBin, ['devices'], { timeoutMs: 30000 });
+      const devices = String(r.out || '').split(/\r?\n/).filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+      return { devices, job: mig };
+    },
+    async chuyenStart(action, b) {
+      b = b || {};
+      if (mig.status === 'running') throw new Error('Đang chạy, chờ xong.');
+      if (action === 'import' && b.confirm !== true) throw new Error('Cần xác nhận.');
+      const target = String(b.target || '');
+      if (!/^[0-9A-Za-z._:\/-]{4,80}$/.test(target)) throw new Error('Chưa chọn ổ.');
+      const pw = String(b.password || '');
+      if (pw.length < 8) throw new Error('Mật khẩu gói từ 8 ký tự.');
+      if (pw.length > 200 || /[\r\n\0]/.test(pw)) throw new Error('Mật khẩu không hợp lệ.');
+      const pf = path.join(chuyenPassDir, 'agentos-chuyennha-' + require('crypto').randomBytes(6).toString('hex') + '.pw');
+      fs.writeFileSync(pf, pw, { mode: 0o600 });                       // tập lệnh tự xóa; không đưa lên dòng lệnh/nhật ký
+      mig = { status: 'running', action, lines: [], error: null };
+      const job = mig;
+      const push = (s) => { for (const line of String(s).split(/\r?\n/)) if (line.trim()) { job.lines.push(line.slice(0, 300)); if (job.lines.length > 60) job.lines.shift(); } };
+      let c;
+      try { c = (o.spawn || spawn)(chuyenBin, [action, target, pf], { stdio: ['ignore', 'pipe', 'pipe'] }); } catch (e) { try { fs.unlinkSync(pf); } catch (x) { /* đã xóa */ } job.status = 'error'; job.error = e.message; return { started: true }; }
+      if (c.stdout) c.stdout.on('data', push); if (c.stderr) c.stderr.on('data', push);
+      c.on('error', (e) => { job.status = 'error'; job.error = e.message; });
+      c.on('close', (code) => {
+        try { fs.unlinkSync(pf); } catch (e) { /* đã xóa */ }
+        if (code !== 0) { job.status = 'error'; job.error = job.lines.filter((l) => /LỖI|SAI|không/i.test(l)).pop() || ('Lệnh trả mã ' + code); return; }
+        job.status = 'done';
+        if (action === 'import') finishImported();
+      });
+      return { started: true };
+    },
     async finish() {
       if (!state.token || !state.owner) throw new Error('Chưa xong bước Telegram');
       const ready = Object.keys(state.engines).filter((e) => state.engines[e].loggedIn);
@@ -346,6 +393,9 @@ function createWizard(options) {
     'POST /api/login/input': actions.loginInput,
     'POST /api/login/cancel': () => actions.loginCancel(),
     'POST /api/finish': () => actions.finish(),
+    'GET /api/chuyennha': () => actions.chuyenList(),
+    'POST /api/chuyennha/check': (b) => actions.chuyenStart('check', b),
+    'POST /api/chuyennha/import': (b) => actions.chuyenStart('import', b),
   };
 
   // ---------- HTTP ----------

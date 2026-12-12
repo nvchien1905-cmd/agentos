@@ -107,10 +107,13 @@
         h += '<p class="bad">Máy chưa có mạng. Hãy cắm dây mạng (LAN) vào máy rồi bấm "Kiểm tra lại".</p>';
       }
       if (S.hotspot && S.hotspot.error && !n.online) h += '<p class="mute">Wi-Fi tạm không bật được: ' + esc(S.hotspot.error) + '</p>';
-      h += '<div class="nav"><button id="re">Kiểm tra lại</button><button class="primary" id="next"' + (n.online ? '' : ' disabled') + '>Tiếp theo</button></div>';
+      h += '<div class="nav"><button id="re">Kiểm tra lại</button><span><button id="skip">Bỏ qua</button> <button class="primary" id="next"' + (n.online ? '' : ' disabled') + '>Tiếp theo</button></span></div>';
+      h += '<div class="card"><b>Đã dùng AgentOS ở máy cũ?</b><p class="mute" style="margin:4px 0 10px">Cắm USB "Chuyển nhà" từ máy cũ vào đây: mọi thứ (bot, token, khóa AI, dữ liệu, tài khoản đã đăng nhập) được chuyển sang và dùng được ngay, không phải cài đặt lại.</p><button id="imp">Lấy dữ liệu từ máy cũ</button></div>';
       view.innerHTML = h;
       document.getElementById('re').onclick = renderNet;
       document.getElementById('next').onclick = function () { setStep(1); };
+      document.getElementById('skip').onclick = function () { setStep(1); };
+      document.getElementById('imp').onclick = renderImport;
       if (!n.online && n.hasWifi) scanWifi('nets', 'go', 'pw', function () { renderNet(); });
       else if (!n.online) later(renderNet, 5000);
     }).catch(function () { later(renderNet, 3000); });
@@ -160,6 +163,53 @@
         later(poll, 3000);
       }).catch(function () { later(poll, 3000); });          // mất kết nối khi máy đổi Wi-Fi là bình thường
     })();
+  }
+
+  // ---- Lấy dữ liệu từ máy cũ (gói Chuyển nhà trên USB) ----
+  function renderImport() {
+    stopTimer();
+    view.innerHTML = '<h2>Lấy dữ liệu từ máy cũ</h2><p class="mute">Cắm USB/ổ cứng đã ghi bằng nút "Chuyển nhà" ở máy cũ, rồi chọn ổ và nhập mật khẩu của gói.</p><div id="devs" class="mute spin">Đang tìm ổ</div>' +
+      '<label>Mật khẩu của gói (đã đặt lúc "Chuyển nhà" ở máy cũ)</label><input id="ip" type="password" autocomplete="off"><p id="m"></p><div id="prog"></div>' +
+      '<div class="nav"><button id="back">Quay lại</button><span><button id="ic">Kiểm tra gói</button> <button class="primary" id="ii">Lấy dữ liệu</button></span></div>';
+    document.getElementById('back').onclick = function () { setStep(0); };
+    function loadDevs() {
+      api('GET', 'chuyennha').then(function (r) {
+        var box = document.getElementById('devs'); if (!box) return;
+        box.className = ''; var h = '';
+        if (!r.devices.length) h = '<p class="mute">Không thấy ổ nào. Cắm USB rồi bấm <b>Tìm lại</b>.</p>';
+        r.devices.forEach(function (d) { h += '<div class="row" style="margin:6px 0"><label style="margin:0;color:var(--ink)"><input type="radio" name="d" value="' + esc(d.uuid) + '"' + (r.devices.length === 1 ? ' checked' : '') + '> ' + esc(d.label || d.path) + ' · ' + Math.round(d.size / 1073741824) + ' GB · ' + esc(d.fstype) + '</label></div>'; });
+        h += '<div class="row"><button id="rd">Tìm lại</button></div>';
+        box.innerHTML = h; document.getElementById('rd').onclick = loadDevs;
+        if (r.job && r.job.status === 'running') follow();
+      }).catch(function (e) { msg('devs', e.message, 'bad'); });
+    }
+    function pick() {
+      var el = view.querySelector('input[name=d]:checked'), pw = document.getElementById('ip').value;
+      if (!el) { msg('m', 'Chọn một ổ trước', 'bad'); return null; }
+      if (pw.length < 8) { msg('m', 'Nhập mật khẩu của gói (từ 8 ký tự)', 'bad'); return null; }
+      return { target: el.value, password: pw };
+    }
+    function follow() {
+      document.getElementById('ic').disabled = true; document.getElementById('ii').disabled = true; document.getElementById('back').disabled = true;
+      (function poll() {
+        api('GET', 'chuyennha').then(function (r) {
+          var j = r.job || {}, p = document.getElementById('prog'); if (!p) return;
+          p.innerHTML = '<pre>' + esc((j.lines || []).slice(-12).join('\n')) + '</pre>';
+          if (j.status === 'running') { msg('m', (j.action === 'import' ? 'Đang lấy dữ liệu (có thể mất vài chục phút, đừng tắt máy)' : 'Đang kiểm tra gói') + '...', 'mute spin'); return later(poll, 2500); }
+          document.getElementById('ic').disabled = false; document.getElementById('ii').disabled = false; document.getElementById('back').disabled = false;
+          if (j.status === 'error') return msg('m', 'Chưa được: ' + j.error, 'bad');
+          if (j.action === 'import') { bannerEl.innerHTML = ''; view.innerHTML = '<h2>Xong rồi 🎉</h2><p>Dữ liệu từ máy cũ đã được chuyển sang. Bot Telegram chạy như cũ, nhắn tin cho bot là dùng được ngay.</p><p class="mute">Nhớ đăng nhập lại Tailscale trên máy này và tắt máy cũ (hai máy cùng chạy một bot sẽ tranh tin nhắn). Cửa sổ này sẽ tự đóng sau vài giây.</p>'; return; }
+          msg('m', '✔ Gói đọc được và đúng mật khẩu. Bấm "Lấy dữ liệu" để chuyển sang máy này.', 'ok');
+        }).catch(function () { later(poll, 4000); });       // dịch vụ khởi động lại giữa chừng là bình thường
+      })();
+    }
+    document.getElementById('ic').onclick = function () { var b = pick(); if (!b) return; msg('m', 'Đang kiểm tra...', 'mute spin'); api('POST', 'chuyennha/check', b).then(function () { document.getElementById('ip').value = ''; follow(); }).catch(function (e) { msg('m', e.message, 'bad'); }); };
+    document.getElementById('ii').onclick = function () {
+      var b = pick(); if (!b) return;
+      b.confirm = true; msg('m', 'Đang bắt đầu...', 'mute spin');
+      api('POST', 'chuyennha/import', b).then(function () { document.getElementById('ip').value = ''; follow(); }).catch(function (e) { msg('m', e.message, 'bad'); });
+    };
+    loadDevs();
   }
 
   // ---- 2. Telegram ----

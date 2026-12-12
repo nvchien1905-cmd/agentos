@@ -978,3 +978,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Xuất không dừng bot (CSDL chụp bằng sqlite .backup); xuất xong tự ĐỌC LẠI TOÀN BỘ gói (giải mã + giải nén thử) rồi mới ghi tệp HOAN-TAT. Nhập: kiểm mật khẩu + chỗ trống trước, lưu cấu hình hiện tại ra /var/lib/agentos-chuyennha/truoc-khi-nhap-*.tgz, dừng bot, tạo tài khoản bot, giải gói đè, sửa quyền sở hữu (kể cả khi tên người dùng chính khác nhau), kiểm tệp sudo (hỏng thì bỏ), bật lại dịch vụ.
 - KHÔNG chuyển: Tailscale (máy mới là thiết bị mới, đăng nhập lại), bộ nhớ đệm trình duyệt, mã máy/giấy phép. Sau khi chuyển phải TẮT máy cũ (mỗi token bot Telegram chỉ một máy nhận tin). Phiên đăng nhập web có thể bị hỏi lại nếu trang gắn với thiết bị.
 - Lệnh: `sudo agentos-chuyen-nha devices|export|check|import`; API `GET/POST /api/chuyennha[/export|/check|/import]`.
+
+## 2026.11.29.24 — Trình hướng dẫn lần đầu: nút "Bỏ qua" và "Lấy dữ liệu từ máy cũ"
+- Màn hình chào mừng (bước 1 Kết nối mạng) có thêm nút **Bỏ qua** (sang bước Telegram dù chưa kiểm mạng) và khung **Lấy dữ liệu từ máy cũ**: chọn USB, nhập mật khẩu gói, "Kiểm tra gói" hoặc "Lấy dữ liệu". Dùng đúng tập lệnh `agentos-chuyen-nha import` (cùng quy tắc mã hóa, mật khẩu qua tệp 0600 trong /run, tập lệnh tự xóa, không vào nhật ký); xong thì trình hướng dẫn tự tắt (dịch vụ wizard bị vô hiệu hóa, đóng cửa sổ toàn màn hình) vì máy đã có đủ cấu hình của máy cũ.
+- API (chỉ qua mã cài đặt/loopback như các API khác của trình hướng dẫn): `GET /api/chuyennha`, `POST /api/chuyennha/check|import` (import cần `confirm:true`).

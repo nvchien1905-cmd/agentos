@@ -297,3 +297,33 @@ test('toàn quyền: tệp sudo không hợp lệ thì KHÔNG cài (visudo từ 
   await fullaccess.enable(ok, o); assert.ok(fullaccess.isEnabled(o));
   await fullaccess.disable(ok, o); assert.ok(!fullaccess.isEnabled(o) && !fs.existsSync(o.dropin));
 });
+
+// ---------- Lấy dữ liệu từ máy cũ (Chuyển nhà) ngay trong trình hướng dẫn ----------
+
+test('chuyển nhà: trình hướng dẫn lấy dữ liệu từ máy cũ, mật khẩu chỉ qua tệp 0600, xong thì tự tắt', async () => {
+  const { EventEmitter } = require('events');
+  const dir = tmp(); const spawned = []; let pwSeen = null;
+  const fakeSpawn = (cmd, args) => {
+    spawned.push([cmd, args]);
+    pwSeen = fs.readFileSync(args[2], 'utf8');
+    const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter();
+    setTimeout(() => { c.stdout.emit('data', 'đang nhập\n'); fs.unlinkSync(args[2]); c.emit('close', 0); }, 30);
+    return c;
+  };
+  const S = await boot({ spawn: fakeSpawn, chuyenNhaBin: '/x/agentos-chuyen-nha', chuyenNhaPassDir: dir, finishDelayMs: 10 });
+  try {
+    assert.equal((await S.call('POST', '/api/chuyennha/import', { target: '667F-D5B9', password: 'matkhau-dai' })).status, 400);     // chưa xác nhận
+    assert.equal((await S.call('POST', '/api/chuyennha/import', { target: '667F-D5B9', password: 'ngan', confirm: true })).status, 400);
+    assert.equal((await S.call('POST', '/api/chuyennha/import', { target: '', password: 'matkhau-dai', confirm: true })).status, 400);
+    assert.equal((await S.call('POST', '/api/chuyennha/import', { target: '667F-D5B9', password: 'matkhau-dai', confirm: true })).status, 200);
+    for (let i = 0; i < 60; i++) { const r = await S.call('GET', '/api/chuyennha'); if (r.body.job.status !== 'running') break; await new Promise((r2) => setTimeout(r2, 25)); }
+    const r = await S.call('GET', '/api/chuyennha');
+    assert.equal(r.body.job.status, 'done'); assert.equal(r.body.job.action, 'import');
+    assert.deepEqual(spawned[0], ['/x/agentos-chuyen-nha', ['import', '667F-D5B9', spawned[0][1][2]]]);
+    assert.equal(pwSeen, 'matkhau-dai'); assert.ok(!JSON.stringify(r.body).includes('matkhau-dai'));
+    assert.deepEqual(fs.readdirSync(dir), []);
+    assert.equal((await S.call('GET', '/api/state')).body.finished, true);
+    await new Promise((r2) => setTimeout(r2, 60));
+    assert.ok(S.calls.some((c) => c[0] === 'systemctl' && c[1].join(' ') === 'disable --now agentos-wizard.service'));
+  } finally { await S.w.close(); }
+});

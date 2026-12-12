@@ -1,0 +1,221 @@
+#!/bin/bash
+# CHUYỂN NHÀ: đóng gói TOÀN BỘ máy AgentOS (cấu hình, token/khóa, bot, dữ liệu AI, kho tệp, hồ sơ trình duyệt đã đăng nhập) vào USB/HDD,
+# rồi trên máy mới "Lấy dữ liệu từ máy cũ" để dùng ngay. Khác agentos-backup: ĐỦ bí mật => gói được MÃ HÓA bằng mật khẩu do chủ máy đặt (AES-256).
+#   Gói = thư mục AgentOS-chuyen-nha/ trên ổ: goi.part-0000, goi.part-0001... (cắt 1900 MB cho FAT32) + kiem-tra.gpg (thông tin gói) + HOAN-TAT.
+#   Luồng: tar -> zstd -> gpg -> split. Máy cũ KHÔNG bị dừng khi xuất (CSDL chụp bằng sqlite .backup). Nhập thì dừng bot, giải gói đè, bật lại.
+# Dùng: agentos-chuyen-nha devices | export <UUID|/dev|thư-mục> <tệp-mật-khẩu> | check <UUID|/dev|thư-mục> <tệp-mật-khẩu> | import <UUID|/dev|thư-mục> <tệp-mật-khẩu>
+# Chạy bằng root. Tệp mật khẩu bị xóa ngay khi lệnh xong. KHÔNG chép: Tailscale (đăng nhập lại ở máy mới), bộ nhớ đệm, mã máy/giấy phép.
+set -u
+MNT=/mnt/agentos-chuyennha
+SUB=AgentOS-chuyen-nha
+PART=1900M
+WORK=/var/lib/agentos-chuyennha
+STATE=$WORK/trang-thai.json
+OD=${ONEDRIVE_DIR:-/srv/onedrive}
+DB=${DB_PATH:-/var/lib/agentos/data/agentos.db}
+SRC_ROOT=${CHUYENNHA_ROOT:-}            # chỉ để thử: gốc giả của hệ thống (mặc định rỗng = /)
+
+die() { echo "LỖI: $*" >&2; write_state false "$*"; exit 1; }
+write_state() { mkdir -p "$WORK" 2>/dev/null; printf '{"ok": %s, "at": "%s", "ts": %s, "what": "%s", "message": "%s"}\n' "$1" "$(date +%Y-%m-%dT%H:%M:%S%z)" "$(date +%s)" "${CMD:-}" "$(printf '%s' "$2" | tr -d '"\\' | tr '\n' ' ' | cut -c1-300)" > "$STATE" 2>/dev/null; chmod 644 "$STATE" 2>/dev/null; }
+human() { numfmt --to=iec --suffix=B "${1:-0}" 2>/dev/null || echo "${1:-0}B"; }
+[ "$(id -u)" = 0 ] || { echo "LỖI: cần chạy bằng root" >&2; exit 1; }
+
+CMD=${1:-}
+cmd_devices() { /usr/local/sbin/agentos-backup devices; }
+
+# ---- mật khẩu / ổ ----
+PASS=""
+load_pass() {
+  PASS=${1:-}; [ -n "$PASS" ] && [ -f "$PASS" ] || die "không có tệp mật khẩu"
+  [ -s "$PASS" ] || die "mật khẩu trống"
+  trap cleanup EXIT
+}
+cleanup() { sync 2>/dev/null; [ -n "${PASS:-}" ] && [ -f "$PASS" ] && { shred -u "$PASS" 2>/dev/null || rm -f "$PASS"; }; [ -n "${GH:-}" ] && rm -rf "$GH"; [ -n "${STAGE:-}" ] && rm -rf "$STAGE"; close_target; }
+MOUNTED_BY_US=0; ROOT=""
+open_target() {
+  local t=${1:-}; [ -n "$t" ] || die "chưa chọn ổ"
+  if [ -d "$t" ]; then ROOT=${t%/}; return 0; fi
+  local dev; if [ -b "$t" ]; then dev=$t; else dev=$(blkid -U "$t" 2>/dev/null) || true; fi
+  [ -n "$dev" ] || die "chưa thấy ổ $t (đã cắm chưa?)"
+  local cur; cur=$(findmnt -no TARGET "$dev" 2>/dev/null | head -1)
+  if [ -n "$cur" ]; then ROOT=$cur; return 0; fi
+  mkdir -p "$MNT"; mountpoint -q "$MNT" && umount "$MNT" 2>/dev/null
+  mount -o noatime "$dev" "$MNT" 2>/dev/null || mount "$dev" "$MNT" || die "không gắn được ổ (định dạng lạ hoặc ổ lỗi)"
+  MOUNTED_BY_US=1; ROOT=$MNT
+}
+close_target() { sync 2>/dev/null; if [ "$MOUNTED_BY_US" = 1 ]; then umount "$MNT" 2>/dev/null; MOUNTED_BY_US=0; fi; return 0; }
+GH=""
+gpg_env() { GH=$(mktemp -d); chmod 700 "$GH"; export GNUPGHOME=$GH; }
+gpg_enc() { gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$PASS" --symmetric --cipher-algo AES256 --compress-algo none "$@"; }
+gpg_dec() { gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$PASS" --decrypt "$@"; }
+
+# ---- danh sách cần chép (đường dẫn tương đối từ /) ----
+main_user() { getent passwd | awk -F: '$3>=1000 && $3<60000 && $6 ~ /^\/home\// {print $1; exit}'; }
+agent_ids() { local f; for f in "$SRC_ROOT"/etc/agentos/agents/*.meta.json; do [ -f "$f" ] && basename "$f" .meta.json; done; }
+items() {
+  local u; u=$(main_user)
+  local c=(etc/agentos var/lib/agentos var/lib/agentos-agents var/lib/agentos-agentctl var/lib/agentos-wizard
+           srv/onedrive srv/nextcloud etc/NetworkManager/system-connections etc/systemd/system/agentos-bots.slice)
+  [ -n "$u" ] && c+=("home/$u")
+  local f; for f in "$SRC_ROOT"/etc/systemd/system/agentos-agent-*.service "$SRC_ROOT"/etc/sudoers.d/9?-agentos-*; do [ -e "$f" ] && c+=("${f#"$SRC_ROOT"/}"); done
+  local x; for x in "${c[@]}"; do [ -e "$SRC_ROOT/$x" ] && echo "$x"; done
+}
+EXCL=(--exclude='.cache' --exclude='.xsession-errors*' --exclude='.Xauthority' --exclude='.ICEauthority' --exclude='.local/share/Trash'
+      --exclude='*/.config/*/Cache' --exclude='*/.config/*/Code Cache' --exclude='*/.config/*/GPUCache' --exclude='*/.config/*/CacheStorage' --exclude='*/.config/*/ScriptCache' --exclude='*/.config/*/DawnCache' --exclude='*/.config/*/GrShaderCache'
+      --exclude='SingletonLock' --exclude='SingletonSocket' --exclude='SingletonCookie' --exclude='*.sock'
+      --exclude='var/lib/agentos/data/agentos.db' --exclude='var/lib/agentos/data/agentos.db-wal' --exclude='var/lib/agentos/data/agentos.db-shm'
+      --exclude='var/lib/agentos/backup-now' --exclude='var/lib/agentos/*-request' --exclude='var/lib/agentos/*-result.json'
+      --exclude='.Trash*' --exclude='.~lock*')
+
+cmd_export() {
+  local target=${1:-}; load_pass "${2:-}"
+  for b in gpg zstd tar split sqlite3; do command -v $b >/dev/null || die "thiếu $b"; done
+  open_target "$target"
+  local OUT="$ROOT/$SUB"; mkdir -p "$OUT" 2>/dev/null && touch "$OUT/.thu" 2>/dev/null && rm -f "$OUT/.thu" || die "không ghi được vào ổ (chỉ đọc?)"
+  rm -f "$OUT"/goi.part-* "$OUT"/kiem-tra.gpg "$OUT"/HOAN-TAT "$OUT"/DOC-TOI.txt
+  gpg_env
+  local its=(); while IFS= read -r l; do its+=("$l"); done < <(items)
+  [ "${#its[@]}" -gt 0 ] || die "không có gì để chép"
+  local t0; t0=$(date +%s)
+
+  # Dung lượng nguồn (đã trừ các thư mục bộ nhớ đệm không chép) và chỗ trống của ổ
+  local est=0 x s
+  for x in "${its[@]}"; do s=$(du -sb "${EXCL[@]}" "$SRC_ROOT/$x" 2>/dev/null | cut -f1); est=$(( est + ${s:-0} )); done
+  local have; have=$(df -PB1 "$ROOT" | awk 'NR==2{print $4}')
+  echo "Dữ liệu cần chuyển khoảng $(human $est); ổ còn trống $(human "${have:-0}")."
+  if [ "$have" -lt $(( est * 7 / 10 )) ]; then die "ổ không đủ chỗ (cần khoảng $(human $(( est * 7 / 10 ))) trở lên, còn $(human "${have:-0}")). Dùng ổ lớn hơn."; fi
+
+  # Chụp cơ sở dữ liệu nhất quán (bot vẫn chạy)
+  STAGE=$(mktemp -d); mkdir -p "$STAGE/_chuyen-nha"
+  [ -f "$SRC_ROOT$DB" ] && { sqlite3 "$SRC_ROOT$DB" ".backup '$STAGE/_chuyen-nha/agentos.db'" 2>/dev/null || cp "$SRC_ROOT$DB" "$STAGE/_chuyen-nha/agentos.db"; }
+  [ -f "$SRC_ROOT/srv/nextcloud/data/owncloud.db" ] && sqlite3 "$SRC_ROOT/srv/nextcloud/data/owncloud.db" ".backup '$STAGE/_chuyen-nha/owncloud.db'" 2>/dev/null
+  local ids; ids=$(agent_ids | tr '\n' ' ')
+  local U; U=$(main_user)
+  printf '{\n  "format": 1,\n  "version": "%s",\n  "host": "%s",\n  "mainUser": "%s",\n  "agents": "%s",\n  "date": "%s",\n  "srcBytes": %s,\n  "items": "%s",\n  "hasNextcloudDb": %s\n}\n' \
+    "$(cat "$SRC_ROOT/opt/agentos/VERSION" 2>/dev/null)" "$(hostname)" "${U:-}" "${ids% }" "$(date +%Y-%m-%dT%H:%M:%S%z)" "$est" "${its[*]}" "$([ -f "$STAGE/_chuyen-nha/owncloud.db" ] && echo true || echo false)" > "$STAGE/manifest.json"
+  gpg_enc -o "$OUT/kiem-tra.gpg" "$STAGE/manifest.json" || die "không mã hóa được thông tin gói"
+  cat > "$OUT/DOC-TOI.txt" <<EOF
+Gói CHUYỂN NHÀ của AgentOS (tạo $(date '+%d/%m/%Y %H:%M') từ máy $(hostname)).
+Đã MÃ HÓA bằng mật khẩu chủ máy đặt khi xuất — mất mật khẩu thì không mở được, không ai khôi phục giúp.
+Cách dùng: cài AgentOS trên máy mới, cắm ổ này, vào Cài đặt → Chuyển nhà → "Lấy dữ liệu từ máy cũ".
+Đừng xóa/đổi tên các tệp goi.part-*. Chỉ tin tệp HOAN-TAT khi có (không có = lần xuất chưa xong).
+EOF
+
+  echo "Đang đóng gói + mã hóa + ghi ra ổ (có thể mất vài chục phút tùy dung lượng)…"
+  ( while sleep 30; do printf 'Đã ghi %s…\n' "$(human "$(du -sb "$OUT" 2>/dev/null | cut -f1)")"; done ) & local prog=$!
+  local tmpdb="$STAGE"
+  set -o pipefail
+  tar -f - --create --warning=no-file-changed --ignore-failed-read "${EXCL[@]}" \
+      -C "$STAGE" _chuyen-nha manifest.json -C "${SRC_ROOT:-/}" "${its[@]}" 2>"$STAGE/tar.err" \
+    | zstd -T0 -3 -q -c | gpg_enc -o - | split -b "$PART" -d -a 4 - "$OUT/goi.part-"
+  local rcs=("${PIPESTATUS[@]}"); set +o pipefail
+  kill $prog 2>/dev/null; wait $prog 2>/dev/null
+  if [ "${rcs[0]}" -gt 1 ] || [ "${rcs[1]}" -ne 0 ] || [ "${rcs[2]}" -ne 0 ] || [ "${rcs[3]}" -ne 0 ]; then
+    die "đóng gói lỗi (tar ${rcs[0]}, zstd ${rcs[1]}, gpg ${rcs[2]}, ghi ổ ${rcs[3]}): $(tail -2 "$STAGE/tar.err" | tr '\n' ' ')"
+  fi
+  sync
+  echo "Ghi xong, đang kiểm tra lại gói (đọc lại từ ổ, giải mã thử)…"
+  verify_pkg "$OUT" || die "gói vừa ghi KHÔNG đọc lại được — đừng dùng ổ này, thử lại hoặc đổi ổ"
+  date +%Y-%m-%dT%H:%M:%S%z > "$OUT/HOAN-TAT"; sync
+  local sz; sz=$(du -sb "$OUT" | cut -f1)
+  write_state true "đã xuất $(human "$sz") ($(( $(date +%s) - t0 )) giây)"
+  echo "✓ Đã chuyển nhà xong sang ổ: $(human "$sz"), $(( $(date +%s) - t0 )) giây. Gói đã kiểm đọc lại được."
+  echo "Việc tiếp: cắm ổ vào máy mới → Cài đặt → Chuyển nhà → Lấy dữ liệu từ máy cũ. NHỚ nhớ mật khẩu vừa đặt."
+  echo "Sau khi máy mới chạy ổn: TẮT máy này (mỗi token bot Telegram chỉ một máy nhận được tin)."
+}
+
+verify_pkg() { # đọc lại toàn bộ gói: giải mã + giải nén + liệt kê (gpg có kiểm toàn vẹn)
+  local OUT=$1; ls "$OUT"/goi.part-* >/dev/null 2>&1 || return 1
+  set -o pipefail
+  cat "$OUT"/goi.part-* | gpg_dec - 2>/dev/null | zstd -d -q -c | tar -t -f - >/dev/null 2>&1
+  local rc=$?; set +o pipefail; return $rc
+}
+
+read_manifest() { # in JSON; thoát nếu sai mật khẩu/gói hỏng
+  local OUT=$1
+  [ -f "$OUT/kiem-tra.gpg" ] || die "ổ này không có gói chuyển nhà (thiếu $SUB/kiem-tra.gpg)"
+  [ -f "$OUT/HOAN-TAT" ] || die "gói trên ổ chưa xuất xong (không có tệp HOAN-TAT) — xuất lại ở máy cũ"
+  gpg_dec "$OUT/kiem-tra.gpg" 2>/dev/null || die "SAI MẬT KHẨU (hoặc gói bị hỏng)"
+}
+mf() { node -e 'try{const j=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(String(j[process.argv[1]]===undefined?"":j[process.argv[1]]))}catch(e){}' "$1"; }
+
+cmd_check() {
+  local target=${1:-}; load_pass "${2:-}"; open_target "$target"; gpg_env
+  local M; M=$(read_manifest "$ROOT/$SUB") || exit 1
+  echo "Gói từ máy $(printf '%s' "$M" | mf host), bản AgentOS $(printf '%s' "$M" | mf version), tạo $(printf '%s' "$M" | mf date); dữ liệu gốc $(human "$(printf '%s' "$M" | mf srcBytes)"); bot: $(printf '%s' "$M" | mf agents)"
+  echo "✓ Mật khẩu đúng, gói hợp lệ."
+}
+
+stop_services() {
+  local u; for u in $(systemctl list-units --no-legend --plain --type=service 'agentos-agent-*' 'agentos-orchestrator*' 'agentos-deskd*' 'onedrive-agentos*' 2>/dev/null | awk '{print $1}'); do
+    echo "dừng $u"; systemctl stop "$u" 2>/dev/null
+  done
+}
+ensure_user() { local id=$1 u="agentos-$1" home="/var/lib/agentos-agents/$1"
+  id "$u" >/dev/null 2>&1 || useradd --system --user-group --home-dir "$home" --no-create-home --shell /usr/sbin/nologin "$u" || echo "⚠ không tạo được tài khoản $u"
+  groupadd -f agentos-desk 2>/dev/null; usermod -aG agentos-desk "$u" 2>/dev/null
+}
+
+cmd_import() {
+  local target=${1:-}; load_pass "${2:-}"
+  for b in gpg zstd tar node; do command -v $b >/dev/null || die "thiếu $b"; done
+  open_target "$target"; gpg_env
+  local OUT="$ROOT/$SUB" t0; t0=$(date +%s)
+  local M; M=$(read_manifest "$OUT") || exit 1
+  local OLDU NEWU AG SRC
+  OLDU=$(printf '%s' "$M" | mf mainUser); AG=$(printf '%s' "$M" | mf agents); SRC=$(printf '%s' "$M" | mf srcBytes)
+  NEWU=$(main_user); [ -n "$NEWU" ] || die "máy này chưa có tài khoản người dùng — hoàn tất cài đặt AgentOS (trình hướng dẫn lần đầu) rồi thử lại"
+  echo "Gói từ máy $(printf '%s' "$M" | mf host) (bản $(printf '%s' "$M" | mf version), tạo $(printf '%s' "$M" | mf date)). Bot sẽ chuyển: ${AG:-không có}."
+  local have; have=$(df -PB1 / | awk 'NR==2{print $4}')
+  [ "$have" -ge $(( ${SRC:-0} * 105 / 100 )) ] || die "máy này không đủ chỗ trống (cần khoảng $(human $(( ${SRC:-0} * 105 / 100 ))), còn $(human "$have"))"
+
+  mkdir -p "$WORK"; local SNAP="$WORK/truoc-khi-nhap-$(date +%Y%m%d-%H%M%S).tgz"
+  tar -czf "$SNAP" -C / etc/agentos 2>/dev/null; chmod 600 "$SNAP"; echo "Đã lưu cấu hình hiện tại của máy này: $SNAP (để quay lại nếu cần)."
+
+  echo "Dừng bot và dịch vụ dữ liệu…"; stop_services
+  rm -f /var/lib/agentos/data/agentos.db-wal /var/lib/agentos/data/agentos.db-shm
+  local id; for id in $AG; do ensure_user "$id"; done
+
+  local tr=(); [ -n "$OLDU" ] && [ "$OLDU" != "$NEWU" ] && tr=(--transform="s,^home/$OLDU/,home/$NEWU/,;s,^home/$OLDU\$,home/$NEWU,")
+  echo "Đang giải mã và chép dữ liệu về máy này…"
+  ( while sleep 30; do printf 'Còn đang chép… (ổ trống còn %s)\n' "$(human "$(df -PB1 / | awk 'NR==2{print $4}')")"; done ) & local prog=$!
+  set -o pipefail
+  cat "$OUT"/goi.part-* | gpg_dec - 2>/dev/null | zstd -d -q -c | tar -x -f - -C / -p --same-owner --overwrite "${tr[@]}" 2>"$WORK/tar-nhap.err"
+  local rc=$?; set +o pipefail
+  kill $prog 2>/dev/null; wait $prog 2>/dev/null
+  if [ $rc -ne 0 ]; then
+    echo "⚠ Giải gói báo mã $rc: $(tail -3 "$WORK/tar-nhap.err" | tr '\n' ' ')"
+    die "giải gói lỗi — cấu hình cũ của máy này lưu ở $SNAP; đừng bật lại bot cho tới khi xử lý"
+  fi
+
+  # CSDL chụp lúc xuất → đặt đúng chỗ
+  if [ -f /_chuyen-nha/agentos.db ]; then mkdir -p /var/lib/agentos/data; mv -f /_chuyen-nha/agentos.db /var/lib/agentos/data/agentos.db; chown agentos:agentos /var/lib/agentos/data/agentos.db 2>/dev/null; fi
+  [ -f /_chuyen-nha/owncloud.db ] && mkdir -p /srv/nextcloud/data && mv -f /_chuyen-nha/owncloud.db /srv/nextcloud/data/owncloud.db
+  rm -rf /_chuyen-nha /manifest.json
+
+  # Quyền sở hữu: thư mục riêng từng bot, thư mục người dùng chính
+  for id in $AG; do ensure_user "$id"; [ -d "/var/lib/agentos-agents/$id" ] && chown -R "agentos-$id:agentos-$id" "/var/lib/agentos-agents/$id" 2>/dev/null; done
+  chown -R agentos:agentos /var/lib/agentos 2>/dev/null
+  [ -n "$OLDU" ] && chown -R "$NEWU:$NEWU" "/home/$NEWU" 2>/dev/null
+  # Tệp sudo của bot: kiểm cú pháp, hỏng thì bỏ (tệp hỏng làm sudo trên máy hư hết)
+  local f; for f in /etc/sudoers.d/9?-agentos-*; do [ -e "$f" ] && { chmod 440 "$f"; visudo -cf "$f" >/dev/null 2>&1 || { echo "⚠ bỏ tệp sudo lỗi $f"; rm -f "$f"; }; }; done
+  chmod 700 /etc/agentos/agents 2>/dev/null
+
+  echo "Bật lại dịch vụ…"
+  systemctl daemon-reload; command -v nmcli >/dev/null && nmcli connection reload 2>/dev/null
+  for id in $AG; do systemctl enable "agentos-agent-$id" >/dev/null 2>&1; done
+  systemctl restart onedrive-agentos.path onedrive-agentos.service 2>/dev/null
+  systemctl restart agentos-deskd agentos-orchestrator 2>/dev/null
+  for id in $AG; do systemctl restart "agentos-agent-$id" 2>/dev/null; done
+  sleep 3
+  local bad=""; for u in agentos-orchestrator $(for id in $AG; do echo agentos-agent-$id; done); do systemctl is-active --quiet "$u" || bad="$bad $u"; done
+  write_state true "đã lấy dữ liệu từ máy $(printf '%s' "$M" | mf host) ($(( $(date +%s) - t0 )) giây)"
+  echo "✓ Xong sau $(( $(date +%s) - t0 )) giây."
+  [ -n "$bad" ] && echo "⚠ Dịch vụ chưa chạy:$bad — xem Cài đặt → Hệ thống → Nhật ký."
+  echo "Việc còn lại: (1) đăng nhập Tailscale ở mục Kết nối (máy mới là thiết bị mới); (2) TẮT máy cũ để bot không tranh tin nhắn; (3) nếu Facebook/Zalo hỏi đăng nhập lại thì đăng nhập một lần."
+}
+
+case "$CMD" in
+  devices) cmd_devices ;; export) shift; cmd_export "$@" ;; check) shift; cmd_check "$@" ;; import) shift; cmd_import "$@" ;;
+  *) echo "Cách dùng: agentos-chuyen-nha devices | export <ổ> <tệp-mật-khẩu> | check <ổ> <tệp-mật-khẩu> | import <ổ> <tệp-mật-khẩu>"; exit 2 ;;
+esac

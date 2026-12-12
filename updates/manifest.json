@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.22",
-  "file": "agentos-update-2026.11.29.22.tar.gz",
-  "size": 787753,
-  "sha256": "877c2a804f85b2d41c8361c83bf533a3c279fe93bf760d1fdf7fc8b7a3cb4667",
-  "date": "2026-12-11",
-  "notes": "Cài đặt: tab Cấu hình và hiệu suất (đời máy, thông số, tình trạng đang chạy)"
+  "version": "2026.11.29.23",
+  "file": "agentos-update-2026.11.29.23.tar.gz",
+  "size": 794824,
+  "sha256": "dd9c17cf82e8d1afc061c12c0ee1e6f175bd89b5757cc3e2c9204f01e581641b",
+  "date": "2026-12-12",
+  "notes": "Chuyển nhà: ghi toàn bộ máy ra USB (mã hóa), máy mới lấy dữ liệu từ máy cũ"
 }

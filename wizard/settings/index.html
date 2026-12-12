@@ -46,7 +46,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
 <div id="toast"></div>
 <script>
 (function () {
-  var TABS = [['overview', '🏠', 'Tổng quan'], ['hw', '📈', 'Cấu hình và hiệu suất'], ['acc', '🔐', 'Tài khoản đã lưu'], ['updates', '⬆️', 'Cập nhật'], ['apps', '📦', 'Ứng dụng'], ['ai', '🤖', 'AI và khóa API'], ['kv', '🏬', 'KiotViet'], ['vps', '🌐', 'VPS'], ['vault', '🖥', 'Máy từ xa'], ['sess', '📋', 'Phiên'], ['bot', '💬', 'Bot Telegram'], ['zbot', '🟦', 'Bot Zalo'], ['mem', '🧠', 'Bộ nhớ của AI'], ['net', '📶', 'Mạng'], ['proj', '📁', 'Dự án'], ['dbk', '💾', 'Sao lưu ngoài'], ['usg', '📊', 'Chi phí AI'], ['aud', '🧾', 'Nhật ký'], ['board', '🎛', 'Bảng điều khiển bot'], ['studio', '🎨', 'Xưởng sáng tạo'], ['watch', '👁', 'Màn hình AI'], ['conn', '🧩', 'Kết nối và kỹ năng'],['flt', '🖥️', 'Đội máy'], ['dev', '📷', 'Thiết bị'], ['cloud', '🗄️', 'Kho tệp riêng'], ['link', '☁️', 'Kết nối (OneDrive, Tailscale)'], ['sys', '🛠️', 'Hệ thống']];
+  var TABS = [['overview', '🏠', 'Tổng quan'], ['hw', '📈', 'Cấu hình và hiệu suất'], ['acc', '🔐', 'Tài khoản đã lưu'], ['updates', '⬆️', 'Cập nhật'], ['apps', '📦', 'Ứng dụng'], ['ai', '🤖', 'AI và khóa API'], ['kv', '🏬', 'KiotViet'], ['vps', '🌐', 'VPS'], ['vault', '🖥', 'Máy từ xa'], ['sess', '📋', 'Phiên'], ['bot', '💬', 'Bot Telegram'], ['zbot', '🟦', 'Bot Zalo'], ['mem', '🧠', 'Bộ nhớ của AI'], ['net', '📶', 'Mạng'], ['proj', '📁', 'Dự án'], ['dbk', '💾', 'Sao lưu ngoài'], ['mig', '🚚', 'Chuyển nhà'], ['usg', '📊', 'Chi phí AI'], ['aud', '🧾', 'Nhật ký'], ['board', '🎛', 'Bảng điều khiển bot'], ['studio', '🎨', 'Xưởng sáng tạo'], ['watch', '👁', 'Màn hình AI'], ['conn', '🧩', 'Kết nối và kỹ năng'],['flt', '🖥️', 'Đội máy'], ['dev', '📷', 'Thiết bị'], ['cloud', '🗄️', 'Kho tệp riêng'], ['link', '☁️', 'Kết nối (OneDrive, Tailscale)'], ['sys', '🛠️', 'Hệ thống']];
   var cur = 'overview', main = document.getElementById('main'), timer = null;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function api(method, path, body) {
@@ -1547,6 +1547,44 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
         on('dbkx', render);
         on('dbko', function () { if (ask('Tắt sao lưu tự động ra ổ ngoài? Dữ liệu đã có trên ổ vẫn giữ.')) api('POST', 'diskbackup/off', { confirm: true }).then(render).catch(fail); });
       }).catch(function (e) { set('<h2>Sao lưu ngoài</h2><p class="bad">' + esc(e.message) + '</p>'); });
+    },
+    mig: function () {
+      api('GET', 'chuyennha').then(function (r) {
+        var st = r.state, h = '<h2>🚚 Chuyển nhà</h2><div class="card"><p class="mute">Đổi sang máy mới mà không phải cài đặt lại gì: bấm <b>Chuyển nhà</b> ở máy cũ để ghi TOÀN BỘ (cấu hình, token Telegram, khóa AI, các bot, dữ liệu AI, kho tệp, các tài khoản Facebook/Zalo đã đăng nhập trong trình duyệt) ra USB hoặc ổ cứng. Cài AgentOS lên máy mới, cắm ổ đó, bấm <b>Lấy dữ liệu từ máy cũ</b> là dùng được ngay. Dữ liệu trên ổ được MÃ HÓA bằng mật khẩu bạn đặt (mất mật khẩu là không mở được, không ai lấy lại giúp).</p>' +
+          (st ? '<p class="mute">Lần gần nhất: ' + (st.ok ? '<span class="ok">✓</span> ' : '<span class="bad">✗</span> ') + esc(st.at || '') + ' — ' + esc(st.message || '') + '</p>' : '') + '</div>';
+        var devs = '';
+        if (!r.devices.length) devs = '<p class="mute">Không thấy ổ ngoài nào. Cắm USB/HDD vào máy rồi bấm <b>Tải lại</b>.</p>';
+        r.devices.forEach(function (d) {
+          devs += '<div class="row"><label><input type="radio" name="migd" value="' + esc(d.uuid) + '"> ' + esc(d.label || d.path) + ' · ' + Math.round(d.size / 1073741824) + ' GB · ' + esc(d.fstype) + (d.external ? ' · <b>ổ ngoài</b>' : ' · <span class="mute">ổ trong máy</span>') + '</label></div>';
+        });
+        h += '<div class="card"><h3>1. Chọn ổ (USB/HDD)</h3>' + devs + '<div class="row"><button class="b" id="migx">Tải lại</button></div>' +
+          '<label class="mute" style="display:block;margin-top:8px">Mật khẩu của gói (từ 8 ký tự; hãy ghi lại ở nơi an toàn)</label><input id="migp" type="password" autocomplete="new-password" style="width:260px">' +
+          '<label class="mute" style="display:block;margin-top:6px">Nhập lại mật khẩu (chỉ khi chuyển nhà ở máy cũ)</label><input id="migp2" type="password" autocomplete="new-password" style="width:260px"></div>';
+        h += '<div class="card"><h3>2. Ở máy CŨ: Chuyển nhà</h3><p class="mute">Ghi dữ liệu máy này ra ổ đã chọn. Bot vẫn chạy trong lúc ghi; xong sẽ tự đọc lại gói để chắc chắn dùng được. Ổ cần trống ít nhất khoảng 70% dung lượng dữ liệu (xem thông báo khi bấm). Nếu ổ đã có gói chuyển nhà cũ, gói cũ bị thay.</p><button class="b p" id="migx1">Chuyển nhà (ghi ra ổ)</button></div>';
+        h += '<div class="card"><h3>3. Ở máy MỚI: Lấy dữ liệu từ máy cũ</h3><p class="mute">Làm sau khi đã cài AgentOS và hoàn tất bước cài đặt đầu tiên. Bot và dữ liệu của máy này sẽ được THAY bằng của máy cũ (cấu hình hiện tại được lưu lại để quay về). Sau đó đăng nhập Tailscale lại và tắt máy cũ.</p><button class="b" id="migc">Kiểm tra gói trên ổ</button> <button class="b p" id="migi">Lấy dữ liệu từ máy cũ</button></div>';
+        set(h);
+        function pick() {
+          var el = main.querySelector('input[name=migd]:checked'), pw = document.getElementById('migp').value;
+          if (!el) { toast('Chọn một ổ trước'); return null; }
+          if (pw.length < 8) { toast('Mật khẩu phải từ 8 ký tự'); return null; }
+          return { target: el.value, password: pw };
+        }
+        function clear() { document.getElementById('migp').value = ''; document.getElementById('migp2').value = ''; }
+        on('migx', render);
+        on('migx1', function () {
+          var b = pick(); if (!b) return;
+          if (b.password !== document.getElementById('migp2').value) return toast('Hai ô mật khẩu chưa giống nhau');
+          if (!ask('Ghi toàn bộ dữ liệu của máy này (kể cả token và khóa) ra ổ đã chọn, mã hóa bằng mật khẩu bạn vừa đặt? Gói chuyển nhà cũ trên ổ (nếu có) sẽ bị thay.')) return;
+          api('POST', 'chuyennha/export', b).then(function (j) { clear(); watchJob(j.job, 'Chuyển nhà: ghi dữ liệu ra ổ', render); }).catch(fail);
+        });
+        on('migc', function () { var b = pick(); if (!b) return; api('POST', 'chuyennha/check', b).then(function (j) { clear(); watchJob(j.job, 'Kiểm tra gói chuyển nhà', render); }).catch(fail); });
+        on('migi', function () {
+          var b = pick(); if (!b) return;
+          if (!ask('Lấy dữ liệu từ máy cũ? Bot, cấu hình và dữ liệu của máy này sẽ được thay bằng của máy cũ. Việc này không dừng giữa chừng được.')) return;
+          b.confirm = true;
+          api('POST', 'chuyennha/import', b).then(function (j) { clear(); watchJob(j.job, 'Lấy dữ liệu từ máy cũ', render); }).catch(fail);
+        });
+      }).catch(function (e) { set('<h2>Chuyển nhà</h2><p class="bad">' + esc(e.message) + '</p>'); });
     },
     proj: function () {
       api('GET', 'projects').then(function (r) {

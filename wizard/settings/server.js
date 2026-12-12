@@ -113,6 +113,9 @@ function createSettings(o) {
   const run = o.run || defaultRun;
   const cloudBin = o.cloudBin || '/usr/local/sbin/agentos-cloud';
   const backupBin = o.backupBin || '/usr/local/sbin/agentos-backup';
+  const chuyenBin = o.chuyenNhaBin || '/usr/local/sbin/agentos-chuyen-nha';
+  const chuyenState = o.chuyenNhaState || '/var/lib/agentos-chuyennha/trang-thai.json';
+  const chuyenPassDir = o.chuyenNhaPassDir || '/run';
   const diskBackup = createBackup(o.backupFiles || {});
   let phoneLoginInst = null; const phoneLogin = () => phoneLoginInst || (phoneLoginInst = o.login || createLogin());
   // QR của link đăng nhập (nếu máy có qrencode); không có thì thôi, vẫn có link + nút gửi Telegram
@@ -251,6 +254,19 @@ function createSettings(o) {
     return id;
   }
   const busy = () => [...jobs.values()].some((j) => j.status === 'running');
+  // Chuyển nhà: mật khẩu gói ghi vào tệp 0600 (tập lệnh tự xóa ngay khi xong), KHÔNG đưa lên dòng lệnh/nhật ký
+  function chuyenJob(action, b, title) {
+    b = b || {};
+    if (busy()) throw new Error('Đang có một công việc khác chạy, đợi xong rồi thử lại.');
+    const target = String(b.target || '');
+    if (!/^[0-9A-Za-z._:\/-]{4,80}$/.test(target)) throw new Error('Chưa chọn ổ.');
+    const pw = String(b.password || '');
+    if (pw.length < 8) throw new Error('Mật khẩu gói phải từ 8 ký tự (mất mật khẩu là không mở được gói).');
+    if (pw.length > 200 || /[\r\n\0]/.test(pw)) throw new Error('Mật khẩu không hợp lệ (không xuống dòng).');
+    const pf = path.join(chuyenPassDir, 'agentos-chuyennha-' + require('crypto').randomBytes(6).toString('hex') + '.pw');
+    fs.writeFileSync(pf, pw, { mode: 0o600 });
+    return { job: startJob(title, [[chuyenBin, [action, target, pf]]], { keepGoing: false }) };
+  }
 
   // ---------- tệp cấu hình ----------
   const readEnv = () => { try { return fs.readFileSync(o.envFile, 'utf8'); } catch (e) { return null; } };
@@ -1067,6 +1083,17 @@ function createSettings(o) {
     },
     async 'POST /api/diskbackup/run'() { if (busy()) throw new Error('Đang có một công việc khác chạy.'); return { job: startJob('Sao lưu ra ổ ngoài', [[backupBin, ['run']]], { keepGoing: false }) }; },
     async 'POST /api/diskbackup/verify'() { if (busy()) throw new Error('Đang có một công việc khác chạy.'); return { job: startJob('Kiểm tra khôi phục từ ổ ngoài', [[backupBin, ['verify']]]) }; },
+    // ---- Chuyển nhà: đóng gói TOÀN BỘ máy (kể cả token/khóa, mã hóa bằng mật khẩu) ra USB, rồi lấy lại trên máy mới (tập lệnh root agentos-chuyen-nha)
+    async 'GET /api/chuyennha'() {
+      const r = await run(chuyenBin, ['devices']);
+      const devices = String(r.out || '').split(/\r?\n/).filter((l) => l.startsWith('{')).map((l) => { try { return JSON.parse(l); } catch (e) { return null; } }).filter(Boolean);
+      let state = null; try { state = JSON.parse(fs.readFileSync(chuyenState, 'utf8')); } catch (e) { /* chưa làm lần nào */ }
+      let version = null; try { version = fs.readFileSync(o.versionFile, 'utf8').trim(); } catch (e) { /* chưa có */ }
+      return { devices, state, version };
+    },
+    async 'POST /api/chuyennha/export'(b) { return chuyenJob('export', b, 'Chuyển nhà: ghi dữ liệu máy này ra ổ'); },
+    async 'POST /api/chuyennha/check'(b) { return chuyenJob('check', b, 'Chuyển nhà: kiểm tra gói trên ổ'); },
+    async 'POST /api/chuyennha/import'(b) { if (!b || b.confirm !== true) throw new Error('Cần xác nhận: dữ liệu trên máy này sẽ bị thay bằng dữ liệu máy cũ.'); return chuyenJob('import', b, 'Chuyển nhà: lấy dữ liệu từ máy cũ'); },
     async 'POST /api/diskbackup/off'(b) { if (b.confirm !== true) throw new Error('Cần xác nhận'); const r = await run(backupBin, ['off']); if (r.code !== 0) throw new Error(String(r.err || r.out).slice(-200)); return { ok: true }; },
     // ---- Bảng phiên: mọi cuộc trò chuyện (chat + dự án) với trạng thái suy ra từ bảng việc (chỉ đọc)
     async 'GET /api/sessions'() {

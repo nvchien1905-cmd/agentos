@@ -129,3 +129,5 @@ system-config-printer
 dmidecode
 smartmontools
 pciutils
+gnupg
+zstd

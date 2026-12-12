@@ -266,6 +266,27 @@ test('Cài đặt: sao lưu ra ổ ngoài — liệt kê ổ, chọn ổ (kiểm
   } finally { await S.s.close(); }
 });
 
+test('Cài đặt: Chuyển nhà — liệt kê ổ, kiểm mật khẩu/ổ, mật khẩu chỉ nằm trong tệp riêng (không lên dòng lệnh/nhật ký), nhập cần xác nhận', { skip: process.platform === 'win32' }, async () => {
+  const dir = tmp(); const bin = path.join(dir, 'agentos-chuyen-nha'); const seen = path.join(dir, 'seen.txt');
+  fs.writeFileSync(bin, '#!/bin/sh\ncase "$1" in devices) echo \'{"path":"/dev/sdb1","uuid":"AAAA-1111","label":"USB","fstype":"exfat","size":64000000000,"mount":"","external":true,"model":"x"}\' ;; *) echo "mode=$(stat -c %a "$3")" >> ' + seen + '; cat "$3" >> ' + seen + '; rm -f "$3"; echo xong ;; esac\n', { mode: 0o755 });
+  const passDir = path.join(dir, 'run'); fs.mkdirSync(passDir);
+  const S = await boot({ chuyenNhaBin: bin, chuyenNhaState: path.join(dir, 'st.json'), chuyenNhaPassDir: passDir, run: async (cmd, args) => { if (cmd === bin) return new Promise((res) => require('child_process').execFile(cmd, args, (e, out, err) => res({ code: e ? 1 : 0, out, err }))); return { code: 0, out: 'inactive\n', err: '' }; } });
+  const waitJob = async (id) => { const end = Date.now() + 5000; let job; while (Date.now() < end) { job = (await S.call('GET', 'jobs/' + id + '?from=0')).body; if (job.status !== 'running') break; await new Promise((r) => setTimeout(r, 30)); } return job; };
+  try {
+    const g = (await S.call('GET', 'chuyennha')).body; assert.equal(g.devices[0].uuid, 'AAAA-1111'); assert.equal(g.state, null);
+    for (const bad of [{ target: '', password: 'matkhau-dai-du' }, { target: 'a b; rm -rf /', password: 'matkhau-dai-du' }, { target: 'AAAA-1111', password: 'ngan' }, { target: 'AAAA-1111', password: 'abc\ndef-123456' }]) assert.equal((await S.call('POST', 'chuyennha/export', bad)).status, 400, JSON.stringify(bad));
+    assert.equal((await S.call('POST', 'chuyennha/import', { target: 'AAAA-1111', password: 'matkhau-dai-du' })).status, 400);
+    const j = (await S.call('POST', 'chuyennha/export', { target: 'AAAA-1111', password: 'Mat-khau-GOI-1' })).body.job; assert.ok(j);
+    const job = await waitJob(j);
+    assert.equal(job.status, 'done'); assert.ok(!job.lines.join('\n').includes('Mat-khau-GOI-1'), 'mật khẩu không được lọt vào nhật ký');
+    assert.ok(job.lines[0].startsWith('$ ' + bin + ' export AAAA-1111 ' + passDir), job.lines[0]);
+    const sv = fs.readFileSync(seen, 'utf8'); assert.ok(sv.includes('mode=600') && sv.includes('Mat-khau-GOI-1'));
+    assert.deepEqual(fs.readdirSync(passDir), [], 'tệp mật khẩu phải bị xóa');
+    const j2 = (await S.call('POST', 'chuyennha/import', { target: 'AAAA-1111', password: 'Mat-khau-GOI-1', confirm: true })).body.job; assert.equal((await waitJob(j2)).status, 'done');
+    assert.ok((await waitJob((await S.call('POST', 'chuyennha/check', { target: 'AAAA-1111', password: 'Mat-khau-GOI-1' })).body.job)).lines.some((l) => /^\$ .* check /.test(l)));
+  } finally { await S.s.close(); }
+});
+
 test('Cài đặt: Chi phí AI đọc cơ sở dữ liệu bộ điều phối ở chế độ chỉ đọc (theo AI, dự án, ngày)', { skip: (() => { try { require('../../orchestrator/node_modules/better-sqlite3'); return false; } catch (e) { try { require('better-sqlite3'); return false; } catch (e2) { return true; } } })() }, async () => {
   const { openDb } = require('../../orchestrator/src/db'); const dir = tmp(); const file = path.join(dir, 'a.db'); const db = openDb(file);
   const id = db.addJob('1', 'x'); db.claimNext(); db.raw.prepare("UPDATE jobs SET engine='claude', status='done', started_at=?, finished_at=?, cost_usd=0.4 WHERE id=?").run(Date.now() - 5000, Date.now(), id); db.close();

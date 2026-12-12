@@ -118,3 +118,7 @@ done
 # Tab "Cấu hình và hiệu suất" đọc đời máy (dmidecode), sức khỏe ổ đĩa (smartctl), card đồ họa (lspci): cài nếu thiếu, lỗi mạng thì bỏ qua (tab vẫn chạy, chỉ thiếu phần đó).
 need=""; for c in dmidecode smartctl lspci; do command -v $c >/dev/null 2>&1 || need="$need $c"; done
 if [ -n "$need" ]; then DEBIAN_FRONTEND=noninteractive timeout 240 apt-get install -y --no-install-recommends dmidecode smartmontools pciutils >/dev/null 2>&1 || true; fi
+# "Chuyển nhà" (agentos-chuyen-nha) cần gpg (mã hóa), zstd (nén), tar, split, sqlite3: cài nếu thiếu, lỗi mạng thì bỏ qua.
+chmod 755 /usr/local/sbin/agentos-chuyen-nha 2>/dev/null || true
+need=""; for c in gpg zstd sqlite3; do command -v $c >/dev/null 2>&1 || need="$need $c"; done
+if [ -n "$need" ]; then DEBIAN_FRONTEND=noninteractive timeout 240 apt-get install -y --no-install-recommends gnupg zstd sqlite3 >/dev/null 2>&1 || true; fi

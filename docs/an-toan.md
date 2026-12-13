@@ -1010,3 +1010,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Máy AgentOS bật sẵn Telex khi đăng nhập, nên mật khẩu gõ vào có thể bị đổi (aa → â, dd → đ, s/f/r/x/j thành dấu) và trình hướng dẫn báo "SAI MẬT KHẨU" dù gõ đúng (gặp thật 13/12 trên máy mới).
 - Trình hướng dẫn (Lấy dữ liệu từ máy cũ): thêm ô "Hiện mật khẩu"; nếu mật khẩu có chữ có dấu thì nhắc bấm Ctrl+Space chuyển sang EN (bấm lại lần nữa vẫn gửi được, phòng gói cũ cố ý đặt mật khẩu có dấu).
 - Cài đặt → Chuyển nhà: không cho đặt mật khẩu gói có chữ có dấu.
+
+## 2026.11.29.30 — Mở gói chuyển nhà: thử các cách viết của cùng mật khẩu
+- Mật khẩu có chữ có dấu gõ bằng bộ gõ khác nhau (Unikey Windows / ibus Linux, gõ rồi dán) nhìn giống hệt nhưng khác byte (Unicode dựng sẵn NFC / tổ hợp NFD) → gpg báo "SAI MẬT KHẨU" dù gõ đúng. Đã tái hiện trên máy ảo: gói đặt "Chiến@2025" dạng NFD, gõ dạng NFC → bản cũ báo sai.
+- Khi Kiểm tra / Lấy dữ liệu (trang Cài đặt và trình hướng dẫn): tệp mật khẩu (0600, tự xóa) ghi kèm các cách viết NFC, NFD, bỏ khoảng trắng đầu/cuối; `agentos-chuyen-nha` thử lần lượt với kiem-tra.gpg, cách nào mở được thì dùng cho cả gói. Mật khẩu thật sự sai vẫn báo sai.
+- Trang Cài đặt chỉ chặn mật khẩu có dấu khi TẠO gói (không chặn khi mở gói cũ).

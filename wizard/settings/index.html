@@ -1635,7 +1635,6 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
           var el = main.querySelector('input[name=migd]:checked'), pw = document.getElementById('migp').value;
           if (!el) { toast('Chọn một ổ trước'); return null; }
           if (pw.length < 8) { toast('Mật khẩu phải từ 8 ký tự'); return null; }
-          if (/[^\x20-\x7e]/.test(pw)) { toast('Mật khẩu chỉ dùng chữ không dấu, số và ký hiệu. Bộ gõ tiếng Việt (Telex) đang bật nên chữ gõ vào bị đổi (vd: aa → â, dd → đ, s/f/r/x/j thành dấu). Bấm Ctrl+Space để chuyển sang EN rồi gõ lại mật khẩu.'); return null; }
           return { target: el.value, password: pw };
         }
         function clear() { document.getElementById('migp').value = ''; document.getElementById('migp2').value = ''; }
@@ -1643,6 +1642,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
         on('migx1', function () {
           var b = pick(); if (!b) return;
           if (b.password !== document.getElementById('migp2').value) return toast('Hai ô mật khẩu chưa giống nhau');
+          if (/[^\x20-\x7e]/.test(b.password)) { toast('Mật khẩu chỉ dùng chữ không dấu, số và ký hiệu. Bộ gõ tiếng Việt (Telex) đang bật nên chữ gõ vào bị đổi (vd: aa → â, dd → đ, s/f/r/x/j thành dấu). Bấm Ctrl+Space để chuyển sang EN rồi gõ lại mật khẩu.'); return; }
           if (!ask('Ghi toàn bộ dữ liệu của máy này (kể cả token và khóa) ra ổ đã chọn, mã hóa bằng mật khẩu bạn vừa đặt? Gói chuyển nhà cũ trên ổ (nếu có) sẽ bị thay.')) return;
           api('POST', 'chuyennha/export', b).then(function (j) { clear(); watchJob(j.job, 'Chuyển nhà: ghi dữ liệu ra ổ', render); }).catch(fail);
         });

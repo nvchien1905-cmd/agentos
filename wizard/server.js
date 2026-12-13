@@ -335,7 +335,8 @@ function createWizard(options) {
       if (pw.length < 8) throw new Error('Mật khẩu gói từ 8 ký tự.');
       if (pw.length > 200 || /[\r\n\0]/.test(pw)) throw new Error('Mật khẩu không hợp lệ.');
       const pf = path.join(chuyenPassDir, 'agentos-chuyennha-' + require('crypto').randomBytes(6).toString('hex') + '.pw');
-      fs.writeFileSync(pf, pw, { mode: 0o600 });                       // tập lệnh tự xóa; không đưa lên dòng lệnh/nhật ký
+      // mở gói: ghi kèm các cách viết khác của cùng mật khẩu (NFC/NFD, bỏ khoảng trắng đầu-cuối), tập lệnh thử lần lượt
+      fs.writeFileSync(pf, (function (pw, many) { if (!many) return pw; const out = []; for (const x of [pw, pw.trim()]) for (const y of [x, x.normalize('NFC'), x.normalize('NFD')]) if (y && !out.includes(y)) out.push(y); return out.join('\n'); })(pw, action !== 'export'), { mode: 0o600 });                       // tập lệnh tự xóa; không đưa lên dòng lệnh/nhật ký
       mig = { status: 'running', action, lines: [], error: null };
       const job = mig;
       const push = (s) => { for (const line of String(s).split(/\r?\n/)) if (line.trim()) { job.lines.push(line.slice(0, 300)); if (job.lines.length > 60) job.lines.shift(); } };

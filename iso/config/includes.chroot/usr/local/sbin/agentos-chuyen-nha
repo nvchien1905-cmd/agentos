@@ -28,9 +28,28 @@ PASS=""
 load_pass() {
   PASS=${1:-}; [ -n "$PASS" ] && [ -f "$PASS" ] || die "không có tệp mật khẩu"
   [ -s "$PASS" ] || die "mật khẩu trống"
+  PASS_ALL=$PASS
   trap cleanup EXIT
 }
-cleanup() { sync 2>/dev/null; [ -n "${PASS:-}" ] && [ -f "$PASS" ] && { shred -u "$PASS" 2>/dev/null || rm -f "$PASS"; }; [ -n "${GH:-}" ] && rm -rf "$GH"; [ -n "${STAGE:-}" ] && rm -rf "$STAGE"; close_target; }
+# Tệp mật khẩu có thể chứa NHIỀU dòng = các cách viết của cùng một mật khẩu (trang Cài đặt/trình hướng dẫn thêm: dạng Unicode dựng sẵn NFC,
+# tổ hợp NFD, bỏ khoảng trắng đầu/cuối). Chữ có dấu gõ bằng bộ gõ khác nhau (Unikey Windows / ibus Linux) NHÌN giống hệt nhưng khác byte
+# → gpg báo sai mật khẩu. Khi mở gói: thử lần lượt từng dòng với kiem-tra.gpg, dòng nào mở được thì dùng dòng đó cho cả gói.
+PASS_ALL=""
+pick_pass() {
+  local OUT=$1 n=0 line one
+  [ "$(wc -l < "$PASS_ALL")" -ge 1 ] || return 0                   # một dòng không có xuống dòng: dùng nguyên tệp
+  while IFS= read -r line || [ -n "$line" ]; do
+    [ -n "$line" ] || continue; n=$((n+1))
+    one=$(mktemp /run/agentos-chuyennha-pw.XXXXXX); chmod 600 "$one"; printf '%s' "$line" > "$one"
+    if gpg --batch --yes --quiet --pinentry-mode loopback --passphrase-file "$one" --decrypt "$OUT/kiem-tra.gpg" >/dev/null 2>&1; then
+      [ -n "${PASS1:-}" ] && rm -f "$PASS1"; PASS1=$one; PASS=$one; [ $n -gt 1 ] && echo "(mật khẩu khớp ở cách viết thứ $n)"; return 0
+    fi
+    shred -u "$one" 2>/dev/null || rm -f "$one"
+  done < "$PASS_ALL"
+  return 0
+}
+PASS1=""
+cleanup() { sync 2>/dev/null; [ -n "${PASS_ALL:-}" ] && [ -f "$PASS_ALL" ] && { shred -u "$PASS_ALL" 2>/dev/null || rm -f "$PASS_ALL"; }; [ -n "${PASS1:-}" ] && [ -f "$PASS1" ] && { shred -u "$PASS1" 2>/dev/null || rm -f "$PASS1"; }; [ -n "${GH:-}" ] && rm -rf "$GH"; [ -n "${STAGE:-}" ] && rm -rf "$STAGE"; close_target; }
 MOUNTED_BY_US=0; ROOT=""
 open_target() {
   local t=${1:-}; [ -n "$t" ] || die "chưa chọn ổ"
@@ -141,6 +160,7 @@ mf() { node -e 'try{const j=JSON.parse(require("fs").readFileSync(0,"utf8"));pro
 
 cmd_check() {
   local target=${1:-}; load_pass "${2:-}"; open_target "$target"; gpg_env
+  pick_pass "$ROOT/$SUB"
   local M; M=$(read_manifest "$ROOT/$SUB") || exit 1
   echo "Gói từ máy $(printf '%s' "$M" | mf host), bản AgentOS $(printf '%s' "$M" | mf version), tạo $(printf '%s' "$M" | mf date); dữ liệu gốc $(human "$(printf '%s' "$M" | mf srcBytes)"); bot: $(printf '%s' "$M" | mf agents)"
   echo "✓ Mật khẩu đúng, gói hợp lệ."
@@ -161,6 +181,7 @@ cmd_import() {
   for b in gpg zstd tar node; do command -v $b >/dev/null || die "thiếu $b"; done
   open_target "$target"; gpg_env
   local OUT="$ROOT/$SUB" t0; t0=$(date +%s)
+  pick_pass "$OUT"
   local M; M=$(read_manifest "$OUT") || exit 1
   local OLDU NEWU AG SRC
   OLDU=$(printf '%s' "$M" | mf mainUser); AG=$(printf '%s' "$M" | mf agents); SRC=$(printf '%s' "$M" | mf srcBytes)

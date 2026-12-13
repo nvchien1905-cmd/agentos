@@ -264,7 +264,8 @@ function createSettings(o) {
     if (pw.length < 8) throw new Error('Mật khẩu gói phải từ 8 ký tự (mất mật khẩu là không mở được gói).');
     if (pw.length > 200 || /[\r\n\0]/.test(pw)) throw new Error('Mật khẩu không hợp lệ (không xuống dòng).');
     const pf = path.join(chuyenPassDir, 'agentos-chuyennha-' + require('crypto').randomBytes(6).toString('hex') + '.pw');
-    fs.writeFileSync(pf, pw, { mode: 0o600 });
+    // mở gói: ghi kèm các cách viết khác của cùng mật khẩu (NFC/NFD, bỏ khoảng trắng đầu-cuối), tập lệnh thử lần lượt
+    fs.writeFileSync(pf, (function (pw, many) { if (!many) return pw; const out = []; for (const x of [pw, pw.trim()]) for (const y of [x, x.normalize('NFC'), x.normalize('NFD')]) if (y && !out.includes(y)) out.push(y); return out.join('\n'); })(pw, action !== 'export'), { mode: 0o600 });
     return { job: startJob(title, [[chuyenBin, [action, target, pf]]], { keepGoing: false }) };
   }
 

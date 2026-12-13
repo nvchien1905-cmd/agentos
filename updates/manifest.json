@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.27",
-  "file": "agentos-update-2026.11.29.27.tar.gz",
-  "size": 801991,
-  "sha256": "06c904c18c8edd604d4be2ce73210952b46e8fe1e87c31e4485d261022ed1b3e",
+  "version": "2026.11.29.28",
+  "file": "agentos-update-2026.11.29.28.tar.gz",
+  "size": 803890,
+  "sha256": "2edc67e49e585ca6bdc9969425374591b178c1bf8731c1f5d4a60e60ff47acbd",
   "date": "2026-12-13",
-  "notes": "Cách ly bot: mỗi bot một màn hình có khóa, ổ cắm màn hình riêng, cổng Chrome riêng có tường lửa, không dùng nhầm Chrome của bot khác"
+  "notes": "Trang chủ hiện màn hình của tất cả bot (mỗi ô ~10 inch, nút Trước/Tiếp); sửa lỗi thanh tác vụ Failed to restart the panel"
 }

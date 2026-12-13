@@ -26,12 +26,13 @@ async function setup() {
   return { as, desk, got, ws, vncSock: () => vncSock, close: () => { if (vncSock) vncSock.destroy(); srv.closeAllConnections(); srv.close(); vnc.close(); } };
 }
 
-test('màn hình riêng: chỉ bot phụ; bot chính bị từ chối; deskd được nhờ bật VNC đúng bot', async () => {
+test('màn hình bot: bot phụ aN và bot quản lý (main = màn hình thật); mã lạ bị từ chối; deskd được nhờ bật VNC đúng bot', async () => {
   const E = await setup();
-  assert.equal((await E.as.open('main')).ok, false);
-  assert.equal((await E.as.open('a3; rm')).ok, false);
-  const r = await E.as.open('a3'); assert.equal(r.ok, true); assert.match(r.ticket, /^[0-9a-f]{36}$/);
+  assert.equal((await E.as.open('a3; rm')).ok, false); assert.equal((await E.as.open('x')).ok, false);
+  const r = await E.as.open('a3'); assert.equal(r.ok, true); assert.match(r.ticket, /^[0-9a-f]{36}$/); assert.equal(r.main, false);
   assert.deepEqual(E.desk.calls[0], { cmd: 'agentvnc', agent: 'a3' });
+  const m = await E.as.open('main'); assert.equal(m.ok, true); assert.equal(m.main, true);
+  assert.deepEqual(E.desk.calls[1], { cmd: 'agentvnc', agent: 'main' });
   E.close();
 });
 

@@ -565,7 +565,19 @@ function createDesk(o) {
     },
     // Cho chủ máy xem/điều khiển màn hình riêng của bot bằng VNC (chỉ nghe 127.0.0.1; trang Cài đặt chuyển tiếp có xác thực). Trả cổng VNC.
     async agentvnc(req) {
-      const id = String(req.agent || ''); if (!AGENT_RE.test(id)) return fail('Mã bot không hợp lệ.');
+      const id = String(req.agent || '');
+      // Bot quản lý ('main') làm việc trên màn hình thật của chủ máy → VNC của phiên đang đăng nhập (cổng vncBase, riêng với VNC chủ máy tự bật)
+      if (id === 'main') {
+        const s = await session(); if (!s) return fail('Chưa có ai đăng nhập màn hình chính của máy.');
+        const port = AS.vncBase;
+        const up = (await run('pgrep', ['-u', s.user, '-f', 'x11vnc .*-rfbport ' + port + '( |$)'], { timeoutMs: 5000 })).code === 0;
+        if (!up) {
+          detach('runuser', userArgs(s, ['x11vnc', '-display', s.display, ...(s.xauth ? ['-auth', s.xauth] : []), '-localhost', '-nopw', '-forever', '-shared', '-noxdamage', '-rfbport', String(port)]), process.env);
+          await sleepMs(o.wmWaitMs === undefined ? 800 : o.wmWaitMs);
+        }
+        return { ok: true, port, display: s.display, width: 1366, height: 768, wm: true, wmLog: '', main: true };
+      }
+      if (!AGENT_RE.test(id)) return fail('Mã bot không hợp lệ.');
       const s = await ensureAgentScreen(id);
       const port = AS.vncBase + s.n;
       if (!(await alive(s.user, 'x11vnc'))) {
@@ -578,7 +590,9 @@ function createDesk(o) {
     },
     // Tắt mọi thứ trong màn hình riêng của bot (Chrome, Xvfb…); lần sau dùng lại tự dựng lại
     async agentclose(req) {
-      const id = String(req.agent || ''); if (!AGENT_RE.test(id)) return fail('Mã bot không hợp lệ.');
+      const id = String(req.agent || '');
+      if (id === 'main') { const s = await session(); if (s) await run('pkill', ['-u', s.user, '-f', 'x11vnc .*-rfbport ' + AS.vncBase + '( |$)'], { timeoutMs: 8000 }); return { ok: true, closed: true }; }
+      if (!AGENT_RE.test(id)) return fail('Mã bot không hợp lệ.');
       const r = await run('pkill', ['-KILL', '-x', 'Xvfb', '-u', 'agentos-' + id], { timeoutMs: 8000 });
       await run('pkill', ['-KILL', '-x', 'x11vnc', '-u', 'agentos-' + id], { timeoutMs: 8000 });
       return { ok: true, closed: r.code === 0 };

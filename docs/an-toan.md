@@ -1000,3 +1000,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - **Chrome của bot phụ chỉ ở màn hình của nó**: xin màn hình riêng trước mỗi lần mở Chrome; chưa xin được thì không mở (trước đây rơi về :99 của bot quản lý).
 - **Một Chrome mỗi màn hình**: khi phải đóng Chrome thừa, giữ đúng hồ sơ chính của bot (Chrome Zalo) thay vì "Chrome đầu tiên có cổng gỡ lỗi".
 - Còn lại (chưa đổi): màn hình :99 của bot quản lý vẫn chưa có khóa X (nhiều công cụ dựa vào); tường lửa đã chặn đường vào Chrome của nó.
+
+## 2026.11.29.28 — Trang chủ hiện màn hình của tất cả bot
+- Trang Cài đặt → Tổng quan có khung **Màn hình các bot**: mỗi bot một ô cỡ khoảng 10 inch (22,1 × 12,4 cm), xem trực tiếp và bấm vào để tự thao tác. Bot quản lý = màn hình thật của máy (deskd bật x11vnc của phiên đang đăng nhập ở cổng 5970, chỉ nghe 127.0.0.1, tường lửa chặn tài khoản bot), bot phụ = màn hình riêng của nó.
+- Số ô mỗi trang tính theo kích thước cửa sổ; không đủ chỗ thì có nút **◀ Trước / Tiếp ▶**. Chỉ nối VNC cho các ô đang hiện; đổi trang hoặc rời Tổng quan thì ngắt hết.
+- Thanh tác vụ: thanh chưa chạy thì khởi động mới thay vì hiện hộp lỗi "Failed to restart the panel".

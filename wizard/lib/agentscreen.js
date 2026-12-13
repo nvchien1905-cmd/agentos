@@ -49,13 +49,14 @@ function createAgentScreen(o) {
 
   async function open(bot) {
     bot = String(bot || '');
-    if (!AGENT_RE.test(bot)) return { ok: false, error: 'Bot chính dùng màn hình thật của máy; chỉ bot phụ (a1, a2…) có màn hình riêng.' };
+    // 'main' = bot quản lý: làm việc trên màn hình thật của chủ máy (deskd bật VNC của phiên đang đăng nhập)
+    if (bot !== 'main' && !AGENT_RE.test(bot)) return { ok: false, error: 'Mã bot không hợp lệ.' };
     const r = await desk.call({ cmd: 'agentvnc', agent: bot }, 60000);
     if (!r || !r.ok) return { ok: false, error: (r && r.error) || 'Không bật được màn hình riêng của bot.' };
     sweep();
     const ticket = crypto.randomBytes(18).toString('hex');
     tickets.set(ticket, { port: r.port, bot, exp: now() + 60000 });
-    return { ok: true, ticket, width: r.width || 1366, height: r.height || 768, wm: r.wm !== false, wmLog: r.wmLog || '' };
+    return { ok: true, ticket, width: r.width || 1366, height: r.height || 768, wm: r.wm !== false, wmLog: r.wmLog || '', main: bot === 'main' };
   }
 
   function upgrade(req, socket, head) {

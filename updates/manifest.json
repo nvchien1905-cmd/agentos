@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.25",
-  "file": "agentos-update-2026.11.29.25.tar.gz",
-  "size": 797585,
-  "sha256": "8ae20765a7d754d9825a81558b58714ef90080b5fce4cc667323bd06ed794fcc",
+  "version": "2026.11.29.26",
+  "file": "agentos-update-2026.11.29.26.tar.gz",
+  "size": 797577,
+  "sha256": "8feb7c505f3cf40fd97628cd739114d624325c1631181142f1b0b9a9a4581e7c",
   "date": "2026-12-13",
-  "notes": "Thanh tác vụ kiểu Windows ở đáy màn hình (nút Ứng dụng góc trái, bỏ dock)"
+  "notes": "Sửa quyền thực thi cho các lệnh agentos (chuyển nhà, sao lưu...) để trình hướng dẫn tìm được ổ USB"
 }

@@ -30,5 +30,8 @@ done
 # shellcheck disable=SC2086
 xfconf-query -c xfce4-panel -p /panels/panel-1/plugin-ids $ARGS
 mkdir -p "$HOME/.config/agentos"; : > "$MARK"
-xfce4-panel -r >/dev/null 2>&1 &
+# Thanh đang chạy thì nạp lại; KHÔNG chạy (chưa lên/đã thoát) thì khởi động mới.
+# "xfce4-panel -r" khi thanh không chạy hiện hộp lỗi "Failed to restart the panel ... org.xfce.Panel" (thấy thật 13/12 trên máy mới).
+if pgrep -u "$(id -u)" -x xfce4-panel >/dev/null 2>&1; then xfce4-panel -r >/dev/null 2>&1 &
+else (setsid xfce4-panel >/dev/null 2>&1 &) ; fi
 exit 0

@@ -1005,3 +1005,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Trang Cài đặt → Tổng quan có khung **Màn hình các bot**: mỗi bot một ô cỡ khoảng 10 inch (22,1 × 12,4 cm), xem trực tiếp và bấm vào để tự thao tác. Bot quản lý = màn hình thật của máy (deskd bật x11vnc của phiên đang đăng nhập ở cổng 5970, chỉ nghe 127.0.0.1, tường lửa chặn tài khoản bot), bot phụ = màn hình riêng của nó.
 - Số ô mỗi trang tính theo kích thước cửa sổ; không đủ chỗ thì có nút **◀ Trước / Tiếp ▶**. Chỉ nối VNC cho các ô đang hiện; đổi trang hoặc rời Tổng quan thì ngắt hết.
 - Thanh tác vụ: thanh chưa chạy thì khởi động mới thay vì hiện hộp lỗi "Failed to restart the panel".
+
+## 2026.11.29.29 — Mật khẩu gói chuyển nhà và bộ gõ tiếng Việt
+- Máy AgentOS bật sẵn Telex khi đăng nhập, nên mật khẩu gõ vào có thể bị đổi (aa → â, dd → đ, s/f/r/x/j thành dấu) và trình hướng dẫn báo "SAI MẬT KHẨU" dù gõ đúng (gặp thật 13/12 trên máy mới).
+- Trình hướng dẫn (Lấy dữ liệu từ máy cũ): thêm ô "Hiện mật khẩu"; nếu mật khẩu có chữ có dấu thì nhắc bấm Ctrl+Space chuyển sang EN (bấm lại lần nữa vẫn gửi được, phòng gói cũ cố ý đặt mật khẩu có dấu).
+- Cài đặt → Chuyển nhà: không cho đặt mật khẩu gói có chữ có dấu.

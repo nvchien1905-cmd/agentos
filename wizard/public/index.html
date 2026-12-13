@@ -169,7 +169,7 @@
   function renderImport() {
     stopTimer();
     view.innerHTML = '<h2>Lấy dữ liệu từ máy cũ</h2><p class="mute">Cắm USB/ổ cứng đã ghi bằng nút "Chuyển nhà" ở máy cũ, rồi chọn ổ và nhập mật khẩu của gói.</p><div id="devs" class="mute spin">Đang tìm ổ</div>' +
-      '<label>Mật khẩu của gói (đã đặt lúc "Chuyển nhà" ở máy cũ)</label><input id="ip" type="password" autocomplete="off"><p id="m"></p><div id="prog"></div>' +
+      '<label>Mật khẩu của gói (đã đặt lúc "Chuyển nhà" ở máy cũ)</label><input id="ip" type="password" autocomplete="off" spellcheck="false" lang="en"><label style="display:block;margin:4px 0;font-weight:normal"><input type="checkbox" id="ipshow" style="width:auto"> Hiện mật khẩu (để kiểm tra gõ đúng chưa)</label><p id="m"></p><div id="prog"></div>' +
       '<div class="nav"><button id="back">Quay lại</button><span><button id="ic">Kiểm tra gói</button> <button class="primary" id="ii">Lấy dữ liệu</button></span></div>';
     document.getElementById('back').onclick = function () { setStep(0); };
     function loadDevs() {
@@ -187,8 +187,10 @@
       var el = view.querySelector('input[name=d]:checked'), pw = document.getElementById('ip').value;
       if (!el) { msg('m', 'Chọn một ổ trước', 'bad'); return null; }
       if (pw.length < 8) { msg('m', 'Nhập mật khẩu của gói (từ 8 ký tự)', 'bad'); return null; }
+      if (/[^\x20-\x7e]/.test(pw) && !pick.warned) { pick.warned = true; msg('m', 'Mật khẩu có chữ có dấu: Bộ gõ tiếng Việt (Telex) đang bật nên chữ gõ vào bị đổi (vd: aa → â, dd → đ, s/f/r/x/j thành dấu). Bấm Ctrl+Space để chuyển sang EN rồi gõ lại mật khẩu. (Nếu lúc tạo gói anh cố ý đặt mật khẩu có dấu thì bấm lại lần nữa.)', 'bad'); return null; }
       return { target: el.value, password: pw };
     }
+    var ipShow = document.getElementById('ipshow'); if (ipShow) ipShow.onchange = function () { document.getElementById('ip').type = ipShow.checked ? 'text' : 'password'; };
     function follow() {
       document.getElementById('ic').disabled = true; document.getElementById('ii').disabled = true; document.getElementById('back').disabled = true;
       (function poll() {

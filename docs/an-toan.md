@@ -1018,3 +1018,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.31 — Chuyển nhà: phân biệt sai mật khẩu với gói hỏng
 - Khi mở gói thất bại, in lý do thật của gpg (tiếng Anh) và kích thước kiem-tra.gpg; "Bad session key" → SAI MẬT KHẨU, lỗi khác (Invalid packet, thiếu dữ liệu…) → GÓI BỊ HỎNG (không phải do mật khẩu). Đã thử trên máy ảo cả 3 trường hợp: sai mật khẩu, tệp bị cắt cụt, đúng mật khẩu.
+
+## 2026.11.29.32 — Gói chuyển nhà có mã kiểm tra từng tệp, đọc lại thật từ ổ
+- Khi xuất: ghi `kiem-tra.sha256` (mã băm kiem-tra.gpg và từng goi.part-*), bỏ bộ nhớ đệm (drop_caches) rồi mới đọc lại → kiểm tra trên dữ liệu THẬT của USB, không phải bản còn trong RAM (trước đây USB lỗi vẫn có thể báo "đã kiểm đọc lại được").
+- Khi kiểm tra / lấy dữ liệu: kiểm mã băm từng tệp TRƯỚC (không cần mật khẩu) → báo đúng tệp nào hỏng; rồi mới thử mật khẩu. Gói tạo bằng bản cũ (không có tệp mã băm) vẫn mở như trước.

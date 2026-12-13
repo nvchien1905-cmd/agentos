@@ -91,7 +91,7 @@ cmd_export() {
   for b in gpg zstd tar split sqlite3; do command -v $b >/dev/null || die "thiếu $b"; done
   open_target "$target"
   local OUT="$ROOT/$SUB"; mkdir -p "$OUT" 2>/dev/null && touch "$OUT/.thu" 2>/dev/null && rm -f "$OUT/.thu" || die "không ghi được vào ổ (chỉ đọc?)"
-  rm -f "$OUT"/goi.part-* "$OUT"/kiem-tra.gpg "$OUT"/HOAN-TAT "$OUT"/DOC-TOI.txt
+  rm -f "$OUT"/goi.part-* "$OUT"/kiem-tra.gpg "$OUT"/kiem-tra.sha256 "$OUT"/HOAN-TAT "$OUT"/DOC-TOI.txt
   gpg_env
   local its=(); while IFS= read -r l; do its+=("$l"); done < <(items)
   [ "${#its[@]}" -gt 0 ] || die "không có gì để chép"
@@ -133,7 +133,14 @@ EOF
     die "đóng gói lỗi (tar ${rcs[0]}, zstd ${rcs[1]}, gpg ${rcs[2]}, ghi ổ ${rcs[3]}): $(tail -2 "$STAGE/tar.err" | tr '\n' ' ')"
   fi
   sync
+  # Mã băm từng tệp (KHÔNG cần mật khẩu để kiểm): máy mới biết ngay tệp nào bị hỏng/thiếu khi chép qua USB
+  ( cd "$OUT" && sha256sum kiem-tra.gpg goi.part-* > kiem-tra.sha256 ) || die "không ghi được mã kiểm tra"
+  sync
+  # Bỏ bộ nhớ đệm để lần đọc lại lấy dữ liệu THẬT từ ổ (trước đây có thể chỉ đọc lại từ RAM → USB lỗi vẫn báo tốt)
+  echo 3 > /proc/sys/vm/drop_caches 2>/dev/null
   echo "Ghi xong, đang kiểm tra lại gói (đọc lại từ ổ, giải mã thử)…"
+  ( cd "$OUT" && sha256sum --quiet -c kiem-tra.sha256 ) >/dev/null 2>&1 || die "gói vừa ghi đọc lại KHÔNG khớp (USB lỗi?) — đổi ổ khác rồi thử lại"
+  gpg_dec "$OUT/kiem-tra.gpg" >/dev/null 2>&1 || die "không giải mã lại được thông tin gói vừa ghi"
   verify_pkg "$OUT" || die "gói vừa ghi KHÔNG đọc lại được — đừng dùng ổ này, thử lại hoặc đổi ổ"
   date +%Y-%m-%dT%H:%M:%S%z > "$OUT/HOAN-TAT"; sync
   local sz; sz=$(du -sb "$OUT" | cut -f1)
@@ -150,6 +157,13 @@ verify_pkg() { # đọc lại toàn bộ gói: giải mã + giải nén + liệt
   local rc=$?; set +o pipefail; return $rc
 }
 
+check_hashes() { # gói tạo từ bản 2026.11.29.32 trở đi có kiem-tra.sha256: kiểm tệp hỏng/thiếu KHÔNG cần mật khẩu
+  local OUT=$1; [ -f "$OUT/kiem-tra.sha256" ] || { echo "(gói tạo bằng bản cũ: không có mã kiểm tra từng tệp)"; return 0; }
+  echo "Đang kiểm từng tệp của gói (không cần mật khẩu)…"
+  local bad; bad=$(cd "$OUT" && sha256sum -c kiem-tra.sha256 2>/dev/null | grep -v ': OK$' | tr '\n' ' ')
+  [ -z "$bad" ] || die "GÓI BỊ HỎNG khi chép qua ổ (không phải do mật khẩu): $bad— tạo lại gói ở máy cũ, nên dùng ổ khác"
+  echo "✓ Các tệp của gói còn nguyên vẹn."
+}
 read_manifest() { # in JSON; thoát nếu sai mật khẩu/gói hỏng
   local OUT=$1
   [ -f "$OUT/kiem-tra.gpg" ] || die "ổ này không có gói chuyển nhà (thiếu $SUB/kiem-tra.gpg)"
@@ -166,6 +180,7 @@ mf() { node -e 'try{const j=JSON.parse(require("fs").readFileSync(0,"utf8"));pro
 
 cmd_check() {
   local target=${1:-}; load_pass "${2:-}"; open_target "$target"; gpg_env
+  check_hashes "$ROOT/$SUB"
   pick_pass "$ROOT/$SUB"
   local M; M=$(read_manifest "$ROOT/$SUB") || exit 1
   echo "Gói từ máy $(printf '%s' "$M" | mf host), bản AgentOS $(printf '%s' "$M" | mf version), tạo $(printf '%s' "$M" | mf date); dữ liệu gốc $(human "$(printf '%s' "$M" | mf srcBytes)"); bot: $(printf '%s' "$M" | mf agents)"
@@ -187,6 +202,7 @@ cmd_import() {
   for b in gpg zstd tar node; do command -v $b >/dev/null || die "thiếu $b"; done
   open_target "$target"; gpg_env
   local OUT="$ROOT/$SUB" t0; t0=$(date +%s)
+  check_hashes "$OUT"
   pick_pass "$OUT"
   local M; M=$(read_manifest "$OUT") || exit 1
   local OLDU NEWU AG SRC

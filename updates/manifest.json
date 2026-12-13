@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.31",
-  "file": "agentos-update-2026.11.29.31.tar.gz",
-  "size": 805486,
-  "sha256": "90abc583fd281b35b768c95a2ffee57c14c709de2b7a8f5b7771bb09cad1b067",
+  "version": "2026.11.29.32",
+  "file": "agentos-update-2026.11.29.32.tar.gz",
+  "size": 805932,
+  "sha256": "ec4dd368bcd70622e827d318cf5965beddf1c3feac83d999ad1f0f5b9c5278a1",
   "date": "2026-12-13",
-  "notes": "Chuyển nhà: báo rõ sai mật khẩu hay gói hỏng"
+  "notes": "Chuyển nhà: mã kiểm tra từng tệp, đọc lại thật từ ổ, báo đúng tệp hỏng"
 }

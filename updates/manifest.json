@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.24",
-  "file": "agentos-update-2026.11.29.24.tar.gz",
-  "size": 797114,
-  "sha256": "c0c7c54e23edd9c4930acbe5921f055dac6980fb7285f6dd504e50412422cc42",
-  "date": "2026-12-12",
-  "notes": "Cài đặt lần đầu: thêm nút Bỏ qua và Lấy dữ liệu từ máy cũ"
+  "version": "2026.11.29.25",
+  "file": "agentos-update-2026.11.29.25.tar.gz",
+  "size": 797585,
+  "sha256": "8ae20765a7d754d9825a81558b58714ef90080b5fce4cc667323bd06ed794fcc",
+  "date": "2026-12-13",
+  "notes": "Thanh tác vụ kiểu Windows ở đáy màn hình (nút Ứng dụng góc trái, bỏ dock)"
 }

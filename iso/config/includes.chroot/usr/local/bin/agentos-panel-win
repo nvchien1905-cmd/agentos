@@ -1,0 +1,20 @@
+#!/bin/sh
+# Đưa thanh công cụ xuống đáy màn hình, kiểu thanh tác vụ Windows: nút "Ứng dụng" ở góc trái, các ứng dụng đang mở và khay hệ thống bên phải.
+# Bỏ dock dưới đáy (thanh 2) để không chồng lên thanh chính. Chỉ đổi vị trí và danh sách thanh, không xóa cấu hình nào khác.
+# Chạy một lần cho mỗi người dùng khi đăng nhập (đánh dấu panel-win-v1).
+MARK="$HOME/.config/agentos/panel-win-v1"
+[ -f "$MARK" ] && exit 0
+command -v xfconf-query >/dev/null 2>&1 || exit 0
+# đợi xfce4-panel tạo cấu hình mặc định (đăng nhập lần đầu)
+i=0; while [ $i -lt 40 ]; do xfconf-query -c xfce4-panel -p /panels/panel-1/position >/dev/null 2>&1 && break; i=$((i+1)); sleep 1; done
+xfconf-query -c xfce4-panel -p /panels/panel-1/position >/dev/null 2>&1 || exit 0
+# chờ agentos-panel-setup thêm xong các nút AgentOS vào thanh 1 (tránh ghi chồng)
+j=0; while [ $j -lt 60 ] && [ ! -f "$HOME/.config/agentos/panel-v1" ]; do j=$((j+1)); sleep 1; done
+xfconf-query -c xfce4-panel -p /panels/panel-1/position -s "p=10;x=0;y=0" || exit 0
+# bỏ dock dưới (thanh 2) nếu có: chỉ giữ thanh 1
+if xfconf-query -c xfce4-panel -p /panels/panel-2/position >/dev/null 2>&1; then
+  xfconf-query -c xfce4-panel -p /panels -t int -s 1 -a
+fi
+mkdir -p "$HOME/.config/agentos"; : > "$MARK"
+xfce4-panel -r >/dev/null 2>&1 &
+exit 0

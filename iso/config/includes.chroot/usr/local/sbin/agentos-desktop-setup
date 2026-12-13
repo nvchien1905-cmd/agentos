@@ -117,7 +117,7 @@ X-GNOME-Autostart-enabled=true
 EOF
 
 # Cài đặt AgentOS (giao diện đồ họa): dịch vụ + thanh công cụ (nút Cài đặt và ứng dụng chính ở thanh trên, thêm một lần cho mỗi người dùng khi đăng nhập)
-chmod 755 /usr/local/bin/agentos-settings /usr/local/bin/agentos-panel-setup 2>/dev/null || true
+chmod 755 /usr/local/bin/agentos-settings /usr/local/bin/agentos-panel-setup /usr/local/bin/agentos-panel-win 2>/dev/null || true
 systemctl daemon-reload 2>/dev/null || true
 systemctl enable --now agentos-settings.service >/dev/null 2>&1 || systemctl enable agentos-settings.service >/dev/null 2>&1 || true
 cat > /etc/xdg/autostart/agentos-panel-setup.desktop <<'EOF2'
@@ -128,6 +128,15 @@ Exec=/usr/local/bin/agentos-panel-setup
 Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF2
+# Thanh tác vụ kiểu Windows ở đáy màn hình (sau agentos-panel-setup; đánh dấu panel-win-v1)
+cat > /etc/xdg/autostart/agentos-panel-win.desktop <<'EOF5'
+[Desktop Entry]
+Type=Application
+Name=AgentOS - thanh tác vụ dưới đáy
+Exec=/usr/local/bin/agentos-panel-win
+Terminal=false
+X-GNOME-Autostart-enabled=true
+EOF5
 
 # Cập nhật hệ điều hành từ Telegram (/capnhat hedieuhanh co): dịch vụ root chạy khi bot gửi yêu cầu
 chmod 755 /usr/local/sbin/agentos-os-update 2>/dev/null || true

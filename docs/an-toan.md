@@ -982,3 +982,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.29.24 — Trình hướng dẫn lần đầu: nút "Bỏ qua" và "Lấy dữ liệu từ máy cũ"
 - Màn hình chào mừng (bước 1 Kết nối mạng) có thêm nút **Bỏ qua** (sang bước Telegram dù chưa kiểm mạng) và khung **Lấy dữ liệu từ máy cũ**: chọn USB, nhập mật khẩu gói, "Kiểm tra gói" hoặc "Lấy dữ liệu". Dùng đúng tập lệnh `agentos-chuyen-nha import` (cùng quy tắc mã hóa, mật khẩu qua tệp 0600 trong /run, tập lệnh tự xóa, không vào nhật ký); xong thì trình hướng dẫn tự tắt (dịch vụ wizard bị vô hiệu hóa, đóng cửa sổ toàn màn hình) vì máy đã có đủ cấu hình của máy cũ.
 - API (chỉ qua mã cài đặt/loopback như các API khác của trình hướng dẫn): `GET /api/chuyennha`, `POST /api/chuyennha/check|import` (import cần `confirm:true`).
+
+## 2026.11.29.25 — Thanh tác vụ kiểu Windows ở đáy màn hình
+- Thanh công cụ chính chuyển xuống đáy màn hình: nút **Ứng dụng** ở góc trái (đóng vai nút Start), các ứng dụng đang mở ở giữa, khay hệ thống và đồng hồ bên phải. Dock nổi dưới đáy (thanh thứ hai) được bỏ để không chồng lên thanh chính.
+- Script `agentos-panel-win` chạy một lần cho mỗi người dùng khi đăng nhập (đánh dấu `panel-win-v1`), chỉ đổi vị trí thanh và danh sách thanh, không xóa nút nào. Đăng ký tự chạy trong `agentos-desktop-setup` (sau `agentos-panel-setup`).
+- Đã thử trên máy ảo AgentOS-Test: thanh ở đáy, nút Ứng dụng góc trái, dock đã bỏ, chạy lại không đổi gì thêm.

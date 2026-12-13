@@ -236,16 +236,32 @@ async function main() {
   fs.mkdirSync(browserProfile, { recursive: true });
   const browserProfilesDir = path.join(dataDir, 'browser-profiles');
   // MÀN HÌNH CỦA CHROME BOT: mặc định theo cấu hình (màn hình ảo :99); khi chủ máy gõ /mo zalo thì xin màn hình THẬT (desk cấp quyền vẽ) để cửa sổ Chrome của bot hiện ra cho chủ máy đăng nhập/xem.
-  let visibleDisplay = '';
-  const browserHost = createBrowserHost({ chromeBin: cfg.chromePath || '/usr/bin/google-chrome-stable', display: () => visibleDisplay || cfg.display, stateFile: path.join(dataDir, 'browser-hosts.json'), log });
+  let visibleDisplay = '', visibleXauth = '';
+  const botChromeDesk = createDeskClient();
+  // BOT PHỤ: Chrome CHỈ được mở trong màn hình riêng của chính bot (deskd trả tên màn hình + tệp khóa X). Trước đây lúc chưa xin được màn hình thì Chrome
+  // của bot phụ rơi về :99 (màn hình ảo của bot quản lý) → hai bot dùng chung một màn hình. Nay xin màn hình trước MỖI lần mở Chrome; không xin được thì không mở.
+  const grantAgentScreen = async () => {
+    const g = await botChromeDesk.call({ cmd: 'grantscreen' });
+    if (!g || !g.ok || !g.display) throw new Error('Màn hình riêng của bot ' + cfg.agentId + ' chưa sẵn sàng: ' + ((g && g.error) || 'không rõ lỗi') + '. Chrome của bot chưa được mở để tránh chạy nhầm màn hình.');
+    visibleDisplay = g.display; visibleXauth = g.xauth || '';
+    return g;
+  };
+  const browserHost = createBrowserHost({
+    chromeBin: cfg.chromePath || '/usr/bin/google-chrome-stable',
+    display: () => (cfg.agentId ? visibleDisplay : (visibleDisplay || cfg.display)),
+    xauth: () => (cfg.agentId ? visibleXauth : ''),
+    beforeLaunch: cfg.agentId ? () => grantAgentScreen() : null,
+    portRange: require('./browserHost').cdpRange(cfg.agentId),
+    stateFile: path.join(dataDir, 'browser-hosts.json'), log,
+  });
   // CHROME CỦA BOT LÀ DUY NHẤT (mỗi bot một Chrome, một hồ sơ): Zalo/Facebook/trình duyệt chỉ mở thành TAB trong chính Chrome này.
   const BOT_TABS = { zalo: { url: 'https://chat.zalo.me/', re: new RegExp('^https://(chat|id)[.]zalo[.]me/'), app: 'Zalo', focus: 'Zalo' }, fbbot: { url: 'https://www.facebook.com/messages', re: new RegExp('^https://(www[.])?(facebook|messenger)[.]com/'), app: 'Facebook', focus: 'Facebook' }, webbot: { url: 'https://www.google.com/', re: new RegExp('^https://(www[.])?google[.]com/'), app: 'Trình duyệt của bot', focus: '' } };
-  const botChromeDesk = createDeskClient();
   const botChrome = {
     async open(key) {
       const t = BOT_TABS[key]; if (!t) return { ok: false, error: 'Ứng dụng không phải của Chrome bot.' };
       let shown = false;
-      try { const g = await botChromeDesk.call({ cmd: 'grantscreen', agent: cfg.agentId || undefined, vscreen: !!cfg.agentId }); if (g && g.ok && g.display) { visibleDisplay = g.display; shown = true; } } catch (e) { /* không có màn hình thật: Chrome chạy ở màn hình ảo */ }
+      if (cfg.agentId) { try { await grantAgentScreen(); shown = true; } catch (e) { return { ok: false, error: e.message }; } }
+      else { try { const g = await botChromeDesk.call({ cmd: 'grantscreen' }); if (g && g.ok && g.display) { visibleDisplay = g.display; shown = true; } } catch (e) { /* không có màn hình thật: Chrome chạy ở màn hình ảo */ } }
       try { await browserHost.relocate('admin', browserProfile); } catch (e) { /* bỏ qua */ }
       const r = await browserHost.openTab('admin', browserProfile, t.url, t.re).catch((e) => ({ ok: false, error: String((e && e.message) || e).slice(0, 160) }));
       if (!r.ok) return r;
@@ -262,7 +278,7 @@ async function main() {
   if (cfg.agentId) {
     (async () => {
       for (let i = 0; i < 6; i++) {
-        try { const g = await botChromeDesk.call({ cmd: 'grantscreen', agent: cfg.agentId, vscreen: true }); if (g && g.ok && g.display) { visibleDisplay = g.display; await browserHost.relocate('admin', browserProfile).catch(() => {}); return; } } catch (e) { /* thử lại */ }
+        try { await grantAgentScreen(); await browserHost.relocate('admin', browserProfile).catch(() => {}); return; } catch (e) { /* thử lại */ }
         await new Promise((r) => setTimeout(r, 10000));
       }
     })();

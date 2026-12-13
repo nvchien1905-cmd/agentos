@@ -987,3 +987,16 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Thanh công cụ chính chuyển xuống đáy màn hình: nút **Ứng dụng** ở góc trái (đóng vai nút Start), các ứng dụng đang mở ở giữa, khay hệ thống và đồng hồ bên phải. Dock nổi dưới đáy (thanh thứ hai) được bỏ để không chồng lên thanh chính.
 - Script `agentos-panel-win` chạy một lần cho mỗi người dùng khi đăng nhập (đánh dấu `panel-win-v1`), chỉ đổi vị trí thanh và danh sách thanh, không xóa nút nào. Đăng ký tự chạy trong `agentos-desktop-setup` (sau `agentos-panel-setup`).
 - Đã thử trên máy ảo AgentOS-Test: thanh ở đáy, nút Ứng dụng góc trái, dock đã bỏ, chạy lại không đổi gì thêm.
+
+## 2026.11.29.26 — Sửa quyền thực thi các lệnh agentos (chuyển nhà không thấy USB)
+- 22 tệp trong usr/local/bin và usr/local/sbin được lưu trong git với quyền 644 nên bản ISO cài ra không chạy được `agentos-chuyen-nha devices` → trình hướng dẫn báo "Không thấy ổ nào". Đã đặt lại quyền thực thi.
+
+## 2026.11.29.27 — Cách ly bot ↔ màn hình ↔ Chrome ↔ Zalo (kiểm tra thật trên mini PC 13/12)
+Đo thật trên mini PC trước khi sửa: (1) tài khoản bất kỳ (kể cả bot khác) nối được màn hình ảo của mọi bot (:71/:72/:73/:99 — Xvfb không có khóa, ổ cắm X trừu tượng bỏ qua quyền tệp) → gõ/bấm/chụp màn hình của bot khác; (2) đọc/điều khiển được Chrome của bot khác qua cổng CDP 127.0.0.1 (thấy được tab KiotViet của bot quản lý từ tài khoản người dùng thường); (3) deskd tin trường `agent`/`vscreen` trong yêu cầu → bot nào cũng giả được bot khác, thiếu cờ là rơi về màn hình thật của chủ máy.
+- **Danh tính theo ổ cắm**: ổ cắm chính `/run/agentos/desk.sock` nay chỉ nhóm `agentos` (bot quản lý) nối được; mỗi bot phụ có ổ cắm riêng `desk-<mã>.sock` thuộc nhóm `agentos-<mã>`. deskd lấy mã bot từ ổ cắm, bỏ qua trường agent/slot/vscreen trong yêu cầu. Ổ cắm chính từ chối yêu cầu mang mã bot phụ (trừ agentvnc/agentclose của trang Cài đặt). Bot phụ không dùng được reboot/khóa/slot/rdconnect.
+- **Khóa màn hình ảo**: Xvfb của bot phụ và của màn hình riêng theo ID chạy với `-auth` (cookie trong thư mục chạy 700 của đúng tài khoản); mọi lệnh X, xfwm4, x11vnc kèm khóa. Xvfb cũ không khóa tự được tắt và dựng lại (Chrome trong đó mở lại, giữ đăng nhập).
+- **Cổng Chrome cố định + tường lửa**: Chrome của bot quản lý ở cổng 29000–29019, bot aN ở 29000+20N…+19. deskd dựng bảng nftables `agentos_guard`: chỉ đúng tài khoản của bot (và root) nối được dải cổng của bot đó; tài khoản bot không nối được cổng VNC 5900–6069. Chrome cũ ở cổng ngẫu nhiên tự mở lại trong dải.
+- **Không dùng nhầm Chrome**: trước khi dùng lại một cổng, bộ điều phối kiểm tra tiến trình nghe cổng đó là Chrome của chính tài khoản mình và đúng hồ sơ (đọc /proc); không phải thì mở Chrome của mình ở cổng khác.
+- **Chrome của bot phụ chỉ ở màn hình của nó**: xin màn hình riêng trước mỗi lần mở Chrome; chưa xin được thì không mở (trước đây rơi về :99 của bot quản lý).
+- **Một Chrome mỗi màn hình**: khi phải đóng Chrome thừa, giữ đúng hồ sơ chính của bot (Chrome Zalo) thay vì "Chrome đầu tiên có cổng gỡ lỗi".
+- Còn lại (chưa đổi): màn hình :99 của bot quản lý vẫn chưa có khóa X (nhiều công cụ dựa vào); tường lửa đã chặn đường vào Chrome của nó.

@@ -235,23 +235,13 @@ test('rdconnect: nối RustDesk tới máy khác bằng ID + mật khẩu, dư�
   assert.equal((await locked.desk.handle({ cmd: 'rdconnect', id: '264372510', password: 'ok' })).ok, false);
 });
 
-test('bot phụ (agent): mở trình duyệt đăng nhập bằng HỒ SƠ RIÊNG và người dùng riêng của nó; đóng chỉ đóng đúng cửa sổ của nó; mã bot lạ bị bỏ qua; ứng dụng khác không đổi', async () => {
-  const { desk, calls, detached } = make({ first: (cmd, args) => (cmd === 'ps' && args.includes('agentos-a1') ? { code: 0, out: '  700 /opt/google/chrome/chrome --user-data-dir=/var/lib/agentos-agents/a1/data/browser-profile --no-first-run https://www.google.com/\n  701 /opt/google/chrome/chrome --headless --remote-debugging-pipe --user-data-dir=/var/lib/agentos-agents/a1/data/browser-profile\n  702 /opt/google/chrome/chrome --user-data-dir=/var/lib/agentos/data/browser-profile\n', err: '' } : null) });
-  const r = await desk.handle({ cmd: 'open', app: 'webbot', agent: 'a1' });
-  assert.equal(r.ok, true); assert.match(r.app, /\(bot a1\)/);
-  const xh = calls.find((c) => c.args.includes('xhost')); assert.ok(xh.args.includes('+SI:localuser:agentos-a1'), 'cấp quyền vẽ cho đúng người dùng của bot a1');
-  const [bin, args] = detached[0]; assert.equal(bin, 'runuser'); assert.deepEqual(args.slice(0, 3), ['-u', 'agentos-a1', '--']);
-  assert.ok(args.includes('--user-data-dir=/var/lib/agentos-agents/a1/data/browser-profile'), 'hồ sơ riêng của bot a1'); assert.ok(!args.some((a) => /\/var\/lib\/agentos\/data\/browser-profile/.test(a)), 'không dùng hồ sơ của bot quản lý');
-  assert.ok(args.some((a) => /^HOME=.*a1/.test(a)) || args.includes('DISPLAY=:0'));
-  calls.length = 0; const c = await desk.handle({ cmd: 'close', app: 'webbot', agent: 'a1' });
-  assert.equal(c.closed, 1, 'chỉ cửa sổ hiển thị của hồ sơ bot a1: không đóng trình duyệt ẩn của AI, không đóng hồ sơ của bot quản lý');
-  assert.deepEqual(calls.find((x) => x.cmd === 'kill').args, ['-TERM', '700']); assert.ok(calls.some((x) => x.args.includes('-SI:localuser:agentos-a1')));
-  // mã bot lạ / giả (cố trỏ ra ngoài thư mục bot) → như bot quản lý, không bao giờ ghép vào đường dẫn
-  detached.length = 0;
-  for (const bad of ['a1/../../root', '../x', 'main', 'A1', 'a', '', 5, 'a1; rm -rf /']) { await desk.handle({ cmd: 'open', app: 'webbot', agent: bad }); }
-  assert.ok(detached.every(([b, a]) => a.slice(0, 3).join(' ') === '-u agentos --' && a.includes('--user-data-dir=/var/lib/agentos/data/browser-profile')), JSON.stringify(detached.map((d) => d[1].slice(0, 3))));
-  // ứng dụng khác (Chrome thường, ChatGPT) không bị đổi bởi mã bot (Zalo của bot thì theo hồ sơ của bot đó, xem test riêng)
-  detached.length = 0; await desk.handle({ cmd: 'open', app: 'chatgpt', agent: 'a1' }); assert.ok(!detached[0][1].some((a) => /agentos-a1/.test(a)));
+test('ổ cắm chính (bot quản lý) KHÔNG nhận yêu cầu mang mã bot phụ: không mở Chrome/hồ sơ của bot phụ, không cấp quyền vẽ màn hình thật cho bot phụ', async () => {
+  const { desk, calls, detached } = make();
+  for (const req of [{ cmd: 'open', app: 'webbot', agent: 'a1' }, { cmd: 'open', app: 'zalo', agent: 'a1', vscreen: true }, { cmd: 'close', app: 'webbot', agent: 'a1' }, { cmd: 'click', x: 1, y: 1, agent: 'a3', vscreen: true }, { cmd: 'grantscreen', agent: 'a3' }, { cmd: 'screenshot', agent: 'a2', vscreen: true }]) {
+    const r = await desk.handle(req); assert.equal(r.ok, false, JSON.stringify(req)); assert.match(r.error, /ổ cắm riêng/);
+  }
+  assert.equal(detached.length, 0, 'không mở gì');
+  assert.equal(calls.some((c) => c.args && c.args.some && c.args.some((a) => /agentos-a\d/.test(String(a)))), false, 'không chạm tài khoản bot phụ nào');
 });
 
 test('Zalo của bot: /mo zalo mở ĐÚNG hồ sơ Chrome của bot (không phải hồ sơ riêng của chủ máy) ', async () => {
@@ -262,10 +252,6 @@ test('Zalo của bot: /mo zalo mở ĐÚNG hồ sơ Chrome của bot (không ph�
   const [bin, args] = detached[0]; assert.equal(bin, 'runuser'); assert.deepEqual(args.slice(0, 3), ['-u', 'agentos', '--']);
   assert.ok(args.includes('--user-data-dir=/var/lib/agentos/data/browser-profile') && args.includes('https://chat.zalo.me/'), 'cùng hồ sơ với bộ canh Zalo/AI');
   assert.ok(!args.some((a) => /agentos-app-zalo/.test(a)), 'không dùng hồ sơ riêng của chủ máy');
-  const a1 = await desk.handle({ cmd: 'open', app: 'zalo', agent: 'a1' });
-  assert.equal(a1.ok, true);
-  const [, args1] = detached[1]; assert.deepEqual(args1.slice(0, 3), ['-u', 'agentos-a1', '--']);
-  assert.ok(args1.includes('--user-data-dir=/var/lib/agentos-agents/a1/data/browser-profile'), 'bot phụ dùng hồ sơ riêng của nó');
 });
 
 test('Zalo: đã có cửa sổ Zalo đang đăng nhập thì đưa lên trước, KHÔNG mở thêm Chrome', async () => {
@@ -282,19 +268,16 @@ test('Zalo: yêu cầu existing mà chưa có cửa sổ thì báo none, không 
   assert.equal(r.ok, false); assert.equal(r.none, true); assert.equal(detached.length, 0);
 });
 
-test('Chrome phải thuộc về một bot: chrome trần/zalocanhan bị từ chối; bot chưa tồn tại thì không mở được Chrome', async () => {
+test('Chrome phải thuộc về một bot: chrome trần/zalocanhan bị từ chối', async () => {
   const { desk, detached } = make({ first: (c, a) => (c === 'xdotool' && a.includes('^Zalo - ') ? { code: 0, out: '', err: '' } : null) });
   for (const app of ['chrome', 'zalocanhan']) { const r = await desk.handle({ cmd: 'open', app }); assert.equal(r.ok, false); assert.match(r.error, /thuộc về một bot/); }
-  const r9 = await desk.handle({ cmd: 'open', app: 'zalo', agent: 'a9' }); assert.equal(r9.ok, false); assert.match(r9.error, /chưa tồn tại/);
   assert.equal(detached.length, 0, 'không mở gì');
-  assert.equal((await desk.handle({ cmd: 'open', app: 'webbot', agent: 'a1' })).ok, true);
   assert.equal((await desk.handle({ cmd: 'open', app: 'zalo' })).ok, true);
 });
 
-test('grantscreen: cho đúng tài khoản của bot vẽ lên màn hình thật (bot chính / bot phụ), mã lạ bị bỏ qua', async () => {
+test('grantscreen ở ổ cắm chính: chỉ cấp quyền vẽ màn hình thật cho tài khoản bot quản lý (agentos)', async () => {
   const { desk, calls } = make();
-  let r = await desk.handle({ cmd: 'grantscreen' }); assert.equal(r.ok, true); assert.equal(r.display, ':0'); assert.equal(r.user, 'agentos');
+  const r = await desk.handle({ cmd: 'grantscreen' }); assert.equal(r.ok, true); assert.equal(r.display, ':0'); assert.equal(r.user, 'agentos');
   assert.ok(calls.some((c) => c.args.includes('xhost') && c.args.includes('+SI:localuser:agentos')));
-  r = await desk.handle({ cmd: 'grantscreen', agent: 'a3' }); assert.equal(r.user, 'agentos-a3');
-  r = await desk.handle({ cmd: 'grantscreen', agent: 'a3; reboot' }); assert.equal(r.user, 'agentos');
+  assert.equal(calls.some((c) => c.args.some((a) => /localuser:agentos-a/.test(String(a)))), false);
 });

@@ -144,6 +144,21 @@ function createDesk(o) {
   const alive = async (user, name) => (await run('pgrep', ['-u', user, '-x', name], { timeoutMs: 5000 })).code === 0;
   const uidOf = async (user) => { const r = await run('id', ['-u', user], { timeoutMs: 5000 }); return r.code === 0 ? String(r.out).trim() : ''; };
   const slotParts = (n) => ({ user: VD.prefix + n, home: path.join(VD.dir, String(n)), runDir: path.join(VD.runDir, String(n)), display: ':' + (VD.base + n) });
+  // KHÓA MÀN HÌNH ẢO BẰNG COOKIE: Xvfb không có -auth thì MỌI tài khoản trên máy nối được (kể cả qua ổ cắm trừu tượng @/tmp/.X11-unix, bỏ qua quyền tệp)
+  // → bot này gõ/bấm/chụp được màn hình của bot khác (đã đo thật 13/12 trên mini PC). Nay mỗi màn hình ảo có tệp cookie riêng trong thư mục chạy 700 của đúng tài khoản đó.
+  const newCookie = o.cookie || (() => require('crypto').randomBytes(16).toString('hex'));
+  async function ensureCookie(user, runDir, display) {
+    const file = path.join(runDir, 'Xauthority');
+    if (!fs.existsSync(file)) await run('runuser', ['-u', user, '--', 'xauth', '-q', '-f', file, 'add', display, '.', newCookie()], { timeoutMs: 8000 });
+    return file;
+  }
+  // Xvfb đang chạy KHÔNG có -auth (bản cũ) thì tắt hẳn (cùng trình quản lý cửa sổ, VNC) để dựng lại có khóa. Chrome trong đó tự mở lại; đăng nhập giữ nguyên trong hồ sơ.
+  async function dropUnlockedXvfb(user) {
+    const xv = (await listProcs({ user })).filter((p) => /(^|\/)Xvfb( |$)/.test(p.cmd));
+    if (!xv.length || xv.some((p) => /\s-auth\s/.test(p.cmd + ' '))) return false;
+    for (const name of ['Xvfb', 'xfwm4', 'x11vnc']) await run('pkill', ['-KILL', '-x', name, '-u', user], { timeoutMs: 8000 });
+    return true;
+  }
 
   async function ensureSlot(key) {
     key = String(key);
@@ -167,17 +182,19 @@ function createDesk(o) {
     fs.mkdirSync(p.runDir, { recursive: true, mode: 0o700 });
     await run('chown', [p.user + ':' + p.user, p.runDir], { timeoutMs: 5000 }); await run('chmod', ['700', p.runDir], { timeoutMs: 5000 });
     const sock = path.join(VD.sockDir, 'X' + (VD.base + n));
+    const xauth = await ensureCookie(p.user, p.runDir, p.display);
+    await dropUnlockedXvfb(p.user);
     if (!(await alive(p.user, 'Xvfb'))) {
       for (const f of [sock, path.join(VD.lockDir, '.X' + (VD.base + n) + '-lock')]) { try { fs.rmSync(f, { force: true }); } catch (e) { /* chưa có */ } }   // ổ khóa/ổ cắm mồ côi của lần chạy trước
-      detach('runuser', ['-u', p.user, '--', 'Xvfb', p.display, '-screen', '0', VD.geometry, '-nolisten', 'tcp'], process.env);
+      detach('runuser', ['-u', p.user, '--', 'Xvfb', p.display, '-screen', '0', VD.geometry, '-nolisten', 'tcp', '-auth', xauth], process.env);
       for (let t = 0; t < VD.waitMs && !fs.existsSync(sock); t += 200) await sleepMs(200);
       if (!fs.existsSync(sock)) throw new Error('Màn hình ảo ' + p.display + ' không khởi động được (Xvfb).');
     }
     if (!(await alive(p.user, 'xfwm4'))) {
-      detach('runuser', ['-u', p.user, '--', 'env', 'DISPLAY=' + p.display, 'HOME=' + p.home, 'XDG_RUNTIME_DIR=' + p.runDir, 'xfwm4', '--compositor=off'], process.env);
+      detach('runuser', ['-u', p.user, '--', 'env', 'DISPLAY=' + p.display, 'XAUTHORITY=' + xauth, 'HOME=' + p.home, 'XDG_RUNTIME_DIR=' + p.runDir, 'xfwm4', '--compositor=off'], process.env);
       await sleepMs(o.wmWaitMs === undefined ? 600 : o.wmWaitMs);
     }
-    return { virtual: true, slot: key, n, id: 'v' + n, uid, user: p.user, display: p.display, home: p.home, runDir: p.runDir, active: true, xauth: '' };
+    return { virtual: true, slot: key, n, id: 'v' + n, uid, user: p.user, display: p.display, home: p.home, runDir: p.runDir, active: true, xauth };
   }
   // ---------- MÀN HÌNH RIÊNG CỦA TỪNG BOT PHỤ (a1, a2…) ----------
   // Mỗi bot phụ có MỘT màn hình ảo riêng (Xvfb :70+N chạy bằng chính tài khoản agentos-aN + xfwm4). Chrome, Zalo, mọi thao tác chuột/phím của bot chỉ nằm trong màn hình này nên không thể
@@ -193,27 +210,30 @@ function createDesk(o) {
     fs.mkdirSync(runDir, { recursive: true, mode: 0o700 });
     await run('chown', [user + ':' + user, runDir], { timeoutMs: 5000 }); await run('chmod', ['700', runDir], { timeoutMs: 5000 });
     const sock = path.join(VD.sockDir, 'X' + (AS.base + n));
+    const xauth = await ensureCookie(user, runDir, display);
+    await dropUnlockedXvfb(user);
     if (!(await alive(user, 'Xvfb'))) {
       for (const f of [sock, path.join(VD.lockDir, '.X' + (AS.base + n) + '-lock')]) { try { fs.rmSync(f, { force: true }); } catch (e) { /* chưa có */ } }
-      detach('runuser', ['-u', user, '--', 'Xvfb', display, '-screen', '0', VD.geometry, '-nolisten', 'tcp'], process.env);
+      detach('runuser', ['-u', user, '--', 'Xvfb', display, '-screen', '0', VD.geometry, '-nolisten', 'tcp', '-auth', xauth], process.env);
       for (let t = 0; t < VD.waitMs && !fs.existsSync(sock); t += 200) await sleepMs(200);
       if (!fs.existsSync(sock)) throw new Error('Màn hình riêng của bot ' + id + ' (' + display + ') không khởi động được.');
     }
     if (!(await alive(user, 'xfwm4'))) {
       // Chạy trong phiên dbus riêng (xfwm4 cần dbus; tài khoản hệ thống của bot không có phiên người dùng) và ghi lỗi ra tệp để chẩn đoán.
       const script = '{ if command -v dbus-run-session >/dev/null 2>&1; then exec dbus-run-session -- xfwm4 --compositor=off; else exec xfwm4 --compositor=off; fi; } >>"$XDG_RUNTIME_DIR/xfwm4.log" 2>&1';
-      detach('runuser', ['-u', user, '--', 'env', 'DISPLAY=' + display, 'HOME=' + home, 'XDG_RUNTIME_DIR=' + runDir, 'sh', '-c', script], process.env);
+      detach('runuser', ['-u', user, '--', 'env', 'DISPLAY=' + display, 'XAUTHORITY=' + xauth, 'HOME=' + home, 'XDG_RUNTIME_DIR=' + runDir, 'sh', '-c', script], process.env);
       await sleepMs(o.wmWaitMs === undefined ? 900 : o.wmWaitMs);
     }
     await limitChrome(user).catch(() => 0);
-    return { virtual: true, slot: 'agent-' + id, n, id: 'g' + n, uid, user, display, home, runDir, active: true, xauth: '', agent: id };
+    return { virtual: true, slot: 'agent-' + id, n, id: 'g' + n, uid, user, display, home, runDir, active: true, xauth, agent: id };
   }
   const xenv = (s) => Object.assign({}, process.env, { DISPLAY: s.display }, s.xauth ? { XAUTHORITY: s.xauth } : {});
+  const vEnv = (s) => ['DISPLAY=' + s.display, ...(s.xauth ? ['XAUTHORITY=' + s.xauth] : []), 'HOME=' + s.home, 'XDG_RUNTIME_DIR=' + s.runDir];
   // Chạy công cụ X (xdotool, scrot, xset) trên màn hình của phiên s: màn hình thật dùng môi trường người ngồi máy; màn hình ảo chạy bằng tài khoản riêng của slot.
   async function xrun(s, cmd, args, opts) {
     opts = opts || {};
     if (!s.virtual) return run(cmd, args, Object.assign({}, opts, { env: xenv(s) }));
-    const wrap = (c, a) => run('runuser', ['-u', s.user, '--', 'env', 'DISPLAY=' + s.display, 'HOME=' + s.home, 'XDG_RUNTIME_DIR=' + s.runDir, c, ...a], opts);
+    const wrap = (c, a) => run('runuser', ['-u', s.user, '--', 'env', ...vEnv(s), c, ...a], opts);
     if (cmd === 'scrot') {                                         // tài khoản slot không ghi được vào thư mục ảnh của deskd: chụp vào thư mục riêng rồi chép ra
       const i = args.indexOf('-o'), dest = args[i + 1], tmp = path.join(s.home, 'shot-' + now() + '.png');
       const r = await wrap('scrot', ['-o', tmp]);
@@ -222,7 +242,7 @@ function createDesk(o) {
     }
     return wrap(cmd, args);
   }
-  const userArgs = (s, argv, extra) => s.virtual ? ['-u', s.user, '--', 'env', 'DISPLAY=' + s.display, 'HOME=' + s.home, 'XDG_RUNTIME_DIR=' + s.runDir, ...(extra || []), ...argv] : ['-u', s.user, '--', 'env', 'DISPLAY=' + s.display, ...(s.xauth ? ['XAUTHORITY=' + s.xauth] : []),
+  const userArgs = (s, argv, extra) => s.virtual ? ['-u', s.user, '--', 'env', ...vEnv(s), ...(extra || []), ...argv] : ['-u', s.user, '--', 'env', 'DISPLAY=' + s.display, ...(s.xauth ? ['XAUTHORITY=' + s.xauth] : []),
     'XDG_RUNTIME_DIR=/run/user/' + s.uid, 'DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/' + s.uid + '/bus', 'HOME=' + s.home, ...(extra || []), ...argv];
   // Biến môi trường của phiên LightDM (light-locker cần XDG_SESSION_PATH...). Lấy từ tiến trình xfce4-session đang chạy của người dùng.
   async function sessionEnv(s) {
@@ -251,7 +271,9 @@ function createDesk(o) {
     const profOf = (c) => { const m = /--user-data-dir=(\S+)/.exec(c); return m ? m[1] : ''; };
     const groups = new Map(); for (const p of mains) { const k = profOf(p.cmd); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(p); }
     if (groups.size <= 1) return 0;
-    const keys = [...groups.keys()]; let keep = keys.find((k) => groups.get(k).some((p) => /--remote-debugging-port=/.test(p.cmd)));
+    // Ưu tiên giữ đúng hồ sơ chính của bot (…/data/browser-profile: Chrome đăng nhập Zalo/Facebook của bot) — trước đây giữ "Chrome đầu tiên có cổng gỡ lỗi", có thể giữ nhầm Chrome phụ và đóng Chrome Zalo
+    const mainProf = /^agentos-(a\d{1,3})$/.test(user) ? '/var/lib/agentos-agents/' + user.slice(8) + '/data/browser-profile' : '';
+    const keys = [...groups.keys()]; let keep = mainProf && groups.has(mainProf) ? mainProf : keys.find((k) => groups.get(k).some((p) => /--remote-debugging-port=/.test(p.cmd)));
     if (keep === undefined) keep = keys.sort((a, b) => Math.min(...groups.get(a).map((p) => p.pid)) - Math.min(...groups.get(b).map((p) => p.pid)))[0];
     const kill = []; for (const k of keys) if (k !== keep) for (const p of groups.get(k)) kill.push(String(p.pid));
     if (kill.length) await run('kill', ['-TERM', ...kill], { timeoutMs: 8000 });
@@ -292,7 +314,7 @@ function createDesk(o) {
     async grantscreen(req) {
       const user = req.agent !== undefined && req.agent !== null && AGENT_RE.test(String(req.agent)) ? 'agentos-' + req.agent : 'agentos';
       const s = await session(); if (!s) return fail('Không có ai đang đăng nhập màn hình chính.');
-      if (s.virtual) return { ok: true, display: s.display, user };
+      if (s.virtual) return { ok: true, display: s.display, user, ...(s.xauth ? { xauth: s.xauth } : {}) };
       if (!live(s)) return fail(LOCKED);
       await run('runuser', userArgs(s, ['xhost', '+SI:localuser:' + user]), { timeoutMs: 8000 });
       return { ok: true, display: s.display, user };
@@ -547,7 +569,7 @@ function createDesk(o) {
       const s = await ensureAgentScreen(id);
       const port = AS.vncBase + s.n;
       if (!(await alive(s.user, 'x11vnc'))) {
-        detach('runuser', ['-u', s.user, '--', 'x11vnc', '-display', s.display, '-localhost', '-nopw', '-forever', '-shared', '-noxdamage', '-rfbport', String(port)], process.env);
+        detach('runuser', ['-u', s.user, '--', 'x11vnc', '-display', s.display, ...(s.xauth ? ['-auth', s.xauth] : []), '-localhost', '-nopw', '-forever', '-shared', '-noxdamage', '-rfbport', String(port)], process.env);
         await sleepMs(o.wmWaitMs === undefined ? 800 : o.wmWaitMs);
       }
       const wm = await alive(s.user, 'xfwm4'); let wmLog = '';
@@ -577,19 +599,44 @@ function createDesk(o) {
   return {
     apps: () => Object.keys(APPS),
     sweepChrome,
-    async handle(req) {
+    // ctx.agent = yêu cầu đến từ Ổ CẮM RIÊNG của bot phụ đó (chỉ tài khoản agentos-<mã> nối được). DANH TÍNH LẤY TỪ Ổ CẮM, KHÔNG tin trường "agent"/"vscreen" trong yêu cầu:
+    // trước đây bot nào cũng ghi agent:'a2' được (hoặc quên vscreen) là điều khiển màn hình của bot khác / màn hình thật của chủ máy.
+    async handle(req, ctx) {
       if (!req || typeof req !== 'object' || typeof req.cmd !== 'string' || !Object.prototype.hasOwnProperty.call(cmds, req.cmd)) return fail('Lệnh không có');
+      const bound = ctx && ctx.agent && AGENT_RE.test(String(ctx.agent)) ? String(ctx.agent) : '';
+      if (bound) {
+        if (['reboot', 'poweroff', 'nolock', 'lock', 'vdlist', 'vdclose', 'rdconnect'].includes(req.cmd)) return fail('Bot phụ chỉ điều khiển được màn hình riêng của chính nó; lệnh này dành cho bot quản lý.');
+        if (!agentExists(bound)) return fail('Bot ' + bound + ' chưa tồn tại.');
+        const r2 = Object.assign({}, req, { agent: bound, vscreen: true }); delete r2.slot;
+        try { return await als.run({ slot: '', agent: bound }, () => cmds[req.cmd](r2)); } catch (e) { return fail('Lỗi: ' + e.message); }
+      }
+      // Ổ cắm chính (bot quản lý, trang Cài đặt): KHÔNG bao giờ vào màn hình của bot phụ, trừ xem/tắt màn hình bot (agentvnc/agentclose) cho chủ máy ở Cài đặt.
+      if (req.agent != null && req.agent !== '' && !['agentvnc', 'agentclose'].includes(req.cmd)) return fail('Yêu cầu mang mã bot phụ phải đi qua ổ cắm riêng của bot đó (không dùng được ổ cắm chính).');
       const slot = req.slot == null || req.slot === '' ? '' : String(req.slot);
       if (slot && !/^\d{3,15}$/.test(slot)) return fail('Mã màn hình riêng không hợp lệ.');
       if (slot && ['reboot', 'poweroff', 'nolock', 'lock'].includes(req.cmd)) return fail('Lệnh này chỉ áp dụng cho màn hình thật của máy.');
-      const agent = !slot && req.vscreen === true && req.agent != null && AGENT_RE.test(String(req.agent)) && agentExists(String(req.agent)) && !['reboot', 'poweroff', 'nolock', 'lock'].includes(req.cmd) ? String(req.agent) : '';
-      try { return await als.run({ slot, agent }, () => cmds[req.cmd](req)); } catch (e) { return fail('Lỗi: ' + e.message); }
+      try { return await als.run({ slot, agent: '' }, () => cmds[req.cmd](req)); } catch (e) { return fail('Lỗi: ' + e.message); }
     },
   };
 }
 
-// Máy chủ socket: mỗi dòng là một yêu cầu JSON, trả một dòng JSON.
-function serve(desk, sock, group) {
+// CỔNG ĐIỀU KHIỂN CHROME (CDP) CỦA TỪNG BOT: bộ điều phối mở Chrome của bot ở dải cổng cố định (cdpRange) và tường lửa chỉ cho đúng tài khoản của bot đó (và root) nối vào.
+// Trước đây cổng ngẫu nhiên + không chặn → bot nào cũng điều khiển được Chrome (Zalo/Facebook đã đăng nhập) của bot khác qua 127.0.0.1 (đã đo thật 13/12).
+// Bot chính (agentos) = số 0, bot phụ aN = số N. PHẢI khớp orchestrator/src/browserHost.js cdpRange.
+const CDP_BASE = 29000, CDP_SPAN = 20;
+const cdpRange = (n) => [CDP_BASE + CDP_SPAN * n, CDP_BASE + CDP_SPAN * n + CDP_SPAN - 1];
+const VNC_PORTS = [5900, 6069];         // x11vnc không mật khẩu (chỉ nghe 127.0.0.1): bot không được nối — chỉ root (trang Cài đặt chuyển tiếp) và người dùng thật
+// Bộ luật nftables (bảng riêng, dựng lại nguyên khối mỗi lần): owners = [{ n, uid }], bots = mọi uid của bot (agentos, agentos-aN, agv<n>)
+function guardRules(owners, bots) {
+  const L = ['table inet agentos_guard', 'delete table inet agentos_guard', 'table inet agentos_guard {', ' chain out {', '  type filter hook output priority 0; policy accept;', '  oifname "lo" meta skuid 0 accept'];
+  for (const w of owners) { const [a, b] = cdpRange(w.n); L.push('  oifname "lo" tcp dport ' + a + '-' + b + ' meta skuid != ' + Number(w.uid) + ' reject with tcp reset'); }
+  if (bots.length) L.push('  oifname "lo" tcp dport ' + VNC_PORTS[0] + '-' + VNC_PORTS[1] + ' meta skuid { ' + [...new Set(bots.map(Number))].join(', ') + ' } reject with tcp reset');
+  L.push(' }', '}');
+  return L.join('\n') + '\n';
+}
+
+// Máy chủ socket: mỗi dòng là một yêu cầu JSON, trả một dòng JSON. ctx (vd { agent: 'a3' }) gắn danh tính theo Ổ CẮM — không lấy từ nội dung yêu cầu.
+function serve(desk, sock, group, ctx) {
   try { fs.rmSync(sock, { force: true }); } catch (e) { /* chưa có */ }
   fs.mkdirSync(path.dirname(sock), { recursive: true });
   const srv = net.createServer((c) => {
@@ -601,7 +648,7 @@ function serve(desk, sock, group) {
       const i = buf.indexOf('\n'); if (i < 0) return;
       let req; try { req = JSON.parse(buf.slice(0, i)); } catch (e) { c.end(JSON.stringify({ ok: false, error: 'JSON hỏng' }) + '\n'); return; }
       buf = '';
-      c.end(JSON.stringify(await desk.handle(req)) + '\n');
+      c.end(JSON.stringify(await desk.handle(req, ctx)) + '\n');
     });
   });
   srv.listen(sock, () => {
@@ -616,9 +663,36 @@ if (require.main === module) {
   const dir = path.dirname(SOCK);
   fs.mkdirSync(dir, { recursive: true });
   // Nhóm `agentos-desk` (người dùng agentos của bot quản lý + mọi người dùng agentos-aN của bot phụ): chỉ có quyền vào ổ cắm màn hình, KHÔNG có quyền vào dữ liệu của nhau. Chưa có nhóm này (máy cũ) thì dùng nhóm agentos như trước.
-  const grp = (() => { try { cp.execFileSync('getent', ['group', 'agentos-desk'], { stdio: 'ignore' }); return 'agentos-desk'; } catch (e) { return 'agentos'; } })();
-  try { cp.execFileSync('chgrp', [grp, dir]); fs.chmodSync(dir, 0o750); } catch (e) { /* */ }
-  serve(desk, SOCK, grp);
+  const has = (kind, name) => { try { cp.execFileSync('getent', [kind, name], { stdio: 'ignore' }); return true; } catch (e) { return false; } };
+  const grp = has('group', 'agentos-desk') ? 'agentos-desk' : 'agentos';
+  try { cp.execFileSync('chgrp', [grp, dir]); fs.chmodSync(dir, 0o750); } catch (e) { /* */ }      // thư mục: mọi bot đi qua được để tới ổ cắm CỦA MÌNH
+  // Ổ cắm chính: CHỈ nhóm agentos (bot quản lý). Bot phụ không nối được nữa → không giả danh bot khác / không vào màn hình thật được.
+  serve(desk, SOCK, has('group', 'agentos') ? 'agentos' : grp);
+  // Mỗi bot phụ một ổ cắm riêng desk-<mã>.sock thuộc nhóm agentos-<mã> (chỉ chính tài khoản đó nối được); danh tính lấy từ ổ cắm.
+  const agentSrv = new Map();
+  const agentIds = () => { try { return fs.readdirSync('/var/lib/agentos-agents').filter((x) => AGENT_RE.test(x)); } catch (e) { return []; } };
+  const syncAgentSockets = () => {
+    const ids = agentIds();
+    for (const id of ids) {
+      if (agentSrv.has(id) || !has('group', 'agentos-' + id)) continue;
+      agentSrv.set(id, serve(desk, path.join(dir, 'desk-' + id + '.sock'), 'agentos-' + id, { agent: id }));
+    }
+    for (const [id, srv] of agentSrv) if (!ids.includes(id)) { try { srv.close(); } catch (e) { /* */ } agentSrv.delete(id); try { fs.rmSync(path.join(dir, 'desk-' + id + '.sock'), { force: true }); } catch (e) { /* */ } }
+  };
+  syncAgentSockets(); setInterval(syncAgentSockets, 20000).unref();
+  // Tường lửa cổng Chrome/VNC của bot (xem guardRules). Dựng lại khi danh sách bot đổi.
+  let lastGuard = '';
+  const applyGuard = () => {
+    const uid = (u) => { try { return Number(cp.execFileSync('id', ['-u', u]).toString()); } catch (e) { return NaN; } };
+    const owners = [], bots = [];
+    const m = uid('agentos'); if (Number.isFinite(m)) { owners.push({ n: 0, uid: m }); bots.push(m); }
+    for (const id of agentIds()) { const u = uid('agentos-' + id); if (Number.isFinite(u)) { owners.push({ n: Number(id.slice(1)), uid: u }); bots.push(u); } }
+    try { for (const l of fs.readFileSync('/etc/passwd', 'utf8').split('\n')) { const p = l.split(':'); if (/^agv\d+$/.test(p[0])) bots.push(Number(p[2])); } } catch (e) { /* */ }
+    const rules = guardRules(owners, bots);
+    if (rules === lastGuard) return;
+    try { cp.execFileSync('nft', ['-f', '-'], { input: rules, stdio: ['pipe', 'ignore', 'pipe'] }); lastGuard = rules; console.log('tường lửa cổng Chrome/VNC của bot: đã áp (' + owners.length + ' bot)'); } catch (e) { console.error('không áp được tường lửa cổng Chrome/VNC: ' + String(e.stderr || e.message).slice(0, 200)); }
+  };
+  applyGuard(); setInterval(applyGuard, 60000).unref();
   // Không để màn hình tự khóa khi nhàn rỗi (mỗi phút, tốn rất ít)
   setInterval(() => { desk.handle({ cmd: 'nolock' }).catch(() => {}); }, 60000).unref();
   setTimeout(() => { desk.handle({ cmd: 'nolock' }).catch(() => {}); }, 5000).unref();
@@ -629,4 +703,4 @@ if (require.main === module) {
   console.log('deskd nghe ở ' + SOCK);
 }
 
-module.exports = { createDesk, serve, APPS, appFor, ocrFind, fold };
+module.exports = { createDesk, serve, APPS, appFor, ocrFind, fold, guardRules, cdpRange };

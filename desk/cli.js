@@ -20,7 +20,8 @@
 //   agentos-desk lock                    khóa màn hình
 // Quy tắc: không tự gửi tin nhắn Zalo/chat cho người khác bằng cách gõ và bấm Gửi (Zalo có thể khóa tài khoản); chỉ mở và đọc.
 const net = require('net');
-const SOCK = process.env.DESK_SOCKET || '/run/agentos/desk.sock';
+// Bot phụ (AGENT_ID=a1…) dùng ổ cắm riêng desk-<mã>.sock (deskd gắn danh tính theo ổ cắm; ổ cắm chính chỉ bot quản lý nối được)
+const SOCK = process.env.DESK_SOCKET || (/^a\d{1,3}$/.test(process.env.AGENT_ID || '') ? '/run/agentos/desk-' + process.env.AGENT_ID + '.sock' : '/run/agentos/desk.sock');
 
 function call(req, timeoutMs) {
   return new Promise((resolve, reject) => {

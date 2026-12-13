@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.26",
-  "file": "agentos-update-2026.11.29.26.tar.gz",
-  "size": 797577,
-  "sha256": "8feb7c505f3cf40fd97628cd739114d624325c1631181142f1b0b9a9a4581e7c",
+  "version": "2026.11.29.27",
+  "file": "agentos-update-2026.11.29.27.tar.gz",
+  "size": 801991,
+  "sha256": "06c904c18c8edd604d4be2ce73210952b46e8fe1e87c31e4485d261022ed1b3e",
   "date": "2026-12-13",
-  "notes": "Sửa quyền thực thi cho các lệnh agentos (chuyển nhà, sao lưu...) để trình hướng dẫn tìm được ổ USB"
+  "notes": "Cách ly bot: mỗi bot một màn hình có khóa, ổ cắm màn hình riêng, cổng Chrome riêng có tường lửa, không dùng nhầm Chrome của bot khác"
 }

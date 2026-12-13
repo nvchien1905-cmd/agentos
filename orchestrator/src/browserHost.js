@@ -27,12 +27,42 @@ const httpDefault = (method, port, path) => new Promise((resolve) => {
   req.on('timeout', () => { req.destroy(); resolve({ status: 0, body: '' }); }); req.on('error', () => resolve({ status: 0, body: '' })); req.end();
 });
 const freePortDefault = () => new Promise((resolve, reject) => { const s = net.createServer(); s.on('error', reject); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => resolve(p)); }); });
+const portFreeDefault = (port) => new Promise((resolve) => { const s = net.createServer(); s.on('error', () => resolve(false)); s.listen(port, '127.0.0.1', () => s.close(() => resolve(true))); });
+// DẢI CỔNG CDP CỐ ĐỊNH của từng bot (bot quản lý = 0, bot phụ aN = N): deskd chặn bằng tường lửa để CHỈ tài khoản của bot đó nối được. PHẢI khớp desk/server.js cdpRange.
+const CDP_BASE = 29000, CDP_SPAN = 20;
+const cdpRange = (agentId) => { const n = /^a\d{1,3}$/.test(String(agentId || '')) ? Number(String(agentId).slice(1)) : 0; return [CDP_BASE + CDP_SPAN * n, CDP_BASE + CDP_SPAN * n + CDP_SPAN - 1]; };
+// Chrome đang nghe ở cổng này có ĐÚNG là Chrome của bot này không (cùng tài khoản hệ thống, đúng hồ sơ)? Chrome chết, cổng bị Chrome của bot khác chiếm
+// thì trước đây bot vẫn "dùng lại" cổng đó → điều khiển nhầm Chrome (Zalo) của bot khác. Đọc /proc (ai cũng đọc được dòng lệnh; uid ở /proc/<pid>/status).
+function ownsDefault(port, profile) {
+  if (process.platform !== 'linux') return true;
+  const me = typeof process.getuid === 'function' ? process.getuid() : -1;
+  let pids = []; try { pids = fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)); } catch (e) { return true; }
+  for (const pid of pids) {
+    let cmd = ''; try { cmd = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0').join(' '); } catch (e) { continue; }
+    if (!cmd.includes('--remote-debugging-port=' + port + ' ') && !cmd.endsWith('--remote-debugging-port=' + port)) continue;
+    if (/--type=/.test(cmd)) continue;
+    let uid = -2; try { const m = /^Uid:\s+(\d+)/m.exec(fs.readFileSync('/proc/' + pid + '/status', 'utf8')); uid = m ? Number(m[1]) : -2; } catch (e) { continue; }
+    if (uid !== me) return false;
+    return !profile || cmd.includes('--user-data-dir=' + profile + ' ') || cmd.endsWith('--user-data-dir=' + profile);
+  }
+  return false;                                                         // có thứ trả lời CDP ở cổng này nhưng không phải Chrome nào của mình
+}
 
 function createBrowserHost(o) {
   o = o || {};
   const chromeBin = o.chromeBin || '/usr/bin/google-chrome-stable', getDisplay = typeof o.display === 'function' ? o.display : () => o.display || ':99';
   const log = o.log || (() => {}), now = o.now || Date.now, stateFile = o.stateFile || '';
-  const httpReq = o.httpReq || httpDefault, probe = o.probe || probeDefault, listPages = o.listPages || listDefault, freePort = o.freePort || freePortDefault, closeTab = o.closeTab || closeDefault;
+  const httpReq = o.httpReq || httpDefault, probe0 = o.probe || probeDefault, listPages = o.listPages || listDefault, closeTab = o.closeTab || closeDefault;
+  const owns = o.owns || (o.probe ? (() => true) : ownsDefault), portFree = o.portFree || portFreeDefault;
+  // Chỉ coi là "Chrome của mình" khi cổng trả lời VÀ đúng tiến trình của mình (xem ownsDefault)
+  const probe = async (port, t, profile) => (await probe0(port, t)) && (await owns(port, profile));
+  const inUse = (port) => [...hosts.values()].some((h) => h.port === port);
+  const freePort = o.freePort || (o.portRange ? async () => {
+    const [lo, hi] = o.portRange;
+    for (let p = lo; p <= hi; p++) if (!inUse(p) && await portFree(p) && !(await probe0(p, 300))) return p;
+    log('trình duyệt dùng chung: hết cổng trong dải ' + lo + '-' + hi + ' — dùng cổng ngẫu nhiên (không được tường lửa bảo vệ)');
+    return freePortDefault();
+  } : freePortDefault);
   const spawn = o.spawn || ((cmd, args, opts) => { const c = cp.spawn(cmd, args, opts); c.on('error', () => {}); c.unref(); return c; });
   const kill = o.kill || ((pid, sig) => { try { process.kill(-pid, sig); } catch (e) { try { process.kill(pid, sig); } catch (e2) { /* đã thoát */ } } });
   const sleep = o.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
@@ -53,13 +83,18 @@ function createBrowserHost(o) {
     if (noSandbox) args.push('--no-sandbox');
     if (o.headless) args.push('--headless=new');                          // chỉ dùng khi thử nghiệm (không có màn hình)
     args.push('about:blank');
-    const child = spawn(chromeBin, args, { env: Object.assign({}, process.env, { DISPLAY: (h.display = getDisplay()) }), detached: true, stdio: 'ignore' });
+    const display = getDisplay();
+    if (!display) throw new Error('Chưa có màn hình cho Chrome của bot này (màn hình riêng của bot chưa dựng được) — không mở Chrome ở màn hình khác.');
+    const xauth = typeof o.xauth === 'function' ? o.xauth() : '';
+    const env = Object.assign({}, process.env, { DISPLAY: (h.display = display) }); if (xauth) env.XAUTHORITY = xauth;
+    const child = spawn(chromeBin, args, { env, detached: true, stdio: 'ignore' });
     h.pid = child && child.pid;
-    for (let t = 0; t < waitMs; t += 250) { if (await probe(h.port)) return true; await sleep(250); }
+    for (let t = 0; t < waitMs; t += 250) { if (await probe(h.port, undefined, h.profile)) return true; await sleep(250); }
     if (h.pid) kill(h.pid, 'SIGKILL');
     return false;
   }
   async function start(h) {
+    if (typeof o.beforeLaunch === 'function') await o.beforeLaunch(h.key);       // bot phụ: dựng/xin màn hình riêng TRƯỚC, lỗi thì không mở Chrome
     log('trình duyệt dùng chung "' + h.key + '": khởi động Chrome (cổng ' + h.port + ')');
     if (await launch(h, !!o.noSandbox)) return true;
     if (!o.noSandbox && await launch(h, true)) { log('trình duyệt dùng chung "' + h.key + '": phải chạy với --no-sandbox'); return true; }
@@ -77,11 +112,19 @@ function createBrowserHost(o) {
     let h = hosts.get(key);
     if (!h) { const st = loadState()[key]; if (st && st.port && st.profile === profile) { h = { key, port: st.port, profile, pid: st.pid, lastUse: now(), display: st.display || '' }; hosts.set(key, h); } }
     if (h && h.starting) { await h.starting; return endpoint(h.port); }
-    if (h && await probe(h.port)) { h.lastUse = now(); return endpoint(h.port); }
+    if (h && await probe(h.port, undefined, profile)) {
+      const out = o.portRange && (h.port < o.portRange[0] || h.port > o.portRange[1]);
+      if (!out) { h.lastUse = now(); return endpoint(h.port); }
+      log('trình duyệt dùng chung "' + key + '": Chrome đang ở cổng ' + h.port + ' ngoài dải được tường lửa bảo vệ — mở lại ở dải ' + o.portRange.join('-') + ' (giữ đăng nhập)');
+      await stop(key); h = null;
+    }
+    if (h && await probe0(h.port, 800)) log('trình duyệt dùng chung "' + key + '": cổng ' + h.port + ' đang là Chrome KHÁC (không phải của bot này) — không dùng, mở Chrome của bot ở cổng mới');
+    hosts.delete(key);
     const port = await freePort();
     h = { key, port, profile, pid: 0, lastUse: now(), starting: null };
     hosts.set(key, h);
-    h.starting = start(h).then((ok) => { h.starting = null; if (!ok) { hosts.delete(key); throw new Error('Không mở được Chrome dùng chung cho AI (hồ sơ ' + profile + '). Nếu trình duyệt của bot đang mở để đăng nhập thì đóng lại (/dong webbot) rồi thử lại.'); } saveState(); });
+    h.starting = start(h).then((ok) => { h.starting = null; if (!ok) { hosts.delete(key); throw new Error('Không mở được Chrome dùng chung cho AI (hồ sơ ' + profile + '). Nếu trình duyệt của bot đang mở để đăng nhập thì đóng lại (/dong webbot) rồi thử lại.'); } saveState(); },
+      (e) => { h.starting = null; hosts.delete(key); throw e; });
     await h.starting;
     return endpoint(h.port);
   }
@@ -134,7 +177,7 @@ function createBrowserHost(o) {
   async function relocate(key, profile) {
     const h = hosts.get(key) || (() => { const st = loadState()[key]; return st && st.port ? { key, port: st.port, display: st.display || '' } : null; })();
     if (!h || !(await probe(h.port, 800))) return false;
-    if (h.display && h.display === getDisplay()) return false;
+    if (!getDisplay() || (h.display && h.display === getDisplay())) return false;
     await stop(key); return true;                                      // dừng nhẹ nhàng (SIGTERM giữ đăng nhập); ensure() mở lại đúng màn hình
   }
   // Mở (hoặc đưa lên trước) một TAB trong Chrome của bot. KHÔNG bao giờ mở Chrome thứ hai: cùng một Chrome, cùng một hồ sơ.
@@ -165,4 +208,4 @@ function createBrowserHost(o) {
   return { ensure, stop, stopAll, reap, sweepBlank, status, endpoint, openTab, closeTabs, relocate };
 }
 
-module.exports = { createBrowserHost };
+module.exports = { createBrowserHost, cdpRange, ownsDefault };

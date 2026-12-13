@@ -1015,3 +1015,6 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Mật khẩu có chữ có dấu gõ bằng bộ gõ khác nhau (Unikey Windows / ibus Linux, gõ rồi dán) nhìn giống hệt nhưng khác byte (Unicode dựng sẵn NFC / tổ hợp NFD) → gpg báo "SAI MẬT KHẨU" dù gõ đúng. Đã tái hiện trên máy ảo: gói đặt "Chiến@2025" dạng NFD, gõ dạng NFC → bản cũ báo sai.
 - Khi Kiểm tra / Lấy dữ liệu (trang Cài đặt và trình hướng dẫn): tệp mật khẩu (0600, tự xóa) ghi kèm các cách viết NFC, NFD, bỏ khoảng trắng đầu/cuối; `agentos-chuyen-nha` thử lần lượt với kiem-tra.gpg, cách nào mở được thì dùng cho cả gói. Mật khẩu thật sự sai vẫn báo sai.
 - Trang Cài đặt chỉ chặn mật khẩu có dấu khi TẠO gói (không chặn khi mở gói cũ).
+
+## 2026.11.29.31 — Chuyển nhà: phân biệt sai mật khẩu với gói hỏng
+- Khi mở gói thất bại, in lý do thật của gpg (tiếng Anh) và kích thước kiem-tra.gpg; "Bad session key" → SAI MẬT KHẨU, lỗi khác (Invalid packet, thiếu dữ liệu…) → GÓI BỊ HỎNG (không phải do mật khẩu). Đã thử trên máy ảo cả 3 trường hợp: sai mật khẩu, tệp bị cắt cụt, đúng mật khẩu.

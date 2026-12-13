@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.30",
-  "file": "agentos-update-2026.11.29.30.tar.gz",
-  "size": 805219,
-  "sha256": "e52547acd33830647ffca4dbba486fae9b883157bfbceb7307ff1d012751bef3",
+  "version": "2026.11.29.31",
+  "file": "agentos-update-2026.11.29.31.tar.gz",
+  "size": 805486,
+  "sha256": "90abc583fd281b35b768c95a2ffee57c14c709de2b7a8f5b7771bb09cad1b067",
   "date": "2026-12-13",
-  "notes": "Mở gói chuyển nhà: tự thử các cách viết Unicode của cùng mật khẩu (sửa lỗi báo sai mật khẩu khi gõ đúng)"
+  "notes": "Chuyển nhà: báo rõ sai mật khẩu hay gói hỏng"
 }

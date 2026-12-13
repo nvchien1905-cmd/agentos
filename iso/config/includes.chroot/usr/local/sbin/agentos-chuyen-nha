@@ -154,7 +154,13 @@ read_manifest() { # in JSON; thoát nếu sai mật khẩu/gói hỏng
   local OUT=$1
   [ -f "$OUT/kiem-tra.gpg" ] || die "ổ này không có gói chuyển nhà (thiếu $SUB/kiem-tra.gpg)"
   [ -f "$OUT/HOAN-TAT" ] || die "gói trên ổ chưa xuất xong (không có tệp HOAN-TAT) — xuất lại ở máy cũ"
-  gpg_dec "$OUT/kiem-tra.gpg" 2>/dev/null || die "SAI MẬT KHẨU (hoặc gói bị hỏng)"
+  local ge; ge=$(mktemp); local out
+  if out=$(LC_ALL=C LANGUAGE= gpg_dec "$OUT/kiem-tra.gpg" 2>"$ge"); then rm -f "$ge"; printf '%s\n' "$out"; return 0; fi
+  # Phân biệt SAI MẬT KHẨU (gpg: "Bad session key") với GÓI HỎNG (gói tin lỗi, thiếu dữ liệu…): in lý do thật của gpg để chẩn đoán
+  local why; why=$(grep -v '^gpg: AES256' "$ge" | tr '\n' ' ' | cut -c1-240); rm -f "$ge"
+  echo "Chi tiết từ gpg: $why  (tệp kiem-tra.gpg: $(stat -c %s "$OUT/kiem-tra.gpg" 2>/dev/null) byte)" >&2
+  if printf '%s' "$why" | grep -qi 'bad session key\|bad passphrase'; then die "SAI MẬT KHẨU (mật khẩu không khớp với lúc tạo gói; hiếm khi: phần đầu tệp kiem-tra.gpg bị hỏng)"; fi
+  die "GÓI BỊ HỎNG hoặc không đọc được (không phải do mật khẩu): $why"
 }
 mf() { node -e 'try{const j=JSON.parse(require("fs").readFileSync(0,"utf8"));process.stdout.write(String(j[process.argv[1]]===undefined?"":j[process.argv[1]]))}catch(e){}' "$1"; }
 

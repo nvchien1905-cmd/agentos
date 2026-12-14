@@ -72,6 +72,26 @@ rm -f /usr/share/applications/agentos-kiotviet.desktop /usr/share/icons/hicolor/
     done
   done
 ) || true
+# Màn hình các bot trên nền (2026.11.29.33): tự chạy khi đăng nhập + mở ngay trong phiên đồ họa đang chạy (trừ người đã tắt bằng agentos-botwall --off).
+cat > /etc/xdg/autostart/agentos-botwall.desktop <<'EOA'
+[Desktop Entry]
+Type=Application
+Name=AgentOS - Man hinh cac bot tren nen
+Comment=Hien man hinh cua tat ca bot tren nen man hinh chinh
+Exec=/usr/local/bin/agentos-botwall --autostart
+Terminal=false
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=8
+EOA
+chmod 644 /etc/xdg/autostart/agentos-botwall.desktop
+(
+  for p in $(pgrep -x xfce4-session); do
+    u=$(ps -o user= -p "$p" | tr -d ' '); [ -n "$u" ] && [ "$u" != root ] || continue
+    envs=$(tr '\0' '\n' < "/proc/$p/environ" | grep -E '^(DISPLAY|XAUTHORITY|DBUS_SESSION_BUS_ADDRESS|HOME|XDG_RUNTIME_DIR)=' | tr '\n' ' ')
+    case "$envs" in *DISPLAY=*) ;; *) continue ;; esac
+    runuser -u "$u" -- env $envs setsid /usr/local/bin/agentos-botwall --autostart >/dev/null 2>&1 < /dev/null &
+  done
+) || true
 gtk-update-icon-cache -f /usr/share/icons/hicolor >/dev/null 2>&1 || true
 update-desktop-database /usr/share/applications >/dev/null 2>&1 || true
 # Theo yêu cầu chủ máy (04/11/2026): hủy việc định kỳ "[HOC-FACEBOOK-HUYEN-ANH]" (đọc tin Facebook) và việc đang chạy/chờ của nó. Thả tệp yêu cầu; bộ điều phối làm sau khi khởi động lại (control.js).

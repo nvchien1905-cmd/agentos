@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Tắt màn hình các bot trên nền
+Comment=Đóng màn hình các bot trên nền và không tự mở khi đăng nhập nữa
+Exec=/usr/local/bin/agentos-botwall --off
+Icon=video-display
+Terminal=false
+Categories=Settings;

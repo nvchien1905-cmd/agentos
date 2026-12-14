@@ -156,7 +156,13 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
 
   // ===== TRANG CHỦ: tường màn hình của TẤT CẢ bot (mỗi ô ~10 inch), lật trang bằng Trước/Tiếp nếu một khung không đủ =====
   // Chỉ nối VNC cho các ô đang hiện (đỡ tốn máy); đổi trang / rời Tổng quan thì ngắt hết.
-  var wall = { rfbs: [], page: 0, bots: [], per: 1, onResize: null };
+  var wall = { rfbs: [], page: 0, bots: [], per: 1, onResize: null, desk: /(^|[?&])wall=1(&|$)/.test(location.search), tw: 0 };
+  // CHẾ ĐỘ NỀN MÀN HÌNH (?wall=1, mở bằng agentos-botwall): chỉ có tường màn hình, xếp vừa khít cửa sổ, tự nối lại, tự thấy bot mới.
+  function deskFit(n, W, H) {                                          // chọn số cột cho ô to nhất; trả { cols, tw }
+    var best = { cols: 1, tw: 0 }, hdr = 52, gap = 8;               // hdr = dòng tên + nút + viền/đệm của ô
+    for (var c = 1; c <= n; c++) { var r = Math.ceil(n / c), tw = Math.min((W - gap * (c - 1)) / c, ((H - r * hdr - gap * (r - 1)) / r) * 1366 / 768); if (tw > best.tw) best = { cols: c, tw: Math.floor(tw) }; }
+    return best;
+  }
   function stopWall() {
     wall.rfbs.forEach(function (r) { try { r.disconnect(); } catch (e) { /* đã ngắt */ } }); wall.rfbs = [];
     if (wall.onResize) { window.removeEventListener('resize', wall.onResize); wall.onResize = null; }
@@ -166,6 +172,11 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     return new Promise(function (resolve) { var sc = document.createElement('script'); sc.src = '/novnc/novnc.min.js'; sc.onload = function () { resolve(true); }; sc.onerror = function () { resolve(false); }; document.head.appendChild(sc); });
   }
   function wallPer(box) {
+    if (wall.desk) {                                                   // nền màn hình: cố cho tất cả lên 1 trang, ô không nhỏ hơn ~280px
+      var W = window.innerWidth - 16, H = window.innerHeight - 16, n = wall.bots.length || 1, per = n;
+      while (per > 1 && deskFit(per, W, H - (per < n ? 40 : 0)).tw < 280) per--;
+      wall.tw = deskFit(per, W, H - (per < n ? 40 : 0)).tw; return per;
+    }
     var probe = document.createElement('div'); probe.style.cssText = 'position:absolute;visibility:hidden;width:22.1cm;height:12.4cm'; box.appendChild(probe);
     var tw = probe.offsetWidth || 835, th = (probe.offsetHeight || 470) + 46; box.removeChild(probe);
     var cols = Math.max(1, Math.floor((box.clientWidth + 12) / (tw + 12)));
@@ -174,7 +185,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
   }
   function wallTile(b) {
     var k = esc(b.key);
-    return '<div class="wtile" style="width:22.1cm;max-width:100%;border:1px solid #ccd;border-radius:10px;padding:6px;background:#fff">' +
+    return '<div class="wtile" style="' + (wall.desk ? 'width:' + wall.tw + 'px;border:1px solid #2c5878;border-radius:8px;padding:4px;background:#12324a;color:#dbe7f0' : 'width:22.1cm;max-width:100%;border:1px solid #ccd;border-radius:10px;padding:6px;background:#fff') + '">' +
       '<div class="row" style="margin:0 0 4px;gap:6px"><b class="grow">' + (b.main ? '⭐ ' : '') + esc(b.name) + (b.username ? ' <span class="mute">@' + esc(b.username) + '</span>' : '') + '</b>' +
       '<span class="mute" id="wst-' + k + '">Đang nối…</span><button class="b" id="wfs-' + k + '" title="Toàn màn hình">⛶</button></div>' +
       '<div id="wv-' + k + '" style="width:100%;aspect-ratio:1366/768;height:auto;min-height:120px;background:#222;border-radius:6px;overflow:hidden"></div></div>';
@@ -188,8 +199,9 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
       try {
         var rfb = new window.RFB(v, (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/agentscreen/ws?t=' + j.ticket, { wsProtocols: ['binary'] });
         rfb.scaleViewport = true; rfb.resizeSession = false; wall.rfbs.push(rfb);
+        if (wall.desk && b.main) rfb.viewOnly = true;                    // màn hình chính đang chiếu chính nó: chỉ xem, tránh tự điều khiển vòng lặp
         rfb.addEventListener('connect', function () { st.className = 'ok'; st.textContent = '● Trực tiếp'; });
-        rfb.addEventListener('disconnect', function () { st.className = 'mute'; st.innerHTML = '○ Mất kết nối <a href="#" id="wrc-' + esc(b.key) + '">nối lại</a>'; var a = el('wrc-' + b.key); if (a) a.onclick = function (e) { e.preventDefault(); v.innerHTML = ''; st.textContent = 'Đang nối…'; wallConnect(b); }; });
+        rfb.addEventListener('disconnect', function () { if (wall.desk) { st.className = 'mute'; st.textContent = '○ Đang nối lại…'; setTimeout(function () { var v2 = el('wv-' + b.key); if (v2 === v && wall.rfbs.indexOf(rfb) >= 0) { v.innerHTML = ''; wall.rfbs.splice(wall.rfbs.indexOf(rfb), 1); wallConnect(b); } }, 5000); return; } st.className = 'mute'; st.innerHTML = '○ Mất kết nối <a href="#" id="wrc-' + esc(b.key) + '">nối lại</a>'; var a = el('wrc-' + b.key); if (a) a.onclick = function (e) { e.preventDefault(); v.innerHTML = ''; st.textContent = 'Đang nối…'; wallConnect(b); }; });
       } catch (e) { st.className = 'bad'; st.textContent = 'Lỗi: ' + (e.message || e); }
     }).catch(function (e) { if (st) { st.className = 'bad'; st.textContent = e.message || String(e); } });
   }
@@ -201,7 +213,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     var pages = Math.max(1, Math.ceil(n / wall.per)); if (wall.page >= pages) wall.page = pages - 1;
     var shown = wall.bots.slice(wall.page * wall.per, wall.page * wall.per + wall.per);
     box.innerHTML = (pages > 1 ? '<div class="row" style="margin:0 0 8px"><button class="b" id="wprev"' + (wall.page ? '' : ' disabled') + '>◀ Trước</button><span class="mute">Trang ' + (wall.page + 1) + '/' + pages + ' · ' + n + ' bot</span><button class="b p" id="wnext"' + (wall.page < pages - 1 ? '' : ' disabled') + '>Tiếp ▶</button></div>' : '') +
-      '<div style="display:flex;flex-wrap:wrap;gap:12px">' + shown.map(wallTile).join('') + '</div>';
+      '<div style="display:flex;flex-wrap:wrap;gap:' + (wall.desk ? '8px;justify-content:center' : '12px') + '">' + shown.map(wallTile).join('') + '</div>';
     on('wprev', function () { if (wall.page) { wall.page--; wallRender(); } });
     on('wnext', function () { wall.page++; wallRender(); });
     loadRFB().then(function (ok) {
@@ -210,15 +222,22 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     });
   }
   function startWall() {
-    stopWall(); var box = el('wall'); if (!box) return;
+    stopWall(); wall.keys = null; var box = el('wall'); if (!box) return;
+    startWall.load(box);
+  }
+  startWall.refresh = function () { var box = el('wall'); if (box) startWall.load(box, true); };
+  startWall.load = function (box, again) {
+    if (again && wall.onResize) window.removeEventListener('resize', wall.onResize);
     api('GET', 'bots').then(function (r) {
       var list = []; if (r.main && r.main.configured) list.push(mainBot(r.main));
       (r.agents || []).forEach(function (a) { list.push(agentBot(a)); });
-      wall.bots = list; wallRender();
-      var t = null; wall.onResize = function () { clearTimeout(t); t = setTimeout(function () { var b2 = el('wall'); if (b2 && wallPer(b2) !== wall.per) wallRender(); }, 400); };
+      var keys = list.map(function (x) { return x.key; }).join(','), changed = keys !== wall.keys; wall.keys = keys;
+      wall.bots = list; if (changed || !wall.rfbs.length) wallRender();
+      if (wall.desk && !wall.poll) wall.poll = setInterval(function () { startWall.refresh(); }, 60000);
+      var t = null; wall.onResize = function () { clearTimeout(t); t = setTimeout(function () { var b2 = el('wall'); if (b2 && (wallPer(b2) !== wall.per || wall.desk)) wallRender(); }, 400); };
       window.addEventListener('resize', wall.onResize);
-    }).catch(function (e) { box.innerHTML = '<p class="bad">Không tải được danh sách bot: ' + esc(e.message || e) + '</p>'; });
-  }
+    }).catch(function (e) { if (!again) box.innerHTML = '<p class="bad">Không tải được danh sách bot: ' + esc(e.message || e) + '</p>'; });
+  };
 
   // ===== Màn hình riêng của bot (noVNC qua WebSocket của máy chủ Cài đặt) =====
   function openScreen(bot) {
@@ -1796,7 +1815,11 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     }
   };
   function render() { clearInterval(timer); stopWall(); (pages[cur] || pages.overview)(); }
-  nav(); render();
+  if (wall.desk) {                                                     // nền màn hình: không thanh bên, chỉ tường màn hình các bot
+    document.title = 'AgentOS-BotWall'; document.getElementById('nav').style.display = 'none';
+    document.body.style.background = '#0d2433'; main.style.padding = '8px'; main.style.overflow = 'hidden';
+    main.innerHTML = '<div id="wall" style="color:#dbe7f0"></div>'; startWall();
+  } else { nav(); render(); }
 })();
 // MÀN HÌNH KHÓA BẢN QUYỀN: hết hạn (quá ân hạn) → phủ kín trang, chỉ còn mã QR gia hạn (SePay). Trả tiền xong máy chủ cấp phép gia hạn, bot tự mở lại, màn hình này tự biến mất.
 (function () {

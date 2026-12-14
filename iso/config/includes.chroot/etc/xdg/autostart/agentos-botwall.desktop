@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=AgentOS - Man hinh cac bot tren nen
+Comment=Hien man hinh cua tat ca bot tren nen man hinh chinh
+Exec=/usr/local/bin/agentos-botwall --autostart
+Terminal=false
+X-GNOME-Autostart-enabled=true
+X-GNOME-Autostart-Delay=8

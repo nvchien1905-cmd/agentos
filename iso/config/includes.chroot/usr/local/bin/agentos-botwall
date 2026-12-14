@@ -1,0 +1,65 @@
+#!/bin/sh
+# MÀN HÌNH CÁC BOT TRÊN NỀN: hiện màn hình của tất cả bot (bot quản lý + bot phụ) ngay trên nền màn hình chính,
+# bên phải cột biểu tượng, nằm DƯỚI mọi cửa sổ khác, không có viền / không hiện trên thanh tác vụ.
+# Nội dung = trang Cài đặt ở chế độ ?wall=1 (noVNC, tự nối lại, tự thấy bot mới). Bấm vào ô bot phụ là điều khiển được.
+#   agentos-botwall              mở (và bật lại tự chạy khi đăng nhập)
+#   agentos-botwall --autostart  dùng trong tự chạy khi đăng nhập (bỏ qua nếu chủ máy đã tắt)
+#   agentos-botwall --off        đóng và không tự chạy nữa
+# Biến tùy chỉnh: AGENTOS_BOTWALL_LEFT (chừa cột biểu tượng, mặc định 230px), AGENTOS_BOTWALL_BOTTOM (chừa thanh tác vụ, mặc định 34px).
+[ -n "$DISPLAY" ] || exit 0
+PROFILE="$HOME/.config/agentos-botwall"; OFF="$HOME/.config/agentos-botwall.tat"
+case "${1:-}" in
+  --autostart) [ -f "$OFF" ] && exit 0 ;;
+  --off) touch "$OFF"; pkill -u "$(id -u)" -f -- "--user-data-dir=$PROFILE" 2>/dev/null; exit 0 ;;
+  *) rm -f "$OFF" ;;
+esac
+pgrep -u "$(id -u)" -f -- "--user-data-dir=$PROFILE" >/dev/null 2>&1 && exit 0      # đang chạy rồi
+URL='http://127.0.0.1:8089/?wall=1'
+BROWSER=/usr/bin/google-chrome-stable; [ -x "$BROWSER" ] || BROWSER=/usr/bin/chromium
+i=0; while [ $i -lt 60 ]; do curl -s -o /dev/null "$URL" && break; i=$((i+1)); sleep 2; done
+G=$(xdotool getdisplaygeometry 2>/dev/null); W=${G% *}; H=${G#* }
+case "$W$H" in *[!0-9]*|'') W=1366; H=768 ;; esac
+L=${AGENTOS_BOTWALL_LEFT:-230}; B=${AGENTOS_BOTWALL_BOTTOM:-34}
+WW=$((W - L)); WH=$((H - B))
+# --disable-gpu: giống agentos-settings (máy thật vẽ lỗi khi bật tăng tốc đồ họa)
+"$BROWSER" --app="$URL" --user-data-dir="$PROFILE" --password-store=basic --no-first-run --no-default-browser-check \
+  --disable-gpu --disable-gpu-compositing --lang=vi --window-position="$L,0" --window-size="$WW,$WH" >/dev/null 2>&1 &
+CH=$!
+WID=""; i=0
+while [ $i -lt 60 ] && [ -z "$WID" ]; do sleep 1; WID=$(xdotool search --onlyvisible --name '^AgentOS-BotWall$' 2>/dev/null | head -1); i=$((i+1)); done
+if [ -n "$WID" ]; then
+  # Bỏ viền + đặt chỗ bằng Gdk; trạng thái (dưới mọi cửa sổ, dính mọi màn hình làm việc, không hiện trên thanh tác vụ)
+  # gửi thẳng thông điệp _NET_WM_STATE qua libX11 (Gdk set_skip_taskbar_hint trên cửa sổ "ngoại" làm python sập).
+  python3 - "$WID" "$L" 0 "$WW" "$WH" <<'PY' || true
+import sys, ctypes, gi
+gi.require_version('Gtk', '3.0'); gi.require_version('Gdk', '3.0'); gi.require_version('GdkX11', '3.0')
+from gi.repository import Gtk, Gdk, GdkX11
+Gtk.init_check(sys.argv[:1])
+xid, x, y, w, h = (int(v) for v in sys.argv[1:6])
+win = GdkX11.X11Window.foreign_new_for_display(Gdk.Display.get_default(), xid)
+win.set_decorations(Gdk.WMDecoration(0))
+win.move_resize(x, y, w, h)
+Gdk.Display.get_default().flush()
+X = ctypes.cdll.LoadLibrary('libX11.so.6')
+X.XOpenDisplay.restype = ctypes.c_void_p; X.XOpenDisplay.argtypes = [ctypes.c_char_p]
+X.XInternAtom.restype = ctypes.c_ulong; X.XInternAtom.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_int]
+X.XDefaultRootWindow.restype = ctypes.c_ulong; X.XDefaultRootWindow.argtypes = [ctypes.c_void_p]
+X.XFlush.argtypes = [ctypes.c_void_p]
+class CM(ctypes.Structure):
+    _fields_ = [('type', ctypes.c_int), ('serial', ctypes.c_ulong), ('send_event', ctypes.c_int), ('display', ctypes.c_void_p),
+                ('window', ctypes.c_ulong), ('message_type', ctypes.c_ulong), ('format', ctypes.c_int), ('data', ctypes.c_long * 5)]
+class EV(ctypes.Union):
+    _fields_ = [('xclient', CM), ('pad', ctypes.c_long * 24)]
+X.XSendEvent.argtypes = [ctypes.c_void_p, ctypes.c_ulong, ctypes.c_int, ctypes.c_long, ctypes.POINTER(EV)]
+d = X.XOpenDisplay(None)
+if d:
+    A = lambda n: X.XInternAtom(d, n.encode(), 0)
+    for a1, a2 in (('_NET_WM_STATE_BELOW', '_NET_WM_STATE_STICKY'), ('_NET_WM_STATE_SKIP_TASKBAR', '_NET_WM_STATE_SKIP_PAGER')):
+        e = EV(); c = e.xclient
+        c.type = 33; c.send_event = 1; c.display = d; c.window = xid; c.message_type = A('_NET_WM_STATE'); c.format = 32
+        c.data[0] = 1; c.data[1] = A(a1); c.data[2] = A(a2); c.data[3] = 1
+        X.XSendEvent(d, X.XDefaultRootWindow(d), 0, (1 << 20) | (1 << 19), ctypes.byref(e))
+    X.XFlush(d)
+PY
+fi
+wait "$CH"

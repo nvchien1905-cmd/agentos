@@ -1022,3 +1022,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.29.32 — Gói chuyển nhà có mã kiểm tra từng tệp, đọc lại thật từ ổ
 - Khi xuất: ghi `kiem-tra.sha256` (mã băm kiem-tra.gpg và từng goi.part-*), bỏ bộ nhớ đệm (drop_caches) rồi mới đọc lại → kiểm tra trên dữ liệu THẬT của USB, không phải bản còn trong RAM (trước đây USB lỗi vẫn có thể báo "đã kiểm đọc lại được").
 - Khi kiểm tra / lấy dữ liệu: kiểm mã băm từng tệp TRƯỚC (không cần mật khẩu) → báo đúng tệp nào hỏng; rồi mới thử mật khẩu. Gói tạo bằng bản cũ (không có tệp mã băm) vẫn mở như trước.
+
+## 2026.11.29.33 — Màn hình các bot hiện ngay trên nền màn hình chính
+- `agentos-botwall` mở trang Cài đặt ở chế độ `?wall=1` (chỉ có tường màn hình các bot, xếp vừa khít, tự nối lại sau 5 giây, mỗi phút tự thấy bot mới) thành cửa sổ Chrome riêng bên phải cột biểu tượng; bỏ viền, luôn nằm dưới mọi cửa sổ, không hiện trên thanh tác vụ (Gdk gửi _NET_WM_STATE cho xfwm4).
+- Tự chạy khi đăng nhập (`/etc/xdg/autostart/agentos-botwall.desktop`, chỉ phiên đồ họa của chủ máy; màn hình ảo của bot chỉ chạy xfwm4 nên không bị). Tắt: menu "Tắt màn hình các bot trên nền" (`agentos-botwall --off`); mở lại: menu "Màn hình các bot (trên nền)".
+- Ô bot quản lý trên nền chỉ XEM (đang chiếu chính màn hình đó, tránh tự điều khiển vòng lặp); ô bot phụ bấm vào là điều khiển được.

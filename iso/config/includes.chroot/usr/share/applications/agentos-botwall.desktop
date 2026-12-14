@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Màn hình các bot (trên nền)
+Comment=Hiện màn hình của tất cả bot ngay trên nền màn hình chính. Tắt: chạy "agentos-botwall --off"
+Exec=/usr/local/bin/agentos-botwall
+Icon=video-display
+Terminal=false
+Categories=Settings;

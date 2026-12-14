@@ -1039,3 +1039,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Mục Bot Telegram: mỗi bot (quản lý và bot phụ) có ô "🔑 Đổi token / thay bằng bot Telegram khác". Token được kiểm thật với Telegram trước khi lưu; không cho trùng token bot quản lý hay một bot phụ khác.
 - Bot phụ: `agentctl update` nhận `token` → ghi lại /etc/agentos/agents/<id>.env, khởi động lại; thư mục, bộ nhớ, việc, cài đặt, quyền, Zalo, Chrome giữ nguyên; sổ agents.json cập nhật @tên bot mới (không lưu token).
 - Bot đổi sang bot Telegram KHÁC: mốc đọc tin (tg_offset) được đặt lại khi mã bot đổi (tg_bot_id), tránh bot mới bỏ qua mọi tin vì số thứ tự tin của mỗi bot Telegram là riêng.
+
+## 2026.11.29.37 — Mỗi bot một chuột riêng, chạy song song
+- Màn hình riêng của mỗi bot là một Xvfb + xfwm4 + con trỏ riêng (các bot vốn làm song song, deskd không khóa chung). x11vnc của bot nay chạy `-nocursorshape -cursorpos` → con trỏ CỦA BOT được vẽ vào hình, nhìn ô nào cũng thấy chuột của bot đó đang ở đâu; x11vnc bản cũ (không có -cursorpos) tự được bật lại.
+- Tường màn hình (trên nền và trong Cài đặt): mọi ô mặc định CHỈ XEM — rê chuột thật ngang qua không làm lệch chuột của bot đang làm việc. Bấm vào ô → điều khiển ô đó (viền xanh), rời chuột khỏi ô là tự thả. Cửa sổ "Mở to" của 1 bot vẫn điều khiển ngay.

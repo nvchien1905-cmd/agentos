@@ -156,7 +156,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
 
   // ===== TRANG CHỦ: tường màn hình của TẤT CẢ bot (mỗi ô ~10 inch), lật trang bằng Trước/Tiếp nếu một khung không đủ =====
   // Chỉ nối VNC cho các ô đang hiện (đỡ tốn máy); đổi trang / rời Tổng quan thì ngắt hết.
-  var wall = { rfbs: [], page: 0, bots: [], per: 1, onResize: null, desk: /(^|[?&])wall=1(&|$)/.test(location.search), tw: 0, only: (location.search.match(/[?&]bot=([a-z0-9]+)/) || [])[1] || '' };
+  var wall = { rfbs: [], ctl: {}, page: 0, bots: [], per: 1, onResize: null, desk: /(^|[?&])wall=1(&|$)/.test(location.search), tw: 0, only: (location.search.match(/[?&]bot=([a-z0-9]+)/) || [])[1] || '' };
   // Nền màn hình chỉ hiện bot PHỤ (bot quản lý là quản lý chung, không cần xem). ?wall=1&bot=aN = cửa sổ to của MỘT bot để thao tác.
   // CHẾ ĐỘ NỀN MÀN HÌNH (?wall=1, mở bằng agentos-botwall): chỉ có tường màn hình, xếp vừa khít cửa sổ, tự nối lại, tự thấy bot mới.
   function deskFit(n, W, H) {                                          // chọn số cột cho ô to nhất; trả { cols, tw }
@@ -165,7 +165,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     return best;
   }
   function stopWall() {
-    wall.rfbs.forEach(function (r) { try { r.disconnect(); } catch (e) { /* đã ngắt */ } }); wall.rfbs = [];
+    wall.rfbs.forEach(function (r) { try { r.disconnect(); } catch (e) { /* đã ngắt */ } }); wall.rfbs = []; wall.ctl = {};
     if (wall.onResize) { window.removeEventListener('resize', wall.onResize); wall.onResize = null; }
   }
   function loadRFB() {
@@ -191,7 +191,20 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     return '<div class="wtile" style="' + (wall.desk ? 'width:' + wall.tw + 'px;border:1px solid #2c5878;border-radius:8px;padding:4px;background:#12324a;color:#dbe7f0' : 'width:22.1cm;max-width:100%;border:1px solid #ccd;border-radius:10px;padding:6px;background:#fff') + '">' +
       '<div class="row" style="margin:0 0 4px;gap:6px"><b class="grow">' + (b.main ? '⭐ ' : '') + esc(b.name) + (b.username ? ' <span class="mute">@' + esc(b.username) + '</span>' : '') + '</b>' +
       '<span class="mute" id="wst-' + k + '">Đang nối…</span>' + (b.main ? '' : '<button class="b" id="wch-' + k + '" title="Mở Chrome trong màn hình của bot này">🌐 Chrome</button>') + '<button class="b" id="wfs-' + k + '" title="' + (wall.desk && !wall.only ? 'Mở to màn hình bot này để thao tác' : 'Toàn màn hình') + '">⛶' + (wall.desk && !wall.only ? ' Mở to' : '') + '</button>' + (wall.only ? '<button class="b" id="wcl-' + k + '" title="Đóng cửa sổ này">✕ Đóng</button>' : '') + '</div>' +
-      '<div id="wv-' + k + '" style="width:100%;aspect-ratio:1366/768;height:auto;min-height:120px;background:#222;border-radius:6px;overflow:hidden"></div></div>';
+      '<div style="position:relative"><div id="wv-' + k + '" style="width:100%;aspect-ratio:1366/768;height:auto;min-height:120px;background:#222;border-radius:6px;overflow:hidden"></div>' +
+      (wall.only || b.main ? '' : '<div id="wov-' + k + '" title="Bấm để điều khiển màn hình bot này" style="position:absolute;left:0;top:0;right:0;bottom:0;cursor:pointer;border-radius:6px;display:flex;align-items:flex-end;justify-content:center"><span class="wovh" style="margin:0 0 8px;padding:3px 10px;border-radius:12px;background:rgba(0,0,0,.55);color:#fff;font-size:12px;opacity:0;transition:opacity .2s">👁 Chỉ xem · bấm để điều khiển</span></div>') +
+      '</div></div>';
+  }
+  // MỖI Ô MỘT CHUỘT RIÊNG: mỗi bot có màn hình ảo + con trỏ riêng, làm việc song song. Chuột thật của anh chỉ vào màn hình bot khi anh BẤM vào ô đó
+  // (rời chuột khỏi ô là thả ra) → rê chuột ngang qua các ô không làm lệch chuột của bot đang làm việc.
+  function wallHold(key, on) {
+    Object.keys(wall.ctl).forEach(function (k2) {
+      var c = wall.ctl[k2], take = on && k2 === key; if (!c) return;
+      try { c.rfb.viewOnly = !take; } catch (e) { /* đã ngắt */ }
+      var ov = el('wov-' + k2); if (ov) ov.style.display = take ? 'none' : 'flex';
+      var t = el('wv-' + k2); if (t) t.style.outline = take ? '3px solid #2ecc71' : '';
+      if (take) try { c.rfb.focus(); } catch (e) { /* */ }
+    });
   }
   function wallConnect(b) {
     var st = el('wst-' + b.key), v = el('wv-' + b.key); if (!v) return;
@@ -220,6 +233,15 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
         var rfb = new window.RFB(v, (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/agentscreen/ws?t=' + j.ticket, { wsProtocols: ['binary'] });
         rfb.scaleViewport = true; rfb.resizeSession = false; wall.rfbs.push(rfb);
         if (wall.desk && b.main) rfb.viewOnly = true;                    // màn hình chính đang chiếu chính nó: chỉ xem, tránh tự điều khiển vòng lặp
+        var ov = el('wov-' + b.key);
+        if (ov) {                                                        // ô trên tường: mặc định chỉ xem, bấm mới điều khiển, rời ô là thả
+          rfb.viewOnly = true; wall.ctl[b.key] = { rfb: rfb };
+          var hint = ov.querySelector('.wovh');
+          ov.onmouseenter = function () { if (hint) hint.style.opacity = '1'; };
+          ov.onmouseleave = function () { if (hint) hint.style.opacity = '0'; };
+          ov.onclick = function () { wallHold(b.key, true); };
+          var tile = v.parentNode; tile.onmouseleave = function () { if (wall.ctl[b.key] && !wall.ctl[b.key].rfb.viewOnly) wallHold(b.key, false); };
+        }
         rfb.addEventListener('connect', function () { st.className = 'ok'; st.textContent = '● Trực tiếp'; });
         rfb.addEventListener('disconnect', function () { if (wall.desk) { st.className = 'mute'; st.textContent = '○ Đang nối lại…'; setTimeout(function () { var v2 = el('wv-' + b.key); if (v2 === v && wall.rfbs.indexOf(rfb) >= 0) { v.innerHTML = ''; wall.rfbs.splice(wall.rfbs.indexOf(rfb), 1); wallConnect(b); } }, 5000); return; } st.className = 'mute'; st.innerHTML = '○ Mất kết nối <a href="#" id="wrc-' + esc(b.key) + '">nối lại</a>'; var a = el('wrc-' + b.key); if (a) a.onclick = function (e) { e.preventDefault(); v.innerHTML = ''; st.textContent = 'Đang nối…'; wallConnect(b); }; });
       } catch (e) { st.className = 'bad'; st.textContent = 'Lỗi: ' + (e.message || e); }
@@ -227,7 +249,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
   }
   function wallRender() {
     var box = el('wall'); if (!box) return;
-    wall.rfbs.forEach(function (r) { try { r.disconnect(); } catch (e) { /* đã ngắt */ } }); wall.rfbs = [];
+    wall.rfbs.forEach(function (r) { try { r.disconnect(); } catch (e) { /* đã ngắt */ } }); wall.rfbs = []; wall.ctl = {};
     var n = wall.bots.length; if (!n) { box.innerHTML = '<p class="mute">' + (wall.desk ? 'Chưa có bot phụ nào (thêm bot ở Cài đặt → Bot Telegram).' : 'Chưa có bot nào. Thêm bot ở mục Bot Telegram.') + '</p>'; return; }
     wall.per = wallPer(box);
     var pages = Math.max(1, Math.ceil(n / wall.per)); if (wall.page >= pages) wall.page = pages - 1;

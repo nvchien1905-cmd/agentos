@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.36",
-  "file": "agentos-update-2026.11.29.36.tar.gz",
-  "size": 811179,
-  "sha256": "8923cf4aabd6cde93c14e51f066579e38e4555b652814986c92d78db2f1692df",
+  "version": "2026.11.29.37",
+  "file": "agentos-update-2026.11.29.37.tar.gz",
+  "size": 811924,
+  "sha256": "bc689f915547c61645b4963205376122611370533bf9a81e7cbbaf876f1735b4",
   "date": "2026-12-14",
-  "notes": "Đổi token hoặc thay bot Telegram khác, giữ nguyên dữ liệu"
+  "notes": "Mỗi bot một chuột riêng, thấy con trỏ của bot; ô chỉ xem cho tới khi bấm"
 }

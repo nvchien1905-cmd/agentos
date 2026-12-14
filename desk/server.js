@@ -580,8 +580,10 @@ function createDesk(o) {
       if (!AGENT_RE.test(id)) return fail('Mã bot không hợp lệ.');
       const s = await ensureAgentScreen(id);
       const port = AS.vncBase + s.n;
+      // x11vnc của bản cũ (chưa vẽ con trỏ của bot) → tắt để bật lại đúng kiểu mới
+      if ((await alive(s.user, 'x11vnc')) && (await run('pgrep', ['-u', s.user, '-f', 'x11vnc .*-cursorpos'], { timeoutMs: 5000 })).code !== 0) await run('pkill', ['-KILL', '-x', 'x11vnc', '-u', s.user], { timeoutMs: 8000 });
       if (!(await alive(s.user, 'x11vnc'))) {
-        detach('runuser', ['-u', s.user, '--', 'x11vnc', '-display', s.display, ...(s.xauth ? ['-auth', s.xauth] : []), '-localhost', '-nopw', '-forever', '-shared', '-noxdamage', '-rfbport', String(port)], process.env);
+        detach('runuser', ['-u', s.user, '--', 'x11vnc', '-display', s.display, ...(s.xauth ? ['-auth', s.xauth] : []), '-localhost', '-nopw', '-forever', '-shared', '-noxdamage', '-nocursorshape', '-cursorpos', '-rfbport', String(port)], process.env);   // vẽ CON TRỎ CỦA BOT vào hình: thấy chuột riêng của từng bot đang làm gì
         await sleepMs(o.wmWaitMs === undefined ? 800 : o.wmWaitMs);
       }
       const wm = await alive(s.user, 'xfwm4'); let wmLog = '';

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.32",
-  "file": "agentos-update-2026.11.29.32.tar.gz",
-  "size": 805932,
-  "sha256": "ec4dd368bcd70622e827d318cf5965beddf1c3feac83d999ad1f0f5b9c5278a1",
-  "date": "2026-12-13",
-  "notes": "Chuyển nhà: mã kiểm tra từng tệp, đọc lại thật từ ổ, báo đúng tệp hỏng"
+  "version": "2026.11.29.33",
+  "file": "agentos-update-2026.11.29.33.tar.gz",
+  "size": 809155,
+  "sha256": "2bf484598131b041d3b2a55fd94f0294ba5e5d594593ca6e866e29a8038f3745",
+  "date": "2026-12-14",
+  "notes": "Màn hình các bot hiện ngay trên nền màn hình chính"
 }

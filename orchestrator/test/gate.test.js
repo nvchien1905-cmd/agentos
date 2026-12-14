@@ -197,6 +197,19 @@ async function gateSetup(policy, extra) {
 }
 const answerLast = async (G, idx, n) => { await tick(); return G.approvals.answer(G.asked[idx].buttons[0][n].data, 1); };
 
+test('gate: việc Zalo hệ thống tạo mở lại chat.zalo.me sau khi đã đọc trang thì không hỏi; trang lạ vẫn hỏi', async () => {
+  const G = await gateSetup({ askNewOrigin: true });
+  try {
+    const job = { id: 21, chat_id: '1', prompt: '[ZALO-GỬI] Dùng trình duyệt vào https://chat.zalo.me' };
+    G.gate.begin(job, { policy: { askNewOrigin: true } });
+    assert.equal((await G.call({ jobId: 21, tool: 'mcp__browser__browser_snapshot', input: {} })).body.behavior, 'allow');
+    assert.equal((await G.call({ jobId: 21, tool: 'mcp__browser__browser_navigate', input: { url: 'https://chat.zalo.me/' } })).body.behavior, 'allow');
+    const p = G.call({ jobId: 21, tool: 'mcp__browser__browser_navigate', input: { url: 'https://evil.example/' } });
+    await tick(); assert.equal(G.asked.length, 1, 'trang lạ vẫn hỏi chủ máy');
+    await G.approvals.answer(G.asked[0].buttons[0][G.asked[0].buttons[0].length - 1].data, 1); await p;
+  } finally { await G.gate.close(); }
+});
+
 test('gate: cần đúng token; việc lạ bị từ chối; policy cấm; tự cho phép; hỏi rồi cho phép/từ chối', async () => {
   const G = await gateSetup({ allowExec: ['^pwd$'] });
   try {

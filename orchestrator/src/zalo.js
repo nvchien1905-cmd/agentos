@@ -18,13 +18,16 @@ const MAX_READ = 25;
 const BROWSER_INTERACT = /^mcp__browser__browser_(click|type|press_key|fill_form|hover)$/;
 const MAX_INTERACT = 60;
 const GRANT_MS = 10 * 60000;
-const SENSITIVE_OUT = /(mật khẩu|mat khau|password|passcode|\botp\b|mã xác (minh|thực|nhận)|ma xac (minh|thuc|nhan)|\bcvv\b|số thẻ|so the|thẻ tín dụng|the tin dung)/i;
+// Tin nhạy cảm: OTP / mã xác minh / số thẻ LUÔN chờ chủ máy duyệt. Riêng chữ "mật khẩu" (vd. mật khẩu mở file gửi đồng nghiệp) chủ máy được tự cho bot gửi: /zalo matkhau bat (pwAuto, mặc định tắt).
+const SECRET_HARD = /(\botp\b|mã xác (minh|thực|nhận)|ma xac (minh|thuc|nhan)|\bcvv\b|số thẻ|so the|thẻ tín dụng|the tin dung)/i;
+const SECRET_PW = /(mật khẩu|mat khau|password|passcode)/i;
+const SENSITIVE_OUT = { test: (s) => SECRET_HARD.test(s) || SECRET_PW.test(s) };
 const clip = (s, n) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 const cleanName = (s) => String(s || '').replace(/[\r\n"“”`\\|]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
 const hhmm = (d) => d.getHours() * 60 + d.getMinutes();
 const fmtHour = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const parseHour = (s) => { const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(String(s || '').trim()); return m && Number(m[1]) <= 24 ? Number(m[1]) * 60 + Number(m[2] || 0) : null; };
-const defaults = () => ({ enabled: false, mode: 'tudong', autoMig: 2, account: '', seenAccount: '', seenAt: 0, block: [], from: 420, to: 1320, perHour: 12, perDay: 80, minGap: 30, maxGap: 90, instructions: '', history: [], grants: [], pending: [], since: 0, watch: false, watchEvery: 120, watchAct: 'ai', watchMaxAi: 6, watchSeen: {} });
+const defaults = () => ({ enabled: false, mode: 'tudong', autoMig: 2, account: '', seenAccount: '', seenAt: 0, block: [], from: 420, to: 1320, perHour: 12, perDay: 80, minGap: 30, maxGap: 90, instructions: '', history: [], grants: [], pending: [], pwAuto: false, since: 0, watch: false, watchEvery: 120, watchAct: 'ai', watchMaxAi: 6, watchSeen: {} });
 
 // Đọc/ghi tệp cấu hình dùng chung giữa bộ điều phối và desk-mcp (hai tiến trình): ghi nguyên tử.
 function makeStore(file, now) {
@@ -53,7 +56,8 @@ function decide(c, to, text, t, opts) {
   if (lastD >= c.perDay) return { ok: false, reason: 'Đã gửi ' + lastD + ' tin trong 24 giờ qua (hạn mức ' + c.perDay + '/ngày). Dừng.' };
   const last = hist.length ? hist[hist.length - 1].at : 0, gap = c.minGap * 1000;
   if (last && t - last < gap) return { ok: false, reason: 'Vừa gửi tin trước ' + Math.round((t - last) / 1000) + ' giây. Người thật không nhắn dồn dập: chờ thêm rồi hỏi lại.', retryInSec: Math.ceil((gap - (t - last)) / 1000) };
-  if (!opts.byOwner && SENSITIVE_OUT.test(text)) return { ok: false, needApproval: true, reason: 'Nội dung có mật khẩu/OTP/số thẻ — cần chủ máy duyệt, không tự gửi.' };
+  if (!opts.byOwner && SECRET_HARD.test(text)) return { ok: false, needApproval: true, reason: 'Nội dung có OTP/mã xác minh/số thẻ — cần chủ máy duyệt, không tự gửi.' };
+  if (!opts.byOwner && !c.pwAuto && SECRET_PW.test(text)) return { ok: false, needApproval: true, reason: 'Nội dung có mật khẩu — cần chủ máy duyệt, không tự gửi (chủ máy cho tự gửi: /zalo matkhau bat).' };
   if (!opts.byOwner && c.mode !== 'tudong') return { ok: false, needApproval: true, reason: 'Chế độ NHÁP: chủ máy phải bấm ✅ mới gửi.' };
   return { ok: true };
 }
@@ -167,7 +171,8 @@ function createZalo(o) {
     const h = (c.history || []).filter((x) => t - x.at < 3600000).length, d = (c.history || []).filter((x) => t - x.at < 86400000).length;
     return '💬 Trợ lý Zalo cá nhân (Chrome): ' + (c.enabled ? '🟢 BẬT' : '⚪ TẮT') + '\nChế độ: ' + modeText(c) + '\nKhung giờ: ' + fmtHour(c.from) + '–' + fmtHour(c.to) + ' · hạn mức ' + c.perHour + ' tin/giờ, ' + c.perDay + ' tin/ngày (đã gửi ' + h + '/giờ, ' + d + '/24h) · cách nhau tối thiểu ' + c.minGap + ' giây\n' +
       'Chặn: ' + ((c.block || []).join(', ') || '(trống)') + '\n' + (c.instructions ? 'Chỉ dẫn: ' + clip(c.instructions, 200) + '\n' : '') +
-      watchLine(c) + '\nLệnh: /zalo bat · tat · dangnhap · tudong · nhap · canh bat|tat|chibao|<giây> · gui <nơi nhận> | <nội dung> · chan <tên> · bochan <tên> · gioihan <giờ> [ngày] · nhip <giây> · gio 7-22 · chidan <nội dung> · nhatky';
+      '🔑 Tin có chữ "mật khẩu": ' + (c.pwAuto ? 'TỰ GỬI (tắt: /zalo matkhau tat)' : 'chờ anh duyệt (cho tự gửi: /zalo matkhau bat)') + ' · OTP/mã xác minh/số thẻ luôn chờ duyệt\n' +
+      watchLine(c) + '\nLệnh: /zalo bat · tat · dangnhap · tudong · nhap · matkhau bat|tat · canh bat|tat|chibao|<giây> · gui <nơi nhận> | <nội dung> · chan <tên> · bochan <tên> · gioihan <giờ> [ngày] · nhip <giây> · gio 7-22 · chidan <nội dung> · nhatky';
   }
   function command(arg, ctx) {
     const t = String(arg || '').trim(); const m = /^(\S+)\s*([\s\S]*)$/.exec(t); if (!m) return status();
@@ -178,7 +183,13 @@ function createZalo(o) {
         'Bước tiếp: /zalo dangnhap (đăng nhập Zalo Web của bot này một lần, em gửi ảnh mã QR). Mặc định chế độ TỰ ĐỘNG; muốn tự duyệt từng tin: /zalo nhap.\nBây giờ anh chỉ cần nhắn bình thường: "nhắn nhóm Phương Đình: …", "trả lời tin Zalo mới giúp anh".';
     }
     if (sub === 'tat') { st.mut((c) => { c.enabled = false; c.grants = []; }); return '⚪ Đã TẮT trợ lý Zalo; mọi phiếu gửi đang chờ bị hủy.'; }
-    if (sub === 'tudong') { st.mut((c) => { c.mode = 'tudong'; }); return '🤖 Chế độ TỰ ĐỘNG: AI tự soạn và tự gửi (vẫn theo hạn mức, khung giờ, danh sách chặn; tin có mật khẩu/OTP/số thẻ chờ anh duyệt). Quay lại nháp: /zalo nhap.' + (st.load().enabled ? '' : '\n(Trợ lý đang TẮT — bật bằng /zalo bat.)'); }
+    if (sub === 'tudong') { st.mut((c) => { c.mode = 'tudong'; }); return '🤖 Chế độ TỰ ĐỘNG: AI tự soạn và tự gửi (vẫn theo hạn mức, khung giờ, danh sách chặn; tin có OTP/số thẻ' + (st.load().pwAuto ? '' : '/mật khẩu') + ' chờ anh duyệt). Quay lại nháp: /zalo nhap.' + (st.load().enabled ? '' : '\n(Trợ lý đang TẮT — bật bằng /zalo bat.)'); }
+    if (sub === 'matkhau') {
+      const w = noAccent(rest);
+      if (w === 'bat') { st.mut((c) => { c.pwAuto = true; }); return '🔑 Đã cho bot TỰ GỬI tin Zalo có chữ "mật khẩu" (vd. mật khẩu mở file) mà không chờ anh duyệt.\n⚠️ Rủi ro: nếu ai đó trên Zalo khéo hỏi, AI có thể gửi mật khẩu cho họ. Tin có OTP/mã xác minh/số thẻ vẫn luôn chờ anh duyệt. Tắt lại: /zalo matkhau tat.'; }
+      if (w === 'tat') { st.mut((c) => { c.pwAuto = false; }); return '🔒 Tin Zalo có chữ "mật khẩu" lại chờ anh bấm ✅ duyệt trước khi gửi.'; }
+      return '🔑 Tin có chữ "mật khẩu": ' + (st.load().pwAuto ? 'đang TỰ GỬI' : 'đang chờ anh duyệt') + '.\nCách dùng: /zalo matkhau bat (cho tự gửi) · /zalo matkhau tat (chờ duyệt).';
+    }
     if (sub === 'nhap') { st.mut((c) => { c.mode = 'nhap'; }); return '✍️ Chế độ NHÁP: AI soạn, anh bấm ✅ mới gửi.'; }
     if (sub === 'chan' || sub === 'bochan') {
       const nm = cleanName(rest); if (!nm) return 'Cách dùng: /zalo ' + sub + ' <tên người/nhóm>';

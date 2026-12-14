@@ -8,6 +8,13 @@ const { classify: classifyCmd } = require('./cmdTool');
 // --permission-prompt-tool) trước mỗi lần dùng công cụ chưa được cho phép sẵn.
 //   POST /gate  header x-gate-token  body {jobId, tool, input}  ->  {behavior:'allow',updatedInput} | {behavior:'deny',message}
 const HUMAN_WAIT_MS = 12 * 60 * 1000;
+// Việc Zalo/Facebook do hệ thống tạo (đọc/gửi tin) LUÔN làm trên trang của chính dịch vụ đó: coi các trang này là "đã ghé" ngay từ đầu,
+// để bước mở lại chat.zalo.me sau khi đã đọc trang không bắt chủ máy bấm "Cho phép" (trang lạ khác vẫn hỏi như cũ).
+const HOME_ORIGINS = [
+  [/^\[ZALO-/, ['https://chat.zalo.me', 'https://id.zalo.me', 'https://zalo.me']],
+  [/^\[FACEBOOK-/, ['https://www.messenger.com', 'https://www.facebook.com', 'https://m.facebook.com']],
+];
+function homeOrigins(job) { const p = String((job && job.prompt) || ''); const hit = HOME_ORIGINS.find(([re]) => re.test(p)); return hit ? hit[1] : []; }
 function createGate({ db, approvals, workdir, log, extraDirs, dirsFor, autoAllow, kiotviet: kv, perms, sub, journal, cmd, noAsk }) {
   log = log || (() => {});
   const token = crypto.randomBytes(24).toString('hex');
@@ -149,7 +156,7 @@ function createGate({ db, approvals, workdir, log, extraDirs, dirsFor, autoAllow
     evaluate,
     // Gọi trước khi chạy engine / sau khi xong. `profile.policy` là chính sách của bộ công cụ.
     // dirsFor(job): thư mục được đọc/ghi riêng cho việc này (việc trong DỰ ÁN chỉ được làm trong thư mục dự án); trả null = dùng chung extraDirs
-    begin(job, profile, opts) { jobs.set(job.id, { job, extraDirs: dirsFor ? dirsFor(job) : null, guard: !!(opts && opts.guard), journalOnly: !!(opts && opts.journalOnly), policy: profile.policy || {}, state: { tainted: false, allowed: new Set(), origins: new Set() } }); },
+    begin(job, profile, opts) { jobs.set(job.id, { job, extraDirs: dirsFor ? dirsFor(job) : null, guard: !!(opts && opts.guard), journalOnly: !!(opts && opts.journalOnly), policy: profile.policy || {}, state: { tainted: false, allowed: new Set(), origins: new Set(homeOrigins(job)) } }); },
     end(jobId) { jobs.delete(jobId); if (approvals) approvals.cancelJob(jobId); },
     state(jobId) { const e = jobs.get(jobId); return e ? e.state : null; },
     listen(port) {

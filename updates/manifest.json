@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.44",
-  "file": "agentos-update-2026.11.29.44.tar.gz",
-  "size": 818965,
-  "sha256": "626f39f62954318cb7bb403754c4ab299a103f5bb02f650524d4d18c345618b9",
+  "version": "2026.11.29.45",
+  "file": "agentos-update-2026.11.29.45.tar.gz",
+  "size": 821197,
+  "sha256": "0a6d5860af012127f88f69a2b6ddd96abe111d0862a4a689aa6c24f7bcfdcf07",
   "date": "2026-12-14",
-  "notes": "Dán token bằng điện thoại (quét mã QR)"
+  "notes": "Zalo tự gửi không hỏi Xem web; /zalo matkhau bat; tự chỉnh giờ máy"
 }

@@ -56,6 +56,18 @@ test('zalo: hạn mức ngày; nội dung mật khẩu/OTP/số thẻ không t�
   assert.equal(decide(c, 'A', 'mật khẩu wifi', t, { byOwner: true }).ok, true, 'chủ máy tự ra lệnh thì được');
 });
 
+test('zalo: /zalo matkhau bat cho tự gửi tin có "mật khẩu", OTP/số thẻ vẫn chờ duyệt', () => {
+  const c = Object.assign(defaults(), { enabled: true, mode: 'tudong', perHour: 100, perDay: 100, minGap: 5, pwAuto: true });
+  const t = at(10, 0);
+  assert.equal(decide(c, 'A', 'Em gửi anh mật khẩu mở file sao kê: 123', t).ok, true);
+  for (const bad of ['mã OTP là 4821', 'số thẻ 4111', 'mật khẩu 1 và mã xác minh 99']) assert.equal(decide(c, 'A', bad, t).needApproval, true, bad);
+  const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'zl-')), 'zalo.json');
+  const z = createZalo({ file: f });
+  assert.match(z.command('matkhau'), /chờ anh duyệt/);
+  assert.match(z.command('matkhau bat'), /TỰ GỬI/); assert.equal(z.load().pwAuto, true);
+  assert.match(z.command('matkhau tat'), /chờ anh bấm/); assert.equal(z.load().pwAuto, false);
+});
+
 test('zalo: nháp → thẻ có nút; ✅ cấp phiếu + tạo việc gửi gõ chậm; bấm đúp không gửi hai lần; ❌ bỏ', async () => {
   const { z, asks, jobs, adv } = mk(); z.command('bat nhap');
   assert.match(z.request('Nhóm A', 'Chào cả nhà'), /CHỜ CHỦ DUYỆT.*nháp #1/);

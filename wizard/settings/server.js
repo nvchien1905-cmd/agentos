@@ -1366,5 +1366,6 @@ module.exports = { createSettings, peerUid, sudoUids, CATALOG, SERVICES };
 if (require.main === module) {
   const s = createSettings({});
   s.listen().then((p) => console.log('Cài đặt AgentOS nghe ở 127.0.0.1:' + p));
+  if (process.getuid && process.getuid() === 0) require('../lib/timesync').createTimeSync({}).start();     // máy không có NTP: tự chỉnh giờ theo giờ chuẩn trên mạng
   const stop = () => s.close().then(() => process.exit(0)); process.on('SIGTERM', stop); process.on('SIGINT', stop);
 }

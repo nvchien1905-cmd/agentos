@@ -1069,3 +1069,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.29.44 — Dán token bằng điện thoại (quét mã QR)
 - Thẻ bot → "📱 Dán bằng điện thoại": máy mở TẠM cổng 8090 trên mạng nội bộ/Tailscale với đường dẫn ngẫu nhiên 128 bit, dùng một lần, hết hạn 10 phút, sai 5 lần thì đóng; hiện mã QR. Điện thoại cùng Wi-Fi quét → trang có ô dán token (dán cả tin @BotFather được) → máy kiểm tra với Telegram và đổi token như nút thường. Xong/hủy/hết hạn là đóng cổng ngay.
 - Lưu ý: trang là http trong mạng nội bộ (không mã hoá) — chỉ dùng trên Wi-Fi tin cậy hoặc qua Tailscale.
+
+## 2026.11.29.45 — Zalo tự gửi trơn tru hơn, tự chỉnh giờ máy
+- Việc đọc/gửi Zalo (và Facebook) do hệ thống tạo coi chat.zalo.me / id.zalo.me / zalo.me (messenger.com, facebook.com) là trang "nhà" ngay từ đầu: mở lại Zalo sau khi đã đọc trang không còn hỏi "Xem web". Trang lạ khác vẫn hỏi như cũ.
+- Tin Zalo có chữ "mật khẩu": mặc định vẫn chờ chủ máy duyệt; chủ máy tự cho bot gửi bằng `/zalo matkhau bat` (tắt: `/zalo matkhau tat`). Tin có OTP / mã xác minh / số thẻ / CVV LUÔN chờ duyệt, không có công tắc.
+- Giờ máy: AgentOS không có dịch vụ NTP nên máy có đồng hồ phần cứng sai thì sai mãi (chienx79 nhanh 7 tiếng). Dịch vụ Cài đặt (root) hỏi giờ qua tiêu đề Date của google/cloudflare/microsoft/zalo (HTTPS) 15 giây sau khi chạy và mỗi 3 giờ; ≥ 2 nguồn khớp và lệch > 60 giây thì `date -u -s` + `hwclock --systohc --utc`.

@@ -1027,3 +1027,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - `agentos-botwall` mở trang Cài đặt ở chế độ `?wall=1` (chỉ có tường màn hình các bot, xếp vừa khít, tự nối lại sau 5 giây, mỗi phút tự thấy bot mới) thành cửa sổ Chrome riêng bên phải cột biểu tượng; bỏ viền, luôn nằm dưới mọi cửa sổ, không hiện trên thanh tác vụ (Gdk gửi _NET_WM_STATE cho xfwm4).
 - Tự chạy khi đăng nhập (`/etc/xdg/autostart/agentos-botwall.desktop`, chỉ phiên đồ họa của chủ máy; màn hình ảo của bot chỉ chạy xfwm4 nên không bị). Tắt: menu "Tắt màn hình các bot trên nền" (`agentos-botwall --off`); mở lại: menu "Màn hình các bot (trên nền)".
 - Ô bot quản lý trên nền chỉ XEM (đang chiếu chính màn hình đó, tránh tự điều khiển vòng lặp); ô bot phụ bấm vào là điều khiển được.
+
+## 2026.11.29.34 — Nền màn hình chỉ hiện bot phụ, nút "⛶ Mở to" từng bot
+- Tường màn hình trên nền (`?wall=1`) bỏ bot quản lý (quản lý chung, không cần xem), chỉ còn các bot phụ.
+- Nút "⛶ Mở to" trên mỗi ô mở cửa sổ riêng của bot đó (`?wall=1&bot=aN`) bằng cả màn hình, nằm TRÊN các cửa sổ khác để thao tác; trong cửa sổ đó có ⛶ (toàn màn hình thật) và ✕ Đóng.

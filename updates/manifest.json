@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.33",
-  "file": "agentos-update-2026.11.29.33.tar.gz",
-  "size": 809155,
-  "sha256": "2bf484598131b041d3b2a55fd94f0294ba5e5d594593ca6e866e29a8038f3745",
+  "version": "2026.11.29.34",
+  "file": "agentos-update-2026.11.29.34.tar.gz",
+  "size": 809880,
+  "sha256": "85af8822c90dc2b3fc9d404c72ec4e8784aff360d13c62a210898eba8a407340",
   "date": "2026-12-14",
-  "notes": "Màn hình các bot hiện ngay trên nền màn hình chính"
+  "notes": "Nền màn hình chỉ hiện bot phụ, nút Mở to từng bot"
 }

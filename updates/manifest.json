@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.39",
-  "file": "agentos-update-2026.11.29.39.tar.gz",
-  "size": 813102,
-  "sha256": "7c1ffa9f77f3735d43e5783e1216c200bf364426c7b90060caf1b61d16061b84",
+  "version": "2026.11.29.40",
+  "file": "agentos-update-2026.11.29.40.tar.gz",
+  "size": 813304,
+  "sha256": "330d14fc29bb744743c638f56aa37d256c262194adc9419ad7085f2123c9cb35",
   "date": "2026-12-14",
-  "notes": "Chép trong màn hình bot dán được ra ngoài và ngược lại"
+  "notes": "Bộ nhớ tạm chỉ chép qua lại khi chủ máy thao tác"
 }

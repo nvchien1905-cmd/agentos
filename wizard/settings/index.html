@@ -160,7 +160,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
   // Chỉ nối VNC cho các ô đang hiện (đỡ tốn máy); đổi trang / rời Tổng quan thì ngắt hết.
   var agOpen = null;                                                     // thẻ bot đang mở đầy đủ (chỉ 1)
   var wall = { rfbs: [], ctl: {}, page: 0, bots: [], per: 1, onResize: null, desk: /(^|[?&])wall=1(&|$)/.test(location.search), tw: 0, only: (location.search.match(/[?&]bot=([a-z0-9]+)/) || [])[1] || '' };
-  // Nền màn hình chỉ hiện bot PHỤ (bot quản lý là quản lý chung, không cần xem). ?wall=1&bot=aN = cửa sổ to của MỘT bot để thao tác.
+  // Nền màn hình chỉ hiện các bot KHÁC (bot quản lý là quản lý chung, không cần xem). ?wall=1&bot=aN = cửa sổ to của MỘT bot để thao tác.
   // CHẾ ĐỘ NỀN MÀN HÌNH (?wall=1, mở bằng agentos-botwall): chỉ có tường màn hình, xếp vừa khít cửa sổ, tự nối lại, tự thấy bot mới.
   function deskFit(n, W, H) {                                          // chọn số cột cho ô to nhất; trả { cols, tw }
     var best = { cols: 1, tw: 0 }, hdr = 52, gap = 8;               // hdr = dòng tên + nút + viền/đệm của ô
@@ -253,7 +253,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
   function wallRender() {
     var box = el('wall'); if (!box) return;
     wall.rfbs.forEach(function (r) { try { r.disconnect(); } catch (e) { /* đã ngắt */ } }); wall.rfbs = []; wall.ctl = {};
-    var n = wall.bots.length; if (!n) { box.innerHTML = '<p class="mute">' + (wall.desk ? 'Chưa có bot phụ nào (thêm bot ở Cài đặt → Bot Telegram).' : 'Chưa có bot nào. Thêm bot ở mục Bot Telegram.') + '</p>'; return; }
+    var n = wall.bots.length; if (!n) { box.innerHTML = '<p class="mute">' + (wall.desk ? 'Chưa có bot nào ngoài bot quản lý (thêm bot ở Cài đặt → Bot Telegram).' : 'Chưa có bot nào. Thêm bot ở mục Bot Telegram.') + '</p>'; return; }
     wall.per = wallPer(box);
     var pages = Math.max(1, Math.ceil(n / wall.per)); if (wall.page >= pages) wall.page = pages - 1;
     var shown = wall.bots.slice(wall.page * wall.per, wall.page * wall.per + wall.per);
@@ -491,7 +491,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     // Đổi token: cùng bot (token mới sau khi thu hồi ở @BotFather) hoặc BOT TELEGRAM KHÁC vào thay, thừa kế toàn bộ dữ liệu
     h += '<h4 style="margin:12px 0 6px">🔑 Đổi token / thay bằng bot Telegram khác</h4><p class="mute" style="margin:0 0 6px">' +
       'Dán token mới lấy ở <b>@BotFather</b>. Có thể là token mới của chính bot này (sau khi bấm <i>Revoke token</i> vì lộ token) hoặc token của <b>một bot Telegram khác</b>: bot mới vào thay, <b>giữ nguyên mọi thứ</b> (bộ nhớ, sổ tay, việc đang làm, lịch, cài đặt, quyền hạn, Zalo, Chrome, màn hình riêng) và làm tiếp. Bot cũ thôi trả lời. Người dùng nhắn cho bot mới (bấm Start một lần).</p>' +
-      '<div class="row"><span class="mute">Hiện tại: ' + (b.username ? '@' + esc(b.username) : 'chưa rõ') + '</span><input type="text" id="agt-' + k + '" placeholder="Token mới (123456789:AA...)" autocomplete="off" spellcheck="false" class="grow" style="min-width:240px;font-family:monospace"><button class="b p" data-ag="' + k + '" data-do="token">Kiểm tra và đổi token</button></div><div id="agte-' + k + '" style="margin:6px 0 0"></div>';
+      '<div class="row"><span class="mute">Hiện tại: ' + (b.username ? '@' + esc(b.username) : 'chưa rõ') + '</span><input type="text" id="agt-' + k + '" placeholder="Token mới (123456789:AA...)" autocomplete="off" spellcheck="false" class="grow" style="min-width:240px;font-family:monospace"><button class="b p" data-ag="' + k + '" data-do="token">Kiểm tra và đổi token</button><button class="b" data-ag="' + k + '" data-do="phonetok">📱 Dán bằng điện thoại</button></div><div id="agte-' + k + '" style="margin:6px 0 0"></div><div id="agpt-' + k + '"></div>';
     h += '<h4 style="margin:12px 0 6px">Người được phép điều khiển bot này (ID Telegram)</h4><p class="mute" style="margin:0 0 6px">Nhắn <b>/id</b> cho bot để biết ID. Nhiều ID ngăn cách bằng dấu phẩy. Muốn bot quản lý giao việc được thì ID của anh phải có ở đây.</p>' +
       '<div class="row"><input type="text" id="ago-' + k + '" value="' + esc(b.owners.join(',')) + '" class="grow"><button class="b p" data-ag="' + k + '" data-do="owners">Lưu</button></div>';
     h += '<h4 style="margin:14px 0 6px">Chế độ làm việc của AI</h4><p class="mute" style="margin:0 0 6px">' +
@@ -519,6 +519,32 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     });
     h += '<div class="row" style="margin-top:10px"><button class="b p" data-ag="' + k + '" data-do="perm">Lưu quyền hạn và khởi động lại bot</button><button class="b" data-ag="' + k + '" data-do="permreset">Về mặc định</button></div></div></div></div>';
     return h;
+  }
+
+  // Dán token bằng điện thoại: máy mở tạm 1 đường dẫn dùng một lần trong mạng nội bộ, hiện mã QR; điện thoại quét → dán token → máy tự đổi
+  var ptPoll = null;
+  function phoneToken(bot, box, btn) {
+    if (!box) return; clearInterval(ptPoll);
+    box.innerHTML = '<p class="mute">Đang tạo mã QR…</p>';
+    api('POST', 'phone-token/start', { bot: bot }).then(function (j) {
+      box.innerHTML = '<div class="keybox" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:8px">' +
+        (j.qr ? '<div style="width:190px;height:190px;background:#fff;border:1.5px solid #8fa3b6;border-radius:8px;padding:6px">' + j.qr.replace(/<svg /, '<svg style="width:100%;height:100%" ') + '</div>' : '') +
+        '<div class="grow" style="min-width:220px"><b>📱 Quét mã bằng camera điện thoại</b><br><span class="mute">Điện thoại phải dùng <b>cùng Wi-Fi</b> với máy này (hoặc có Tailscale). Trang mở ra có ô dán token: dán rồi bấm "Kiểm tra và đổi token". Mã dùng một lần, hết hạn sau 10 phút.</span>' +
+        '<div style="margin-top:6px;font:12.5px ui-monospace,monospace;word-break:break-all">' + j.urls.map(esc).join('<br>') + '</div>' +
+        '<div id="' + box.id + '-st" class="mute" style="margin-top:6px">⏳ Đang chờ điện thoại…</div><button class="b" style="margin-top:6px" id="' + box.id + '-x">Hủy</button></div></div>';
+      var stop = function () { clearInterval(ptPoll); api('POST', 'phone-token/cancel', {}).catch(function () {}); box.innerHTML = ''; };
+      on(box.id + '-x', stop);
+      ptPoll = setInterval(function () {
+        api('GET', 'phone-token/status').then(function (s) {
+          var st = document.getElementById(box.id + '-st'); if (!st) { clearInterval(ptPoll); return; }
+          if (s.status === 'done') { clearInterval(ptPoll); toast('Đã đổi token bằng điện thoại: bot @' + (s.username || '') + ', đang khởi động lại.'); setTimeout(renderAgents, 1500); }
+          else if (s.status === 'expired' || s.status === 'none') { clearInterval(ptPoll); st.innerHTML = '<span class="bad">Mã đã hết hạn.</span> Bấm lại "📱 Dán bằng điện thoại" để lấy mã mới.'; }
+          else if (s.status === 'error') { clearInterval(ptPoll); st.innerHTML = '<span class="bad">⚠️ ' + esc(s.error || 'Lỗi') + '</span>'; }
+          else if (s.status === 'working') st.textContent = '⏳ Điện thoại đã gửi token, đang kiểm tra…';
+          else if (s.error) st.innerHTML = '<span class="bad">⚠️ Lần trước: ' + esc(s.error) + '</span> — dán lại trên điện thoại.';
+        }).catch(function () {});
+      }, 2000);
+    }).catch(function (e) { box.innerHTML = '<p class="bad">⚠️ ' + esc(e.message || e) + '</p>'; });
   }
 
   function bindBot(b, r) {
@@ -555,6 +581,8 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
         } else if (what === 'del') {
           if (!ask('Xóa bot "' + b.name + '"? Bot dừng hẳn; dữ liệu của nó được CẤT trong /var/lib/agentos-agents/.da-xoa-... (xóa tay nếu muốn mất hẳn).')) return;
           api('POST', 'bots/agent/remove', { id: b.id, confirm: true }).then(function () { toast('Đã xóa bot'); renderAgents(); }).catch(fail);
+        } else if (what === 'phonetok') {
+          phoneToken(b.main ? 'main' : b.id, document.getElementById('agpt-' + k), btn);
         } else if (what === 'token') {
           // Dán cả tin nhắn của @BotFather cũng được: tự lấy đúng đoạn token trong đó
           var raw = document.getElementById('agt-' + k).value, mt = raw.replace(/\s+/g, ' ').match(/\d{6,}:[A-Za-z0-9_-]{30,}/), tk = mt ? mt[0] : raw.replace(/\s+/g, '');

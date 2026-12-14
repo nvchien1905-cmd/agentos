@@ -19,7 +19,7 @@ async function boot() {
     port: 0, host: '127.0.0.1', envFile, versionFile: path.join(dir, 'VERSION'), backupDir: path.join(dir, 'bk'), onedriveConf: path.join(dir, 'od'), onedriveDir: path.join(dir, 'odir'),
     run, fetch: apiFetch, peerUid: () => 1000, allowedUids: () => new Set([1000, 0]), pageFile: path.join(__dirname, '..', 'settings', 'index.html'), exit: () => {}, sleep: () => new Promise((r) => setTimeout(r, 1)),
     fullAccessPaths: { sudoers: path.join(dir, 'sudoers.d', '90-x'), dropin: path.join(dir, 'dropin', '10-x.conf') },
-    agentCtl: { handle: async () => ({ ok: true, msg: 'ok' }) }, agentsFile: path.join(dir, 'agents.json'), agentShow: async () => ({ ActiveState: 'active' }),
+    agentCtl: { handle: async () => ({ ok: true, msg: 'ok' }) }, agentsFile: path.join(dir, 'agents.json'), agentShow: async () => ({ ActiveState: 'active' }), ptPort: 0,
   });
   const port = await s.listen();
   const call = async (method, p, body) => {
@@ -74,4 +74,21 @@ test('Cài đặt → Bot Telegram: API tài nguyên chung đọc trạng thái,
     for (const key of ['poolCard', 'bindPool', 'pool-on', 'pool-off', 'pool-r']) assert.ok(html.includes(key), key);
     assert.doesNotMatch(html, /placeholder="\(mặc định\)"/, 'không còn ô điền chữ có chữ mặc định');
   } finally { await S.s.close(); }
+});
+
+test('dán token bằng điện thoại: mã QR mở trang dùng một lần, dán token → đổi token bot quản lý, sai thì báo lỗi', async () => {
+  const S = await boot();
+  try {
+    const r = await S.call('POST', 'phone-token/start', { bot: 'main' });
+    assert.equal(r.status, 200, r.text); assert.ok(r.body.urls.length >= 1);
+    const u = new URL(r.body.urls[0]), base = 'http://127.0.0.1:' + u.port;
+    assert.equal((await fetch(base + '/t/sai')).status, 404, 'đường dẫn sai không vào được');
+    const g = await fetch(base + u.pathname); assert.equal(g.status, 200); assert.match(await g.text(), /Dán token mới cho Bot quản lý/);
+    const post = (t) => fetch(base + u.pathname, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'token=' + encodeURIComponent(t) }).then((x) => x.text());
+    assert.match(await post('linh tinh'), /Không thấy token/);
+    const NEW = '987654321:BBHdqTcvCH1vGWJxfSeofSAs0K5PALDsaw';
+    assert.match(await post('Use this token to access the HTTP API: ' + NEW + ' Keep it secure'), /Đã đổi xong/);
+    assert.match(S.env(), new RegExp('TELEGRAM_TOKEN=' + NEW));
+    assert.equal((await S.call('GET', 'phone-token/status')).body.status, 'done');
+  } finally { await S.call('POST', 'phone-token/cancel'); S.s.close && S.s.close(); }
 });

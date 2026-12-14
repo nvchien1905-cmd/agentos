@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.43",
-  "file": "agentos-update-2026.11.29.43.tar.gz",
-  "size": 816125,
-  "sha256": "916b87e98255103eee044b774a5c8d6444e957ceebe23da26de52a9eed564bbd",
+  "version": "2026.11.29.44",
+  "file": "agentos-update-2026.11.29.44.tar.gz",
+  "size": 818965,
+  "sha256": "626f39f62954318cb7bb403754c4ab299a103f5bb02f650524d4d18c345618b9",
   "date": "2026-12-14",
-  "notes": "Màn hình bot không tự tối sau 10 phút"
+  "notes": "Dán token bằng điện thoại (quét mã QR)"
 }

@@ -353,6 +353,56 @@ function createSettings(o) {
       l.listen(o.odPort === undefined ? 53100 : o.odPort, '127.0.0.1', () => { odListener = l; const t = setTimeout(odCloseListener, 15 * 60 * 1000); if (t.unref) t.unref(); resolve(l.address().port); });
     });
   }
+  // ---------- DÁN TOKEN BẰNG ĐIỆN THOẠI (quét mã QR) ----------
+  // Bấm nút ở thẻ bot → mở TẠM một cổng trong mạng nội bộ (mặc định 8090) với 1 đường dẫn ngẫu nhiên dùng một lần, hết hạn sau 10 phút.
+  // Điện thoại cùng Wi-Fi (hoặc cùng Tailscale) quét mã → trang nhỏ có ô dán token → máy kiểm tra và đổi token như nút "Kiểm tra và đổi token". Xong/hết hạn/sai 5 lần là đóng cổng.
+  let pt = null;      // { code, bot, exp, status:'waiting'|'working'|'done'|'error', error, username, fails, server, timer }
+  const ptIps = () => {
+    const all = Object.values(require('os').networkInterfaces()).flat().filter((i) => i && i.family === 'IPv4' && !i.internal).map((i) => i.address).filter((a) => !/^172\.(1[7-9]|2\d|3[01])\./.test(a));   // bỏ mạng docker
+    return all.filter((a) => !/^100\./.test(a)).concat(all.filter((a) => /^100\./.test(a)));      // mạng nội bộ trước, Tailscale sau
+  };
+  function ptClose() { if (!pt) return; if (pt.timer) clearTimeout(pt.timer); const s = pt.server; pt.server = null; if (s) { try { s.close(); if (s.closeAllConnections) s.closeAllConnections(); } catch (e) { /* đã đóng */ } } }
+  function ptPage(res, title, body, code) {
+    res.writeHead(code || 200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'referrer-policy': 'no-referrer' });
+    res.end('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>AgentOS</title><body style="font:17px/1.5 system-ui,sans-serif;max-width:520px;margin:28px auto;padding:0 16px;color:#17202b"><h2 style="font-size:21px">' + title + '</h2>' + body + '</body>');
+  }
+  async function ptHandle(req, res) {
+    const s = pt; let u; try { u = new URL(req.url, 'http://x'); } catch (e) { res.writeHead(400); return res.end(); }
+    if (!s || u.pathname !== '/t/' + s.code || Date.now() > s.exp) return ptPage(res, '⚠️ Mã đã hết hạn', '<p>Bấm lại nút "📱 Dán bằng điện thoại" trên máy để lấy mã mới.</p>', 404);
+    const who = s.bot === 'main' ? 'Bot quản lý' : 'bot ' + s.bot;
+    if (s.status === 'done') return ptPage(res, '✅ Đã đổi xong', '<p>' + who + ' đang chạy với @' + String(s.username || '').replace(/[<>&"]/g, '') + '. Có thể đóng trang này.</p>');
+    const form = (msg) => ptPage(res, '🔑 Dán token mới cho ' + who, (msg ? '<p style="color:#b3261e">⚠️ ' + msg.replace(/[<>&]/g, '') + '</p>' : '') +
+      '<p>Mở <b>@BotFather</b> → chép token (hoặc chép cả tin nhắn có token) rồi dán vào đây.</p><form method="post"><textarea name="token" rows="4" autofocus autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;font:16px monospace;padding:10px;border:2px solid #8fa3b6;border-radius:10px" placeholder="123456789:AA..."></textarea>' +
+      '<button style="margin-top:12px;width:100%;padding:14px;font-size:18px;background:#0b5c8f;color:#fff;border:0;border-radius:10px">Kiểm tra và đổi token</button></form><p style="color:#5b6b7c;font-size:14px">Mã này dùng một lần, hết hạn sau 10 phút.</p>');
+    if (req.method !== 'POST') return form('');
+    if (s.status === 'working') return ptPage(res, '⏳ Đang đổi…', '<p>Chờ vài giây rồi tải lại trang.</p>');
+    let body = ''; for await (const c of req) { body += c; if (body.length > 8000) break; }
+    const raw = new URLSearchParams(body).get('token') || '', m = raw.replace(/\s+/g, ' ').match(/\d{6,}:[A-Za-z0-9_-]{30,}/);
+    if (!m) { s.fails++; if (s.fails >= 5) { s.status = 'error'; s.error = 'Sai quá 5 lần, đã đóng mã.'; ptClose(); } return form('Không thấy token trong nội dung vừa dán (dạng 123456789:AAH…).'); }
+    s.status = 'working';
+    try {
+      const r = s.bot === 'main' ? await A['POST /api/bot/token']({ token: m[0] }) : await botsLib().update({ id: s.bot, token: m[0] });
+      s.username = s.bot === 'main' ? r.bot.username : (r.agent && r.agent.bot && r.agent.bot.username) || ''; s.status = 'done';
+      ptPage(res, '✅ Đã đổi xong', '<p>' + who + ' đang khởi động lại với @' + String(s.username).replace(/[<>&"]/g, '') + '. Có thể đóng trang này.</p>');
+      setTimeout(ptClose, 2000);
+    } catch (e) {
+      s.fails++; s.status = s.fails >= 5 ? 'error' : 'waiting'; s.error = e.message; if (s.fails >= 5) ptClose();
+      form(e.message);
+    }
+  }
+  async function ptStart(bot) {
+    bot = String(bot || ''); if (bot !== 'main' && !/^a\d{1,2}$/.test(bot)) throw new Error('Bot không hợp lệ.');
+    ptClose();
+    const ips = ptIps(); if (!ips.length) throw new Error('Máy chưa có mạng nội bộ (Wi-Fi/dây) để điện thoại kết nối.');
+    const srv = http.createServer((q, r) => { ptHandle(q, r).catch(() => { try { r.writeHead(500); r.end(); } catch (e) { /* */ } }); });
+    const port = await new Promise((resolve, reject) => { srv.once('error', reject); srv.listen(o.ptPort === undefined ? 8090 : o.ptPort, '0.0.0.0', () => resolve(srv.address().port)); })
+      .catch((e) => { throw new Error('Không mở được cổng cho điện thoại: ' + e.message); });
+    pt = { code: require('crypto').randomBytes(16).toString('hex'), bot, exp: Date.now() + 10 * 60 * 1000, status: 'waiting', error: '', username: '', fails: 0, server: srv };
+    pt.timer = setTimeout(() => { if (pt && pt.status !== 'done') { pt.status = 'expired'; } ptClose(); }, 10 * 60 * 1000); if (pt.timer.unref) pt.timer.unref();
+    const urls = ips.map((ip) => 'http://' + ip + ':' + port + '/t/' + pt.code);
+    let qr = null; try { qr = await qrLib.svg(run, urls[0]); } catch (e) { /* không có qrencode */ }
+    return { urls, qr, exp: pt.exp };
+  }
   const sleep = o.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const vaultLib = () => createVault({ file: o.vaultFile || '/var/lib/agentos/data/vault.enc', keyFile: o.vaultKey || '/var/lib/agentos/vault.key', chown: (f) => chownAgentos(f) });
   let sysInfoInst = null; const sysInfoLib = () => sysInfoInst || (sysInfoInst = o.sysinfo || require('../lib/sysinfo').createSysInfo({ run }));
@@ -1015,6 +1065,9 @@ function createSettings(o) {
     async 'POST /api/zalocn/set'(b) { return zaloCnLib().set(String(b.bot || 'main'), b.patch || {}); },
     async 'POST /api/zalocn/login'(b) { return zaloCnLib().requestLogin(String(b.bot || 'main')); },
     // Màn hình riêng của bot (noVNC): bật VNC của bot rồi trả vé dùng 1 lần để mở WebSocket /api/agentscreen/ws?t=<vé>
+    async 'POST /api/phone-token/start'(b) { return ptStart(b.bot); },
+    async 'GET /api/phone-token/status'() { return pt ? { bot: pt.bot, status: Date.now() > pt.exp && pt.status !== 'done' ? 'expired' : pt.status, error: pt.error, username: pt.username } : { status: 'none' }; },
+    async 'POST /api/phone-token/cancel'() { if (pt && pt.status !== 'done') pt.status = 'expired'; ptClose(); return { ok: true }; },
     async 'POST /api/agentscreen/open'(b) { return agentScreenLib().open(String(b.bot || '')); },
     async 'POST /api/zalocn/open'(b) { return zaloCnLib().requestOpen(String(b.bot || 'main')); },
     async 'GET /api/zalocn/open'(b, ctx) { return zaloCnLib().openState(botKey(ctx)); },

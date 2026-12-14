@@ -1065,3 +1065,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.43 — Màn hình bot không tự tối nữa
 - Màn hình ảo (Xvfb) của bot mặc định bật "bảo vệ màn hình": 10 phút không có chuột/phím là tô đen. Vô ích (không có màn hình thật để tiết kiệm điện), chỉ làm tưởng bot chết. Nay Xvfb chạy với `-s 0`, màn hình đang chạy được tắt bằng `xset s off s noblank` mỗi lần mở xem.
+
+## 2026.11.29.44 — Dán token bằng điện thoại (quét mã QR)
+- Thẻ bot → "📱 Dán bằng điện thoại": máy mở TẠM cổng 8090 trên mạng nội bộ/Tailscale với đường dẫn ngẫu nhiên 128 bit, dùng một lần, hết hạn 10 phút, sai 5 lần thì đóng; hiện mã QR. Điện thoại cùng Wi-Fi quét → trang có ô dán token (dán cả tin @BotFather được) → máy kiểm tra với Telegram và đổi token như nút thường. Xong/hủy/hết hạn là đóng cổng ngay.
+- Lưu ý: trang là http trong mạng nội bộ (không mã hoá) — chỉ dùng trên Wi-Fi tin cậy hoặc qua Tailscale.

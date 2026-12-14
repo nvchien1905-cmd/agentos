@@ -40,15 +40,24 @@ function createTimeSync(o) {
     const off = agreedOffset(got.map((g) => g.offset));
     last = { at: Date.now(), offset: off, n: got.length, fixed: false };
     if (off === null) { log('không hỏi được giờ chuẩn (' + got.length + ' nguồn trả lời), giữ nguyên'); return last; }
-    if (Math.abs(off) <= MAX_SKEW_MS) return last;
-    const target = Math.round((Date.now() + off) / 1000);
-    const r = await run('date', ['-u', '-s', '@' + target]);
-    if (!r.ok) { log('lệch ' + Math.round(off / 1000) + ' giây nhưng không chỉnh được: ' + r.err.slice(0, 200)); return last; }
-    last.fixed = true;
-    log('giờ máy lệch ' + Math.round(off / 1000) + ' giây so với giờ chuẩn → đã chỉnh');
-    await run('hwclock', ['--systohc', '--utc']);              // ghi vào đồng hồ phần cứng (không có hwclock thì bỏ qua)
+    if (Math.abs(off) > MAX_SKEW_MS) {
+      const target = Math.round((Date.now() + off) / 1000);
+      const r = await run('date', ['-u', '-s', '@' + target]);
+      if (!r.ok) { log('lệch ' + Math.round(off / 1000) + ' giây nhưng không chỉnh được: ' + r.err.slice(0, 200)); return last; }
+      last.fixed = true;
+      log('giờ máy lệch ' + Math.round(off / 1000) + ' giây so với giờ chuẩn → đã chỉnh');
+    }
+    // Đồng hồ phần cứng (RTC) lệch giờ hệ thống (đã đúng) → ghi lại, để khởi động lại máy không sai giờ nữa
+    const rtc = readRtc();
+    if (last.fixed || (rtc !== null && Math.abs(rtc - Date.now()) > MAX_SKEW_MS)) {
+      let w = await run('hwclock', ['--systohc', '--utc']);
+      if (!w.ok) w = await run('sh', ['-c', 'timedatectl set-time "$(date "+%Y-%m-%d %H:%M:%S")"']);     // máy không có hwclock: systemd-timedated ghi RTC
+      last.rtcFixed = w.ok;
+      if (!last.fixed) log('đồng hồ phần cứng lệch ' + Math.round((rtc - Date.now()) / 1000) + ' giây → ' + (w.ok ? 'đã ghi lại' : 'không ghi được: ' + w.err.slice(0, 160)));
+    }
     return last;
   }
+  function readRtc() { if (o.readRtc) return o.readRtc(); try { const v = Number(require('fs').readFileSync('/sys/class/rtc/rtc0/since_epoch', 'utf8')); return v > 0 ? v * 1000 : null; } catch (e) { return null; } }
   let timer = null, first = null;
   return {
     check,

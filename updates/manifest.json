@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.45",
-  "file": "agentos-update-2026.11.29.45.tar.gz",
-  "size": 821197,
-  "sha256": "0a6d5860af012127f88f69a2b6ddd96abe111d0862a4a689aa6c24f7bcfdcf07",
+  "version": "2026.11.29.46",
+  "file": "agentos-update-2026.11.29.46.tar.gz",
+  "size": 821460,
+  "sha256": "78e0955306d11a065132987d8fc225e4453bd6f64fa4ba075242de1b1cc18be0",
   "date": "2026-12-14",
-  "notes": "Zalo tự gửi không hỏi Xem web; /zalo matkhau bat; tự chỉnh giờ máy"
+  "notes": "Ghi lại đồng hồ phần cứng khi lệch (máy không có hwclock)"
 }

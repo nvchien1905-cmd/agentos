@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.41",
-  "file": "agentos-update-2026.11.29.41.tar.gz",
-  "size": 815125,
-  "sha256": "a7cb3075c14aecd33a23a6770162ec46656b1c8bc8382c966f46336b92708170",
+  "version": "2026.11.29.42",
+  "file": "agentos-update-2026.11.29.42.tar.gz",
+  "size": 815995,
+  "sha256": "a877bef907aa0430f2d6894cd3360ecb77fe988e9647c523a485dc30a1ac75b1",
   "date": "2026-12-14",
-  "notes": "Bot phụ hỏi dự án ngay tin đầu; gõ tiếng Việt có dấu trong màn hình bot"
+  "notes": "Thẻ bot thu gọn, chỉ mở 1 bot; viền rõ hơn"
 }

@@ -1058,3 +1058,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.29.41 — Bot phụ hỏi dự án ngay tin đầu
 - Bot phụ (a1, a2, …): cuộc trò chuyện chưa từng chọn dự án → tin đầu tiên được GIỮ lại và bot hỏi "tin này thuộc dự án nào?" (danh sách dự án + "Dự án mới"), chọn xong mới làm — việc được ghi vào đúng dự án. Sau đó như bot quản lý: chỉ hỏi lại khi vắng ≥ 3 giờ. Đã vào dự án có tên bằng /duan thì không hỏi. Bot quản lý không đổi.
 - Gõ tiếng Việt trong màn hình bot: noVNC gửi phím thô từ khung vẽ nên bộ gõ Unikey không chạy (mất dấu, lỗi chữ). Nay ô bot dùng 1 ô nhập ẩn cho bộ gõ soạn chữ, rồi gửi đúng ký tự đã soạn (keysym Unicode, x11vnc tự thêm phím) + Backspace; phím đặc biệt/Ctrl+… gửi thẳng. Không gửi gì khi ô đang chỉ xem.
+
+## 2026.11.29.42 — Thẻ bot thu gọn, viền rõ
+- Mục Bot Telegram: mỗi bot là 1 thẻ gọn (tên, trạng thái, chế độ, danh sách các mục có bên trong); bấm vào thẻ mới mở đầy đủ, luôn chỉ mở 1 bot — bấm bot khác thì bot cũ tự thu lại.
+- Viền mọi thẻ/ô nhập/nút đậm và rõ hơn, mỗi phần trong thẻ có đường kẻ ngăn cách.

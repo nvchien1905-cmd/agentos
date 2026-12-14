@@ -2,14 +2,16 @@
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Cài đặt AgentOS</title>
 <style>
-:root{--bg:#f4f6f8;--card:#fff;--ink:#17202b;--mute:#5b6b7c;--line:#dde3ea;--pri:#0b5c8f;--ok:#157a3c;--bad:#b3261e;--warn:#9a6700}
+:root{--bg:#f4f6f8;--card:#fff;--ink:#17202b;--mute:#4d5d6e;--line:#aebccb;--pri:#0b5c8f;--ok:#157a3c;--bad:#b3261e;--warn:#9a6700}
 *{box-sizing:border-box}html,body{height:100%}body{margin:0;font:15px/1.5 system-ui,"Noto Sans",sans-serif;color:var(--ink);background:var(--bg);display:flex}
 nav{width:218px;height:100vh;overflow-y:auto;background:#12324a;color:#dbe7f0;padding:14px 8px;display:flex;flex-direction:column;gap:2px;flex:none}nav button{flex:none}nav::-webkit-scrollbar{width:8px}nav::-webkit-scrollbar-thumb{background:#2c5878;border-radius:4px}
 nav h1{font-size:16px;margin:4px 10px 12px;color:#fff;letter-spacing:.2px}
 nav button{all:unset;cursor:pointer;padding:10px 12px;border-radius:8px;display:flex;gap:10px;align-items:center}
 nav button:hover{background:#1c4766}nav button.on{background:#0b5c8f;color:#fff;font-weight:600}
 main{flex:1;height:100vh;overflow:auto;padding:22px 28px}h2{margin:0 0 14px;font-size:20px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px 18px;margin-bottom:14px}
+.card{background:var(--card);border:1.5px solid #8fa3b6;border-radius:12px;padding:16px 18px;margin-bottom:14px;box-shadow:0 1px 3px rgba(18,50,74,.10)}
+.card .card,.card .keybox,.card .app{border-color:#aebccb}
+.agcard{padding:0;overflow:hidden}.agcard .aghead{padding:12px 18px;cursor:pointer;user-select:none}.agcard .aghead:hover{background:#eef4f9}.agcard.agopen{border:2px solid var(--pri)}.agcard.agopen .aghead{background:#e6f0f8;border-bottom:1.5px solid #8fa3b6}.agcard .agbody{padding:12px 18px 16px}.agtog{float:right;font-size:13px;font-weight:600;color:var(--pri);border:1.5px solid var(--pri);border-radius:7px;padding:1px 9px;background:#fff}.agparts{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.agparts span{font-size:12.5px;border:1px solid #aebccb;border-radius:12px;padding:1px 9px;background:#f6f9fb;color:#33475b}.card h4{padding-top:10px;border-top:1px solid #c9d3dd}
 .card h3{margin:0 0 8px;font-size:16px}.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}.grow{flex:1}
 button.b{font:inherit;border:1px solid var(--line);background:#fff;border-radius:8px;padding:8px 14px;cursor:pointer}button.b:hover{background:#eef3f8}
 table.t button.b{padding:4px 10px;margin:2px 2px 2px 0}table.t select{max-width:170px;padding:4px 6px}
@@ -156,6 +158,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
 
   // ===== TRANG CHỦ: tường màn hình của TẤT CẢ bot (mỗi ô ~10 inch), lật trang bằng Trước/Tiếp nếu một khung không đủ =====
   // Chỉ nối VNC cho các ô đang hiện (đỡ tốn máy); đổi trang / rời Tổng quan thì ngắt hết.
+  var agOpen = null;                                                     // thẻ bot đang mở đầy đủ (chỉ 1)
   var wall = { rfbs: [], ctl: {}, page: 0, bots: [], per: 1, onResize: null, desk: /(^|[?&])wall=1(&|$)/.test(location.search), tw: 0, only: (location.search.match(/[?&]bot=([a-z0-9]+)/) || [])[1] || '' };
   // Nền màn hình chỉ hiện bot PHỤ (bot quản lý là quản lý chung, không cần xem). ?wall=1&bot=aN = cửa sổ to của MỘT bot để thao tác.
   // CHẾ ĐỘ NỀN MÀN HÌNH (?wall=1, mở bằng agentos-botwall): chỉ có tường màn hình, xếp vừa khít cửa sổ, tự nối lại, tự thấy bot mới.
@@ -462,9 +465,15 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
 
   function botCard(b, r) {
     var k = b.key;
-    var h = '<div class="card" id="agc-' + k + '"><h3>' + (b.main ? '⭐ ' : '🤖 ') + esc(b.name) + ' <small class="mute">' + (b.username ? '@' + esc(b.username) : '') + (b.main ? ' · QUẢN LÝ + làm việc' : ' · ' + b.id) + '</small></h3>';
-    h += '<p>' + (b.active ? '<span class="ok">● Đang chạy</span>' : '<span class="bad">● ' + (b.state === 'activating' ? 'Đang khởi động / lỗi, tự thử lại' : 'Đã dừng') + '</span>') +
-      (b.memMb ? ' · dùng ' + b.memMb + ' MB RAM' : '') + (b.restarts ? ' · khởi động lại ' + b.restarts + ' lần' : '') + ' · chế độ <b>' + (b.full ? '⚡ Toàn quyền' : '🛡️ Bảo vệ') + '</b></p>';
+    // THU GỌN: mỗi bot 1 thẻ gọn (tên, trạng thái, danh sách mục); bấm vào thẻ mới mở đầy đủ, luôn chỉ mở 1 bot (bấm bot khác thì bot cũ tự thu lại)
+    var open = agOpen === k;
+    var h = '<div class="card agcard' + (open ? ' agopen' : '') + '" id="agc-' + k + '"><div class="aghead" data-agh="' + k + '" title="Bấm để ' + (open ? 'thu gọn' : 'mở đầy đủ') + '">' +
+      '<h3 style="margin:0">' + (b.main ? '⭐ ' : '🤖 ') + esc(b.name) + ' <small class="mute">' + (b.username ? '@' + esc(b.username) : '') + (b.main ? ' · QUẢN LÝ + làm việc' : ' · ' + b.id) + '</small><span class="agtog">' + (open ? '▾ Thu gọn' : '▸ Mở') + '</span></h3>';
+    h += '<p style="margin:6px 0 0">' + (b.active ? '<span class="ok">● Đang chạy</span>' : '<span class="bad">● ' + (b.state === 'activating' ? 'Đang khởi động / lỗi, tự thử lại' : 'Đã dừng') + '</span>') +
+      (b.memMb ? ' · dùng ' + b.memMb + ' MB RAM' : '') + (b.restarts ? ' · khởi động lại ' + b.restarts + ' lần' : '') + ' · chế độ <b>' + (b.full ? '⚡ Toàn quyền' : '🛡️ Bảo vệ') + '</b>' + (b.sudo ? ' · <span class="bad">có sudo</span>' : '') + '</p>';
+    var parts = (b.main ? [] : ['▶ Chạy/Dừng · Nhật ký', '✏️ Thông tin']).concat(['🔑 Đổi token', '👤 Người điều khiển', '⚙️ Chế độ AI'], b.main ? [] : ['🔐 Sudo'], ['📱 Zalo'], b.main ? [] : ['🖥️ Màn hình riêng'], ['🛠 Quyền hạn riêng']);
+    h += '<div class="agparts">' + parts.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div></div>';
+    h += '<div class="agbody"' + (open ? '' : ' style="display:none"') + '>';
     if (!b.main) {
       h += '<div class="row" style="margin-bottom:12px">' +
         (b.active ? '<button class="b" data-ag="' + k + '" data-do="stop">⏸ Dừng</button>' : '<button class="b p" data-ag="' + k + '" data-do="start">▶ Chạy</button>') +
@@ -508,12 +517,22 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
       else h += '<input type="text" id="' + id + '" value="' + esc(cur == null ? '' : cur) + '" style="width:260px">';
       h += '</div>';
     });
-    h += '<div class="row" style="margin-top:10px"><button class="b p" data-ag="' + k + '" data-do="perm">Lưu quyền hạn và khởi động lại bot</button><button class="b" data-ag="' + k + '" data-do="permreset">Về mặc định</button></div></div></div>';
+    h += '<div class="row" style="margin-top:10px"><button class="b p" data-ag="' + k + '" data-do="perm">Lưu quyền hạn và khởi động lại bot</button><button class="b" data-ag="' + k + '" data-do="permreset">Về mặc định</button></div></div></div></div>';
     return h;
   }
 
   function bindBot(b, r) {
     var k = b.key, card = document.getElementById('agc-' + k); if (!card) return;
+    var head = card.querySelector('.aghead');
+    if (head) head.onclick = function () {                                // mở bot này, thu các bot khác
+      var willOpen = agOpen !== k; agOpen = willOpen ? k : null;
+      [].forEach.call(document.querySelectorAll('.agcard'), function (c) {
+        var me = c.id === 'agc-' + k && willOpen, body = c.querySelector('.agbody'), tg = c.querySelector('.agtog');
+        if (body) body.style.display = me ? '' : 'none';
+        c.classList.toggle('agopen', me); if (tg) tg.textContent = me ? '▾ Thu gọn' : '▸ Mở';
+      });
+      if (willOpen) setTimeout(function () { card.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 30);
+    };
     var base = b.main ? 'bot/settings' : 'bots/agent/update';
     function saveSettings(s, okMsg) {      // bot quản lý: POST bot/settings {settings}; bot thường: bots/agent/update {id, settings}
       var body = b.main ? { settings: s } : { id: b.id, settings: s };

@@ -679,7 +679,7 @@ function createSettings(o) {
         fullAccessEnabled: fullaccess.isEnabled(o.fullAccessPaths), fullAccessEnv: envVal(t, 'FULL_ACCESS') === '1', service: await isActive('agentos-orchestrator') };
     },
     async 'POST /api/bot/token'(b) {
-      const token = String(b.token || '').trim();
+      const tm = String(b.token || '').match(/\d{6,}:[A-Za-z0-9_-]{30,}/), token = tm ? tm[0] : String(b.token || '').trim();
       if (!tgLib.TOKEN_RE.test(token)) throw new Error('Token không đúng dạng (123456789:ABC...). Lấy ở @BotFather.');
       const bot = await tgLib.getMe(token, { fetch: fetchImpl });
       // Có thể là BOT KHÁC vào thay bot quản lý (giữ nguyên dữ liệu); không được trùng một bot phụ

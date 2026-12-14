@@ -43,7 +43,7 @@ function createBots(o) {
   }
   async function update(b) {
     const f = {};
-    if (b.token !== undefined) f.token = String(b.token).replace(/\s+/g, '');
+    if (b.token !== undefined) { const m = String(b.token).match(/\d{6,}:[A-Za-z0-9_-]{30,}/); f.token = m ? m[0] : String(b.token).replace(/\s+/g, ''); }   // dán cả tin @BotFather vẫn lấy đúng token
     if (b.name !== undefined) f.name = String(b.name);
     if (b.owners !== undefined) f.owners = (Array.isArray(b.owners) ? b.owners : String(b.owners).split(/[\s,;]+/)).filter(Boolean).map(String);
     if (b.ramMb !== undefined) f.ramMb = Number(b.ramMb);

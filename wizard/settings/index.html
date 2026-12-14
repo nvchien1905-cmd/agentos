@@ -411,7 +411,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     // Đổi token: cùng bot (token mới sau khi thu hồi ở @BotFather) hoặc BOT TELEGRAM KHÁC vào thay, thừa kế toàn bộ dữ liệu
     h += '<h4 style="margin:12px 0 6px">🔑 Đổi token / thay bằng bot Telegram khác</h4><p class="mute" style="margin:0 0 6px">' +
       'Dán token mới lấy ở <b>@BotFather</b>. Có thể là token mới của chính bot này (sau khi bấm <i>Revoke token</i> vì lộ token) hoặc token của <b>một bot Telegram khác</b>: bot mới vào thay, <b>giữ nguyên mọi thứ</b> (bộ nhớ, sổ tay, việc đang làm, lịch, cài đặt, quyền hạn, Zalo, Chrome, màn hình riêng) và làm tiếp. Bot cũ thôi trả lời. Người dùng nhắn cho bot mới (bấm Start một lần).</p>' +
-      '<div class="row"><span class="mute">Hiện tại: ' + (b.username ? '@' + esc(b.username) : 'chưa rõ') + '</span><input type="password" id="agt-' + k + '" placeholder="Token mới (123456789:AA...)" autocomplete="off" class="grow" style="min-width:240px"><button class="b p" data-ag="' + k + '" data-do="token">Kiểm tra và đổi token</button></div>';
+      '<div class="row"><span class="mute">Hiện tại: ' + (b.username ? '@' + esc(b.username) : 'chưa rõ') + '</span><input type="text" id="agt-' + k + '" placeholder="Token mới (123456789:AA...)" autocomplete="off" spellcheck="false" class="grow" style="min-width:240px;font-family:monospace"><button class="b p" data-ag="' + k + '" data-do="token">Kiểm tra và đổi token</button></div><div id="agte-' + k + '" style="margin:6px 0 0"></div>';
     h += '<h4 style="margin:12px 0 6px">Người được phép điều khiển bot này (ID Telegram)</h4><p class="mute" style="margin:0 0 6px">Nhắn <b>/id</b> cho bot để biết ID. Nhiều ID ngăn cách bằng dấu phẩy. Muốn bot quản lý giao việc được thì ID của anh phải có ở đây.</p>' +
       '<div class="row"><input type="text" id="ago-' + k + '" value="' + esc(b.owners.join(',')) + '" class="grow"><button class="b p" data-ag="' + k + '" data-do="owners">Lưu</button></div>';
     h += '<h4 style="margin:14px 0 6px">Chế độ làm việc của AI</h4><p class="mute" style="margin:0 0 6px">' +
@@ -466,12 +466,17 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
           if (!ask('Xóa bot "' + b.name + '"? Bot dừng hẳn; dữ liệu của nó được CẤT trong /var/lib/agentos-agents/.da-xoa-... (xóa tay nếu muốn mất hẳn).')) return;
           api('POST', 'bots/agent/remove', { id: b.id, confirm: true }).then(function () { toast('Đã xóa bot'); renderAgents(); }).catch(fail);
         } else if (what === 'token') {
-          var tk = document.getElementById('agt-' + k).value.replace(/\s+/g, '');
-          if (!tk) { toast('Dán token mới vào ô trước đã'); return; }
-          btn.disabled = true; toast('Đang kiểm tra token với Telegram…');
+          // Dán cả tin nhắn của @BotFather cũng được: tự lấy đúng đoạn token trong đó
+          var raw = document.getElementById('agt-' + k).value, mt = raw.replace(/\s+/g, ' ').match(/\d{6,}:[A-Za-z0-9_-]{30,}/), tk = mt ? mt[0] : raw.replace(/\s+/g, '');
+          var te = document.getElementById('agte-' + k);
+          var tokErr = function (m) { if (te) te.innerHTML = '<span class="bad">⚠️ ' + esc(m) + '</span>'; };
+          if (!tk) { tokErr('Dán token mới vào ô trước đã.'); return; }
+          if (!mt) { tokErr('Chuỗi vừa dán không giống token Telegram (phải dạng số:chữ, ví dụ 123456789:AAH…). Máy đọc được ' + tk.length + ' ký tự. Anh sao chép lại nguyên token ở @BotFather.'); return; }
+          if (te) te.innerHTML = '<span class="mute">Đang kiểm tra token với Telegram, bot sẽ khởi động lại (khoảng 10–30 giây)…</span>';
+          btn.disabled = true;
           (b.main ? api('POST', 'bot/token', { token: tk }) : api('POST', 'bots/agent/update', { id: b.id, token: tk }))
             .then(function (j) { var u = b.main ? j.bot.username : (j.agent && j.agent.bot && j.agent.bot.username); toast((u && u !== b.username ? 'Đã chuyển sang bot @' + u + ', giữ nguyên toàn bộ dữ liệu. ' : 'Đã đổi token. ') + 'Bot đã khởi động lại.'); renderAgents(); })
-            .catch(function (e) { btn.disabled = false; fail(e); });
+            .catch(function (e) { btn.disabled = false; tokErr(e.message || String(e)); fail(e); });
         } else if (what === 'info') {
           var inf = { id: b.id, name: document.getElementById('agn-' + k).value }, er = document.getElementById('agr-' + k), ec = document.getElementById('agc2-' + k);
           if (er) inf.ramMb = er.value; if (ec) inf.cpuPct = ec.value;

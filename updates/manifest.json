@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.37",
-  "file": "agentos-update-2026.11.29.37.tar.gz",
-  "size": 811924,
-  "sha256": "bc689f915547c61645b4963205376122611370533bf9a81e7cbbaf876f1735b4",
+  "version": "2026.11.29.38",
+  "file": "agentos-update-2026.11.29.38.tar.gz",
+  "size": 812318,
+  "sha256": "18c401ca92ac17119c8cb0d4215d96424e7c4f17940d83298dae7e90e4fd6f3e",
   "date": "2026-12-14",
-  "notes": "Mỗi bot một chuột riêng, thấy con trỏ của bot; ô chỉ xem cho tới khi bấm"
+  "notes": "Ô đổi token báo lỗi rõ, dán cả tin BotFather vẫn được"
 }

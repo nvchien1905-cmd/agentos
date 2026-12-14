@@ -1043,3 +1043,6 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.29.37 — Mỗi bot một chuột riêng, chạy song song
 - Màn hình riêng của mỗi bot là một Xvfb + xfwm4 + con trỏ riêng (các bot vốn làm song song, deskd không khóa chung). x11vnc của bot nay chạy `-nocursorshape -cursorpos` → con trỏ CỦA BOT được vẽ vào hình, nhìn ô nào cũng thấy chuột của bot đó đang ở đâu; x11vnc bản cũ (không có -cursorpos) tự được bật lại.
 - Tường màn hình (trên nền và trong Cài đặt): mọi ô mặc định CHỈ XEM — rê chuột thật ngang qua không làm lệch chuột của bot đang làm việc. Bấm vào ô → điều khiển ô đó (viền xanh), rời chuột khỏi ô là tự thả. Cửa sổ "Mở to" của 1 bot vẫn điều khiển ngay.
+
+## 2026.11.29.38 — Ô đổi token báo lỗi rõ ngay dưới ô
+- Ô token hiện chữ (không che) để thấy mình dán gì; dán cả tin nhắn của @BotFather vẫn tự lấy đúng đoạn token (cả ở trang lẫn máy chủ). Lỗi (sai dạng, Telegram không nhận, trùng bot khác…) hiện cố định màu đỏ ngay dưới ô thay vì chỉ thông báo chớp 5 giây.

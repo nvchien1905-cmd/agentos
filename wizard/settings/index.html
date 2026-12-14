@@ -302,6 +302,55 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
           rfb.sendKey(0x76, 'KeyV'); if (shift) rfb.sendKey(0xffe1, 'ShiftLeft', false); rfb.sendKey(0xffe3, 'ControlLeft', false);
         }, 120); });
     }, true);
+    imeLink(rfb, box);
+  }
+
+  // GÕ TIẾNG VIỆT trong màn hình bot: noVNC gửi phím thô từ khung vẽ (canvas) nên bộ gõ (ibus-Unikey) không hoạt động → mất dấu, lỗi chữ.
+  // Thay bằng 1 ô nhập ẩn: bộ gõ soạn chữ trong ô này, ta so nội dung trước/sau rồi gửi đúng KÝ TỰ ĐÃ SOẠN (keysym Unicode) + Backspace sang bot.
+  // Phím đặc biệt (Enter, mũi tên, Ctrl+…) gửi thẳng. Làm được với cả 3 kiểu bộ gõ: soạn sẵn (preedit), xóa-viết lại, gửi Backspace.
+  var KSYM = { Enter: 0xff0d, Backspace: 0xff08, Tab: 0xff09, Escape: 0xff1b, Delete: 0xffff, Home: 0xff50, ArrowLeft: 0xff51, ArrowUp: 0xff52, ArrowRight: 0xff53, ArrowDown: 0xff54, PageUp: 0xff55, PageDown: 0xff56, End: 0xff57, Insert: 0xff63 };
+  function chSym(ch) { var cp = ch.codePointAt(0); return cp < 0x100 ? cp : (0x01000000 | cp); }
+  function imeLink(rfb, box) {
+    try { rfb.focusOnClick = false; } catch (e) { /* bản noVNC cũ */ }
+    var ta = document.createElement('textarea');
+    ta.setAttribute('autocomplete', 'off'); ta.setAttribute('autocorrect', 'off'); ta.setAttribute('autocapitalize', 'off'); ta.spellcheck = false;
+    ta.style.cssText = 'position:absolute;left:0;top:0;width:2px;height:2px;opacity:0;border:0;padding:0;margin:0;resize:none;font-size:16px;pointer-events:none;z-index:-1';
+    if (!box.style.position) box.style.position = 'relative';
+    box.appendChild(ta);
+    var prev = '', composing = false;
+    var tap = function (sym) { rfb.sendKey(sym, null, true); rfb.sendKey(sym, null, false); };
+    var reset = function () { ta.value = ''; prev = ''; };
+    function flush() {                                                   // gửi phần khác nhau giữa nội dung cũ và mới
+      var a = Array.from(prev), b = Array.from(ta.value), p = 0;
+      while (p < a.length && p < b.length && a[p] === b[p]) p++;
+      if (!rfb.viewOnly) { for (var i = p; i < a.length; i++) tap(0xff08); b.slice(p).forEach(function (ch) { if (ch === '\n') tap(0xff0d); else tap(chSym(ch)); }); }
+      prev = ta.value;
+      if (b.length > 80 && /\s$/.test(ta.value)) reset();
+    }
+    ta.addEventListener('compositionstart', function () { composing = true; });
+    ta.addEventListener('compositionend', function () { composing = false; flush(); });
+    ta.addEventListener('input', function (e) { if (composing || e.isComposing) return; flush(); });
+    ta.addEventListener('keydown', function (e) {
+      if (rfb.viewOnly) { e.preventDefault(); return; }
+      if (e.isComposing || e.keyCode === 229 || e.key === 'Process' || e.key === 'Unidentified' || e.key === 'Dead') return;   // bộ gõ đang soạn: để ô nhập xử lý
+      if (/^(Shift|Control|Alt|Meta|CapsLock|NumLock|AltGraph)$/.test(e.key)) return;
+      var mod = e.ctrlKey || e.altKey || e.metaKey, sym = KSYM[e.key];
+      if (!sym && /^F([1-9]|1[0-2])$/.test(e.key)) sym = 0xffbe + Number(e.key.slice(1)) - 1;
+      if (e.key === 'Backspace' && !mod && ta.value) return;            // còn chữ trong ô: để ô xóa, flush() gửi Backspace
+      if (!sym && !mod) return;                                         // ký tự thường: để ô nhập nhận (qua bộ gõ) rồi flush()
+      e.preventDefault();
+      if (!sym) { var k = e.key.length === 1 ? e.key.toLowerCase() : ''; if (!k) return; sym = chSym(k); }
+      var mods = []; if (e.ctrlKey) mods.push(0xffe3); if (e.altKey) mods.push(0xffe9); if (e.metaKey) mods.push(0xffeb); if (e.shiftKey && mod) mods.push(0xffe1);
+      if (e.shiftKey && !mod && (sym === 0xff09)) mods.push(0xffe1);    // Shift+Tab
+      if (e.shiftKey && !mod && sym >= 0xff50 && sym <= 0xff57) mods.push(0xffe1);   // Shift+mũi tên: bôi đen
+      mods.forEach(function (m) { rfb.sendKey(m, null, true); }); tap(sym); mods.slice().reverse().forEach(function (m) { rfb.sendKey(m, null, false); });
+      reset();
+    });
+    ta.addEventListener('paste', function (e) { e.preventDefault(); });    // dán đã do Ctrl+V ở trên lo
+    var focus = function () { if (!rfb.viewOnly) { try { ta.focus({ preventScroll: true }); } catch (e) { ta.focus(); } } };
+    box.addEventListener('mousedown', function () { reset(); setTimeout(focus, 0); }, true);   // bấm chuột trong bot: con trỏ đổi chỗ → bắt đầu lại
+    rfb.__kb = focus;
+    rfb.focus = focus;                                                   // mọi chỗ gọi rfb.focus() đều chuyển về ô nhập
   }
 
   // ===== Màn hình riêng của bot (noVNC qua WebSocket của máy chủ Cài đặt) =====

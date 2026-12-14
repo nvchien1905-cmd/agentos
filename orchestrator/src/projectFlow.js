@@ -12,7 +12,8 @@ function createProjectFlow(o) {
   const { db, projects, isAdmin, submit } = o;
   const sess = o.sessions || null, worker = o.worker || null;
   const now = o.now || Date.now;
-  const kHold = (c) => 'pj:hold:' + c, kName = (c) => 'pj:name:' + c, kLast = (c) => 'pj:lastat:' + c;
+  const kHold = (c) => 'pj:hold:' + c, kName = (c) => 'pj:name:' + c, kLast = (c) => 'pj:lastat:' + c, kPicked = (c) => 'pj:picked:' + c;
+  const picked = (c) => db.kvSet(kPicked(c), now());
   const parse = (s) => { try { return s ? JSON.parse(s) : null; } catch (e) { return null; } };
   const idleMs = () => { const h = Number(db.kvGet('proj_idle_hours')); return (h > 0 ? h : DEFAULT_IDLE_H) * 3600000; };
   const label = (p) => (p.home ? 'Chung (dự án tổng)' : p.name);
@@ -149,12 +150,12 @@ function createProjectFlow(o) {
     return 'Đã quay về';
   }
 
-  function picker(chatId, uid, text) {
+  function picker(chatId, uid, text, first) {
     db.kvSet(kHold(chatId), JSON.stringify({ text: String(text).slice(0, 6000), at: now() }));
     const { list, cur } = listButtons(chatId, uid, 6);
     const rows = list.map((p) => [{ text: (cur && cur.id === p.id ? '▶️ ' : '📁 ') + cut(label(p), 34) + ' · ' + ago(p.at), data: 'pj:pick:' + p.id }]);
     rows.push([{ text: '🆕 Dự án mới (tin này không liên quan)', data: 'pj:new' }]);
-    return { text: '📁 Anh nhắn lại sau một lúc. Tin này thuộc dự án nào?\n(Tin của anh đang được giữ, chọn xong em làm ngay.)', buttons: rows };
+    return { text: (first ? '📁 Để ghi việc vào đúng chỗ: tin này thuộc dự án nào?' : '📁 Anh nhắn lại sau một lúc. Tin này thuộc dự án nào?') + '\n(Tin của anh đang được giữ, chọn xong em làm ngay.)', buttons: rows };
   }
 
   // Tên dự án mới do chủ máy gõ trên Telegram
@@ -171,7 +172,7 @@ function createProjectFlow(o) {
 
   // Bắt đầu một dự án mới và hỏi tên (hold = tin đang giữ, có thể rỗng)
   function askNew(chatId, uid, hold) {
-    const np = projects.newChat(chatId, uid);
+    const np = projects.newChat(chatId, uid); picked(chatId);
     db.kvSet(kName(chatId), JSON.stringify({ id: np.id, hold: hold || '' }));
     db.kvDel(kHold(chatId));
     return { text: '🆕 Dự án mới. Anh đặt tên cho dự án này: gõ tên rồi gửi (ví dụ: Kế toán tháng 11).\nKhông muốn đặt thì bấm nút bên dưới, tên sẽ lấy theo câu đầu tiên.' + (hold ? '\n(Tin trước của anh đang được giữ, đặt tên xong em làm ngay.)' : ''), buttons: [[{ text: 'Bot tự đặt tên', data: 'pj:auto' }]] };
@@ -181,7 +182,7 @@ function createProjectFlow(o) {
     const nm = String(name || '').replace(/[\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
     if (nm.length < 2 || nm.length > 60) return { err: 'Tên dự án dài 2–60 ký tự.' };
     if (projects.list({ all: true }).some((p) => p.name.toLowerCase() === nm.toLowerCase())) return { err: 'Đã có dự án tên "' + nm + '".' };      // kiểm TRƯỚC khi tạo để không sinh dự án rác
-    const np = projects.newChat(chatId, uid);
+    const np = projects.newChat(chatId, uid); picked(chatId);
     projects.rename(np.id, nm);
     return { project: projects.get(np.id) };
   }
@@ -194,6 +195,12 @@ function createProjectFlow(o) {
     const hold = parse(db.kvGet(kHold(chatId)));
     if (hold) return picker(chatId, uid, hold.text + '\n' + text);                       // gõ thêm lúc đang chọn: gộp vào tin đang giữ
     if (prevAt && now() - prevAt >= idleMs()) return picker(chatId, uid, text);
+    // Bot phụ (askFirst): cuộc trò chuyện CHƯA từng chọn dự án → hỏi ngay tin đầu, để việc được ghi vào đúng dự án (không đợi vắng 3 giờ)
+    if (o.askFirst && !db.kvGet(kPicked(chatId))) {
+      const a = projects.active(chatId);
+      if (a && !a.home) { db.kvSet(kPicked(chatId), now()); return null; }      // đã vào dự án có tên (vd /duan <tên>) → coi như đã chọn
+      return picker(chatId, uid, text, true);
+    }
     return null;
   }
 
@@ -214,13 +221,13 @@ function createProjectFlow(o) {
         return '';
       }
       if (m[1] === 'go') {
-        projects.setActive(chatId, p.id); projects.markActive(p.id);
+        projects.setActive(chatId, p.id); projects.markActive(p.id); picked(chatId);
         await reply('▶️ Tiếp tục dự án "' + label(p) + '".\n' + lastRecap(chatId, p) + '\n\nAnh cứ nhắn tiếp, em làm trong dự án này.');
         return 'Đã chuyển sang ' + cut(label(p), 40);
       }
       const hold = parse(db.kvGet(kHold(chatId)));
       if (!hold) return 'Tin này đã được xử lý rồi.';
-      db.kvDel(kHold(chatId)); projects.setActive(chatId, p.id);
+      db.kvDel(kHold(chatId)); projects.setActive(chatId, p.id); picked(chatId);
       const r = submit(chatId, hold.text, null, null, p.id);
       await reply('📁 Đã giao cho dự án "' + label(p) + '".' + (r ? '\n' + r : ''));
       return 'Đã chọn ' + cut(label(p), 40);
@@ -243,7 +250,7 @@ function createProjectFlow(o) {
       await reply(modeCard(chatId, uid));
       return 'Đã đổi chế độ';
     }
-    if (d === 'pj:go:-') { projects.setActive(chatId, null); await reply('▶️ Quay về chế độ chung (không gắn dự án).'); return 'Đã chuyển'; }
+    if (d === 'pj:go:-') { projects.setActive(chatId, null); picked(chatId); await reply('▶️ Quay về chế độ chung (không gắn dự án).'); return 'Đã chuyển'; }
     if (d === 'pj:new') {
       const hold = parse(db.kvGet(kHold(chatId)));
       await reply(askNew(chatId, uid, hold ? hold.text : ''));

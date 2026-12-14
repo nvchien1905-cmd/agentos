@@ -136,7 +136,7 @@ function createBot({ zaloBot, vps, weblogin, db, worker, allowed, profiles, isAd
     return '✅ Từ giờ dùng ' + label(e) + ' trước: ' + engineCtl.order().map(label).join(' → ') + '. Việc đang chạy giữ nguyên, việc mới theo thứ tự này. Hết hạn mức thì tự chuyển sang AI kế.';
   }
 
-  const makeFlow = () => createProjectFlow({ db, projects, isAdmin, now, submit, send, worker, checkpoints, journal, running: (c) => db.runningInChat(c) > 0, sessions: createSessions({ db, projects, approvals, now }) });
+  const makeFlow = () => createProjectFlow({ askFirst: !!agentMode, db, projects, isAdmin, now, submit, send, worker, checkpoints, journal, running: (c) => db.runningInChat(c) > 0, sessions: createSessions({ db, projects, approvals, now }) });
 
   function handle(msg) {
     if (!msg || !msg.from || !msg.chat) return null;

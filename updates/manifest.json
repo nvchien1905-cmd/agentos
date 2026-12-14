@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.40",
-  "file": "agentos-update-2026.11.29.40.tar.gz",
-  "size": 813304,
-  "sha256": "330d14fc29bb744743c638f56aa37d256c262194adc9419ad7085f2123c9cb35",
+  "version": "2026.11.29.41",
+  "file": "agentos-update-2026.11.29.41.tar.gz",
+  "size": 815125,
+  "sha256": "a7cb3075c14aecd33a23a6770162ec46656b1c8bc8382c966f46336b92708170",
   "date": "2026-12-14",
-  "notes": "Bộ nhớ tạm chỉ chép qua lại khi chủ máy thao tác"
+  "notes": "Bot phụ hỏi dự án ngay tin đầu; gõ tiếng Việt có dấu trong màn hình bot"
 }

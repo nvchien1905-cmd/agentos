@@ -1031,3 +1031,6 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.29.34 — Nền màn hình chỉ hiện bot phụ, nút "⛶ Mở to" từng bot
 - Tường màn hình trên nền (`?wall=1`) bỏ bot quản lý (quản lý chung, không cần xem), chỉ còn các bot phụ.
 - Nút "⛶ Mở to" trên mỗi ô mở cửa sổ riêng của bot đó (`?wall=1&bot=aN`) bằng cả màn hình, nằm TRÊN các cửa sổ khác để thao tác; trong cửa sổ đó có ⛶ (toàn màn hình thật) và ✕ Đóng.
+
+## 2026.11.29.35 — Nút "🌐 Chrome" trên ô màn hình bot
+- Màn hình riêng của bot chỉ có trình quản lý cửa sổ (không có thanh tác vụ/biểu tượng) nên khi bot chưa mở Chrome thì ô hiện màu đen. Nút "🌐 Chrome" trên mỗi ô bot phụ (tường màn hình nền, cửa sổ Mở to, trang Cài đặt) nhờ bot mở Chrome của chính nó trong màn hình đó (dùng lại `zalocn/open`, hồ sơ Chrome riêng của bot).

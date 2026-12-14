@@ -190,7 +190,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     var k = esc(b.key);
     return '<div class="wtile" style="' + (wall.desk ? 'width:' + wall.tw + 'px;border:1px solid #2c5878;border-radius:8px;padding:4px;background:#12324a;color:#dbe7f0' : 'width:22.1cm;max-width:100%;border:1px solid #ccd;border-radius:10px;padding:6px;background:#fff') + '">' +
       '<div class="row" style="margin:0 0 4px;gap:6px"><b class="grow">' + (b.main ? '⭐ ' : '') + esc(b.name) + (b.username ? ' <span class="mute">@' + esc(b.username) + '</span>' : '') + '</b>' +
-      '<span class="mute" id="wst-' + k + '">Đang nối…</span><button class="b" id="wfs-' + k + '" title="' + (wall.desk && !wall.only ? 'Mở to màn hình bot này để thao tác' : 'Toàn màn hình') + '">⛶' + (wall.desk && !wall.only ? ' Mở to' : '') + '</button>' + (wall.only ? '<button class="b" id="wcl-' + k + '" title="Đóng cửa sổ này">✕ Đóng</button>' : '') + '</div>' +
+      '<span class="mute" id="wst-' + k + '">Đang nối…</span>' + (b.main ? '' : '<button class="b" id="wch-' + k + '" title="Mở Chrome trong màn hình của bot này">🌐 Chrome</button>') + '<button class="b" id="wfs-' + k + '" title="' + (wall.desk && !wall.only ? 'Mở to màn hình bot này để thao tác' : 'Toàn màn hình') + '">⛶' + (wall.desk && !wall.only ? ' Mở to' : '') + '</button>' + (wall.only ? '<button class="b" id="wcl-' + k + '" title="Đóng cửa sổ này">✕ Đóng</button>' : '') + '</div>' +
       '<div id="wv-' + k + '" style="width:100%;aspect-ratio:1366/768;height:auto;min-height:120px;background:#222;border-radius:6px;overflow:hidden"></div></div>';
   }
   function wallConnect(b) {
@@ -200,6 +200,19 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
       var t = wall.only ? document.documentElement : v; if (document.fullscreenElement) document.exitFullscreen(); else if (t.requestFullscreen) t.requestFullscreen();
     };
     var cl = el('wcl-' + b.key); if (cl) cl.onclick = function () { window.close(); };
+    var ch = el('wch-' + b.key); if (ch) ch.onclick = function () {      // màn hình bot trống (đen) → mở Chrome của bot trong đó
+      ch.disabled = true; ch.textContent = '⏳ Đang mở…';
+      function end(t) { ch.disabled = false; ch.textContent = '🌐 Chrome'; if (t) toast(t); }
+      api('POST', 'zalocn/open', { bot: b.key }).then(function () {
+        var n = 0, t2 = setInterval(function () {
+          n++; api('GET', 'zalocn/open?bot=' + encodeURIComponent(b.key)).then(function (j) {
+            if (j.state === 'done') { clearInterval(t2); end(); }
+            else if (j.state === 'error') { clearInterval(t2); end('Không mở được Chrome: ' + (j.error || 'lỗi')); }
+            else if (n > 20) { clearInterval(t2); end('Bot chưa trả lời. Bot có đang chạy không?'); }
+          }).catch(function () {});
+        }, 1500);
+      }).catch(function (e) { end('Không mở được Chrome: ' + ((e && e.message) || e)); });
+    };
     api('POST', 'agentscreen/open', { bot: b.key }).then(function (j) {
       if (!el('wv-' + b.key)) return;                                     // đã đổi trang
       if (!j.ok) { st.className = 'bad'; st.textContent = j.error || 'Không mở được'; return; }

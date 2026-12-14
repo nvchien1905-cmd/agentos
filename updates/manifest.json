@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.34",
-  "file": "agentos-update-2026.11.29.34.tar.gz",
-  "size": 809880,
-  "sha256": "85af8822c90dc2b3fc9d404c72ec4e8784aff360d13c62a210898eba8a407340",
+  "version": "2026.11.29.35",
+  "file": "agentos-update-2026.11.29.35.tar.gz",
+  "size": 810085,
+  "sha256": "45eaf6e2706b59dc1a308d4f9f997bc4d6ba5876af51b51644beb659e9c9b87c",
   "date": "2026-12-14",
-  "notes": "Nền màn hình chỉ hiện bot phụ, nút Mở to từng bot"
+  "notes": "Nút Chrome trên ô màn hình bot (màn hình đen thì bấm để mở Chrome của bot)"
 }

@@ -1062,3 +1062,6 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.29.42 — Thẻ bot thu gọn, viền rõ
 - Mục Bot Telegram: mỗi bot là 1 thẻ gọn (tên, trạng thái, chế độ, danh sách các mục có bên trong); bấm vào thẻ mới mở đầy đủ, luôn chỉ mở 1 bot — bấm bot khác thì bot cũ tự thu lại.
 - Viền mọi thẻ/ô nhập/nút đậm và rõ hơn, mỗi phần trong thẻ có đường kẻ ngăn cách.
+
+## 2026.11.29.43 — Màn hình bot không tự tối nữa
+- Màn hình ảo (Xvfb) của bot mặc định bật "bảo vệ màn hình": 10 phút không có chuột/phím là tô đen. Vô ích (không có màn hình thật để tiết kiệm điện), chỉ làm tưởng bot chết. Nay Xvfb chạy với `-s 0`, màn hình đang chạy được tắt bằng `xset s off s noblank` mỗi lần mở xem.

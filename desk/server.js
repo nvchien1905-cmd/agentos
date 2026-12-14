@@ -186,7 +186,7 @@ function createDesk(o) {
     await dropUnlockedXvfb(p.user);
     if (!(await alive(p.user, 'Xvfb'))) {
       for (const f of [sock, path.join(VD.lockDir, '.X' + (VD.base + n) + '-lock')]) { try { fs.rmSync(f, { force: true }); } catch (e) { /* chưa có */ } }   // ổ khóa/ổ cắm mồ côi của lần chạy trước
-      detach('runuser', ['-u', p.user, '--', 'Xvfb', p.display, '-screen', '0', VD.geometry, '-nolisten', 'tcp', '-auth', xauth], process.env);
+      detach('runuser', ['-u', p.user, '--', 'Xvfb', p.display, '-screen', '0', VD.geometry, '-s', '0', '-nolisten', 'tcp', '-auth', xauth], process.env);
       for (let t = 0; t < VD.waitMs && !fs.existsSync(sock); t += 200) await sleepMs(200);
       if (!fs.existsSync(sock)) throw new Error('Màn hình ảo ' + p.display + ' không khởi động được (Xvfb).');
     }
@@ -214,7 +214,7 @@ function createDesk(o) {
     await dropUnlockedXvfb(user);
     if (!(await alive(user, 'Xvfb'))) {
       for (const f of [sock, path.join(VD.lockDir, '.X' + (AS.base + n) + '-lock')]) { try { fs.rmSync(f, { force: true }); } catch (e) { /* chưa có */ } }
-      detach('runuser', ['-u', user, '--', 'Xvfb', display, '-screen', '0', VD.geometry, '-nolisten', 'tcp', '-auth', xauth], process.env);
+      detach('runuser', ['-u', user, '--', 'Xvfb', display, '-screen', '0', VD.geometry, '-s', '0', '-nolisten', 'tcp', '-auth', xauth], process.env);
       for (let t = 0; t < VD.waitMs && !fs.existsSync(sock); t += 200) await sleepMs(200);
       if (!fs.existsSync(sock)) throw new Error('Màn hình riêng của bot ' + id + ' (' + display + ') không khởi động được.');
     }
@@ -224,6 +224,8 @@ function createDesk(o) {
       detach('runuser', ['-u', user, '--', 'env', 'DISPLAY=' + display, 'XAUTHORITY=' + xauth, 'HOME=' + home, 'XDG_RUNTIME_DIR=' + runDir, 'sh', '-c', script], process.env);
       await sleepMs(o.wmWaitMs === undefined ? 900 : o.wmWaitMs);
     }
+    // Tắt bảo vệ màn hình (mặc định X tự làm ĐEN màn hình sau 10 phút không có chuột/phím — vô ích với màn hình ảo, chỉ làm anh tưởng bot chết). Màn hình mới đã có '-s 0'; dòng này lo cho màn hình đang chạy.
+    await run('runuser', ['-u', user, '--', 'env', 'DISPLAY=' + display, 'XAUTHORITY=' + xauth, 'xset', 's', 'off', 's', 'noblank'], { timeoutMs: 5000 }).catch(() => null);
     await limitChrome(user).catch(() => 0);
     return { virtual: true, slot: 'agent-' + id, n, id: 'g' + n, uid, user, display, home, runDir, active: true, xauth, agent: id };
   }

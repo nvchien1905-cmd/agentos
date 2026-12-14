@@ -3,7 +3,7 @@ Description=AgentOS - màn hình ảo (Xvfb :99) cho trình duyệt/ứng dụng
 
 [Service]
 User=agentos
-ExecStart=/usr/bin/Xvfb :99 -screen 0 1366x768x24 -nolisten tcp
+ExecStart=/usr/bin/Xvfb :99 -screen 0 1366x768x24 -s 0 -nolisten tcp
 Restart=always
 RestartSec=3
 

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.42",
-  "file": "agentos-update-2026.11.29.42.tar.gz",
-  "size": 815995,
-  "sha256": "a877bef907aa0430f2d6894cd3360ecb77fe988e9647c523a485dc30a1ac75b1",
+  "version": "2026.11.29.43",
+  "file": "agentos-update-2026.11.29.43.tar.gz",
+  "size": 816125,
+  "sha256": "916b87e98255103eee044b774a5c8d6444e957ceebe23da26de52a9eed564bbd",
   "date": "2026-12-14",
-  "notes": "Thẻ bot thu gọn, chỉ mở 1 bot; viền rõ hơn"
+  "notes": "Màn hình bot không tự tối sau 10 phút"
 }

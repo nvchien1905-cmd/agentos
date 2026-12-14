@@ -3,5 +3,8 @@
   "DefaultCookiesSetting": 1,
   "BlockThirdPartyCookies": false,
   "RestoreOnStartup": 1,
-  "DefaultBrowserSettingEnabled": false
+  "DefaultBrowserSettingEnabled": false,
+  "ClipboardAllowedForUrls": [
+    "http://127.0.0.1:8089"
+  ]
 }

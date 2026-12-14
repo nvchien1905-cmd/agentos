@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.38",
-  "file": "agentos-update-2026.11.29.38.tar.gz",
-  "size": 812318,
-  "sha256": "18c401ca92ac17119c8cb0d4215d96424e7c4f17940d83298dae7e90e4fd6f3e",
+  "version": "2026.11.29.39",
+  "file": "agentos-update-2026.11.29.39.tar.gz",
+  "size": 813102,
+  "sha256": "7c1ffa9f77f3735d43e5783e1216c200bf364426c7b90060caf1b61d16061b84",
   "date": "2026-12-14",
-  "notes": "Ô đổi token báo lỗi rõ, dán cả tin BotFather vẫn được"
+  "notes": "Chép trong màn hình bot dán được ra ngoài và ngược lại"
 }

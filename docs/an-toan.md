@@ -1046,3 +1046,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.38 — Ô đổi token báo lỗi rõ ngay dưới ô
 - Ô token hiện chữ (không che) để thấy mình dán gì; dán cả tin nhắn của @BotFather vẫn tự lấy đúng đoạn token (cả ở trang lẫn máy chủ). Lỗi (sai dạng, Telegram không nhận, trùng bot khác…) hiện cố định màu đỏ ngay dưới ô thay vì chỉ thông báo chớp 5 giây.
+
+## 2026.11.29.39 — Bộ nhớ tạm chung giữa màn hình bot và máy thật
+- Chép (Ctrl+C) trong màn hình bot (ô trên nền, cửa sổ Mở to, màn hình bot trong Cài đặt) → x11vnc gửi nội dung ra → trang tự ghi vào bộ nhớ tạm của máy thật (thông báo "📋 Đã chép từ màn hình bot") → dán được ở mọi nơi ngoài.
+- Ctrl+V khi đang điều khiển ô bot: trang đọc bộ nhớ tạm máy thật (chính sách Chrome ClipboardAllowedForUrls chỉ cho http://127.0.0.1:8089 nên không hỏi quyền), đưa vào bot (clipboardPasteFrom) rồi mới gửi Ctrl+V → dán được nội dung chép ở ngoài vào Zalo/Chrome của bot.

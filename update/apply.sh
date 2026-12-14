@@ -49,10 +49,12 @@ cat > /etc/opt/chrome/policies/managed/agentos.json <<'EOP'
   "DefaultCookiesSetting": 1,
   "BlockThirdPartyCookies": false,
   "RestoreOnStartup": 1,
-  "DefaultBrowserSettingEnabled": false
+  "DefaultBrowserSettingEnabled": false,
+  "ClipboardAllowedForUrls": ["http://127.0.0.1:8089"]
 }
 EOP
 chmod 644 /etc/opt/chrome/policies/managed/agentos.json
+# ClipboardAllowedForUrls: CHỈ trang Cài đặt cục bộ (màn hình bot) được đọc bộ nhớ tạm để Ctrl+V dán vào màn hình bot không phải hỏi quyền mỗi lần.
 # Gỡ mục KiotViet khỏi hệ điều hành (chủ máy tự vào KiotViet bằng Chrome, đăng nhập một lần): biểu tượng, menu, nút trên thanh trên.
 rm -f /usr/share/applications/agentos-kiotviet.desktop /usr/share/icons/hicolor/scalable/apps/agentos-kiotviet.svg /etc/skel/Desktop/agentos-kiotviet.desktop /home/*/Desktop/agentos-kiotviet.desktop
 [ -f /etc/agentos/apps.conf ] && sed -i '/^KIOTVIET_URL=/d' /etc/agentos/apps.conf

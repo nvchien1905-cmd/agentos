@@ -231,7 +231,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
       if (!j.ok) { st.className = 'bad'; st.textContent = j.error || 'Không mở được'; return; }
       try {
         var rfb = new window.RFB(v, (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/agentscreen/ws?t=' + j.ticket, { wsProtocols: ['binary'] });
-        rfb.scaleViewport = true; rfb.resizeSession = false; wall.rfbs.push(rfb);
+        rfb.scaleViewport = true; rfb.resizeSession = false; wall.rfbs.push(rfb); if (!b.main) clipLink(rfb, v);
         if (wall.desk && b.main) rfb.viewOnly = true;                    // màn hình chính đang chiếu chính nó: chỉ xem, tránh tự điều khiển vòng lặp
         var ov = el('wov-' + b.key);
         if (ov) {                                                        // ô trên tường: mặc định chỉ xem, bấm mới điều khiển, rời ô là thả
@@ -282,6 +282,26 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     }).catch(function (e) { if (!again) box.innerHTML = '<p class="bad">Không tải được danh sách bot: ' + esc(e.message || e) + '</p>'; if (wall.desk) setTimeout(function () { startWall.load(box, again); }, 5000); });
   };
 
+  // BỘ NHỚ TẠM CHUNG giữa màn hình bot và máy thật: chép (Ctrl+C) trong màn hình bot → dán được ở ngoài; Ctrl+V trong màn hình bot → dán nội dung đã chép ở ngoài.
+  function copyOut(text) {
+    function old() { var ta = document.createElement('textarea'); ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0'; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch (e) { /* */ } document.body.removeChild(ta); }
+    try { if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(null, old); else old(); } catch (e) { old(); }
+  }
+  function clipLink(rfb, box) {
+    rfb.addEventListener('clipboard', function (e) { var t = e && e.detail && e.detail.text; if (t) { copyOut(t); toast('📋 Đã chép từ màn hình bot (' + t.length + ' ký tự) — dán được ở ngoài'); } });
+    box.addEventListener('keydown', function (e) {                       // Ctrl+V / Ctrl+Shift+V: đưa nội dung đã chép ở ngoài vào bot rồi mới dán
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || (e.key !== 'v' && e.key !== 'V') || rfb.viewOnly) return;
+      if (!navigator.clipboard || !navigator.clipboard.readText) return;
+      e.preventDefault(); e.stopPropagation();
+      var shift = e.shiftKey;
+      navigator.clipboard.readText().then(function (t) { if (t) rfb.clipboardPasteFrom(t); }, function () { toast('Cho phép trang Cài đặt đọc bộ nhớ tạm (bấm Cho phép) để dán vào màn hình bot', true); })
+        .then(function () { setTimeout(function () {
+          rfb.sendKey(0xffe3, 'ControlLeft', true); if (shift) rfb.sendKey(0xffe1, 'ShiftLeft', true);
+          rfb.sendKey(0x76, 'KeyV'); if (shift) rfb.sendKey(0xffe1, 'ShiftLeft', false); rfb.sendKey(0xffe3, 'ControlLeft', false);
+        }, 120); });
+    }, true);
+  }
+
   // ===== Màn hình riêng của bot (noVNC qua WebSocket của máy chủ Cài đặt) =====
   function openScreen(bot) {
     var box = document.getElementById('scr-' + bot); if (!box) { toast('Mở thẻ bot ' + bot + ' trong mục Bot Telegram để xem màn hình.', true); return Promise.resolve(); }
@@ -293,7 +313,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
         var v = document.getElementById('scv-' + bot), st = document.getElementById('scs-' + bot), rfb;
         try {
           rfb = new window.RFB(v, (location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/agentscreen/ws?t=' + j.ticket, { wsProtocols: ['binary'] });
-          rfb.scaleViewport = true; rfb.resizeSession = false;
+          rfb.scaleViewport = true; rfb.resizeSession = false; clipLink(rfb, v);
           rfb.addEventListener('connect', function () { st.textContent = '● Đã kết nối — bấm vào màn hình để thao tác' + (j.wm === false ? ' (chưa có trình quản lý cửa sổ' + (j.wmLog ? ': ' + j.wmLog.replace(/s+/g, ' ').slice(-160) : '') + ')' : ''); });
           rfb.addEventListener('disconnect', function () { st.className = 'mute grow'; st.textContent = '○ Đã ngắt kết nối (bấm Mở màn hình bot để nối lại)'; });
         } catch (e) { st.className = 'bad grow'; st.textContent = 'Lỗi: ' + (e.message || e); }

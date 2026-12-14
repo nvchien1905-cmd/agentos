@@ -74,7 +74,7 @@ function createAgents(o) {
     if (st.agents.length >= MAX_AGENTS) throw new Error('Tối đa ' + MAX_AGENTS + ' agent trên một máy.');
     let me; try { me = await getMe(token); } catch (e) { throw new Error('Telegram không nhận token này: ' + e.message); }
     if (st.agents.some((a) => a.bot && a.bot.id === me.id)) throw new Error('Bot @' + me.username + ' đã là agent ' + st.agents.find((a) => a.bot.id === me.id).id + '.');
-    const ow = (ownerIds && ownerIds.length ? ownerIds : owners()).map(String);
+    const ow = [...new Set((ownerIds && ownerIds.length ? ownerIds : owners()).map((x) => String(x).trim()).filter((x) => /^\d{1,15}$/.test(x)))].slice(0, 20);   // chỉ ID Telegram dạng số (chủ Zalo 'zl:…' không nhắn được bot Telegram)
     if (!ow.length) throw new Error('Chưa có ID chủ máy để gán cho agent.');
     const id = nextId(st.agents);
     const nm = String(name || '').trim() || me.first_name || ('Agent ' + id);

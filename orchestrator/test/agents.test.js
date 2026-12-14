@@ -186,6 +186,15 @@ test('quản lý: thêm agent (kiểm token qua Telegram), lưu sổ KHÔNG ch�
   } finally { m.stop(); }
 });
 
+test('quản lý: chủ Zalo (zl:…) trong danh sách quản trị không làm hỏng việc tạo bot — chỉ gán ID Telegram', async () => {
+  const m = manager({ owners: () => ['6779563913', '1022287613', 'zl:6ede9afa66b88fe6d6a9'] }); await m.w.ctl.init();
+  try {
+    const r = await m.mgr.add({ token: TOKEN, name: 'Demo' });
+    assert.deepEqual(r.agent.owners, ['6779563913', '1022287613']);
+    assert.match(fs.readFileSync(path.join(m.w.paths.etc, 'agents/a1.env'), 'utf8'), /^ALLOWED_USER_IDS=6779563913,1022287613$/m);
+  } finally { m.stop(); }
+});
+
 test('quản lý: dừng / chạy / giới hạn / chủ / xóa theo mã, số hoặc tên; xóa rồi mã được dùng lại', async () => {
   const m = manager(); await m.w.ctl.init();
   try {

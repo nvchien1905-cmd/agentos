@@ -204,6 +204,25 @@ test('quản lý: dừng / chạy / giới hạn / chủ / xóa theo mã, số h
   } finally { m.stop(); }
 });
 
+test('quản lý: đổi token / thay bot khác vào agent cũ, giữ nguyên thư mục + cài đặt', async () => {
+  const m = manager(); await m.w.ctl.init();
+  try {
+    await m.mgr.add({ token: TOKEN, name: 'Kế toán', settings: undefined });
+    const home = path.join(m.w.paths.homes, 'a1'); fs.mkdirSync(home, { recursive: true }); fs.writeFileSync(path.join(home, 'nho.txt'), 'bộ nhớ');
+    await m.mgr.update('a1', { owners: ['1', '9'] });
+    const u = await m.mgr.update('a1', { token: TOKEN2 });
+    assert.equal(u.agent.bot.username, 'banhang_bot'); assert.equal(u.agent.id, 'a1'); assert.equal(u.agent.name, 'Kế toán'); assert.deepEqual(u.agent.owners, ['1', '9']);
+    const env = fs.readFileSync(path.join(m.w.paths.etc, 'agents/a1.env'), 'utf8');
+    assert.ok(env.includes('TELEGRAM_TOKEN=' + TOKEN2) && !env.includes(TOKEN + '\n'), 'env dùng token mới');
+    assert.equal(fs.readFileSync(path.join(home, 'nho.txt'), 'utf8'), 'bộ nhớ', 'dữ liệu cũ còn nguyên');
+    assert.ok(!fs.readFileSync(path.join(m.w.d, 'data/agents.json'), 'utf8').includes(TOKEN2), 'sổ agent không giữ token');
+    await assert.rejects(() => m.mgr.update('a1', { token: MAIN_TOKEN }), /bot quản lý/);
+    await assert.rejects(() => m.mgr.update('a1', { token: 'rác' }), /không đúng dạng/);
+    await m.mgr.add({ token: TOKEN });                                     // a2 = bot cũ
+    await assert.rejects(() => m.mgr.update('a1', { token: TOKEN }), /đang là bot phụ a2/);
+  } finally { m.stop(); }
+});
+
 test('quản lý: hệ thống không trả lời thì báo rõ, không treo', async () => {
   const m = manager({ waitMs: 150 }); m.stop();
   await m.w.ctl.init();

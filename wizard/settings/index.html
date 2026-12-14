@@ -379,14 +379,17 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
       h += '<pre id="agl-' + k + '" class="keybox" style="display:none;white-space:pre-wrap;max-height:260px;overflow:auto"></pre>';
     }
     // Thông tin riêng của bot
-    h += '<h4 style="margin:10px 0 6px">Thông tin</h4><div class="row">';
-    if (b.main) h += '<input type="password" id="agt-' + k + '" placeholder="Đổi token bot (từ @BotFather)" autocomplete="off" class="grow" style="min-width:240px"><button class="b p" data-ag="' + k + '" data-do="token">Lưu token</button>';
-    else h += '<label>Tên <input type="text" id="agn-' + k + '" value="' + esc(b.name) + '" style="width:170px"></label>' +
+    if (!b.main) h += '<h4 style="margin:10px 0 6px">Thông tin</h4><div class="row">';
+    if (!b.main) h += '<label>Tên <input type="text" id="agn-' + k + '" value="' + esc(b.name) + '" style="width:170px"></label>' +
       (r.pool && r.pool.enabled ? '<span class="mute">RAM/CPU: dùng chung với các bot khác</span>' :
         '<label>RAM (MB) <input type="number" id="agr-' + k + '" value="' + b.ramMb + '" min="' + r.limits.ramMb[0] + '" max="' + r.limits.ramMb[1] + '" style="width:90px"></label>' +
         '<label>CPU (%) <input type="number" id="agc2-' + k + '" value="' + b.cpuPct + '" min="' + r.limits.cpuPct[0] + '" max="' + r.limits.cpuPct[1] + '" style="width:80px"></label>') +
       '<button class="b p" data-ag="' + k + '" data-do="info">Lưu</button>';
-    h += '</div>';
+    if (!b.main) h += '</div>';
+    // Đổi token: cùng bot (token mới sau khi thu hồi ở @BotFather) hoặc BOT TELEGRAM KHÁC vào thay, thừa kế toàn bộ dữ liệu
+    h += '<h4 style="margin:12px 0 6px">🔑 Đổi token / thay bằng bot Telegram khác</h4><p class="mute" style="margin:0 0 6px">' +
+      'Dán token mới lấy ở <b>@BotFather</b>. Có thể là token mới của chính bot này (sau khi bấm <i>Revoke token</i> vì lộ token) hoặc token của <b>một bot Telegram khác</b>: bot mới vào thay, <b>giữ nguyên mọi thứ</b> (bộ nhớ, sổ tay, việc đang làm, lịch, cài đặt, quyền hạn, Zalo, Chrome, màn hình riêng) và làm tiếp. Bot cũ thôi trả lời. Người dùng nhắn cho bot mới (bấm Start một lần).</p>' +
+      '<div class="row"><span class="mute">Hiện tại: ' + (b.username ? '@' + esc(b.username) : 'chưa rõ') + '</span><input type="password" id="agt-' + k + '" placeholder="Token mới (123456789:AA...)" autocomplete="off" class="grow" style="min-width:240px"><button class="b p" data-ag="' + k + '" data-do="token">Kiểm tra và đổi token</button></div>';
     h += '<h4 style="margin:12px 0 6px">Người được phép điều khiển bot này (ID Telegram)</h4><p class="mute" style="margin:0 0 6px">Nhắn <b>/id</b> cho bot để biết ID. Nhiều ID ngăn cách bằng dấu phẩy. Muốn bot quản lý giao việc được thì ID của anh phải có ở đây.</p>' +
       '<div class="row"><input type="text" id="ago-' + k + '" value="' + esc(b.owners.join(',')) + '" class="grow"><button class="b p" data-ag="' + k + '" data-do="owners">Lưu</button></div>';
     h += '<h4 style="margin:14px 0 6px">Chế độ làm việc của AI</h4><p class="mute" style="margin:0 0 6px">' +
@@ -441,7 +444,12 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
           if (!ask('Xóa bot "' + b.name + '"? Bot dừng hẳn; dữ liệu của nó được CẤT trong /var/lib/agentos-agents/.da-xoa-... (xóa tay nếu muốn mất hẳn).')) return;
           api('POST', 'bots/agent/remove', { id: b.id, confirm: true }).then(function () { toast('Đã xóa bot'); renderAgents(); }).catch(fail);
         } else if (what === 'token') {
-          api('POST', 'bot/token', { token: document.getElementById('agt-' + k).value }).then(function (j) { toast('Đã lưu bot @' + j.bot.username); renderAgents(); }).catch(fail);
+          var tk = document.getElementById('agt-' + k).value.replace(/\s+/g, '');
+          if (!tk) { toast('Dán token mới vào ô trước đã'); return; }
+          btn.disabled = true; toast('Đang kiểm tra token với Telegram…');
+          (b.main ? api('POST', 'bot/token', { token: tk }) : api('POST', 'bots/agent/update', { id: b.id, token: tk }))
+            .then(function (j) { var u = b.main ? j.bot.username : (j.agent && j.agent.bot && j.agent.bot.username); toast((u && u !== b.username ? 'Đã chuyển sang bot @' + u + ', giữ nguyên toàn bộ dữ liệu. ' : 'Đã đổi token. ') + 'Bot đã khởi động lại.'); renderAgents(); })
+            .catch(function (e) { btn.disabled = false; fail(e); });
         } else if (what === 'info') {
           var inf = { id: b.id, name: document.getElementById('agn-' + k).value }, er = document.getElementById('agr-' + k), ec = document.getElementById('agc2-' + k);
           if (er) inf.ramMb = er.value; if (ec) inf.cpuPct = ec.value;

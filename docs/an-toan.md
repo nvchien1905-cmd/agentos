@@ -1034,3 +1034,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 
 ## 2026.11.29.35 — Nút "🌐 Chrome" trên ô màn hình bot
 - Màn hình riêng của bot chỉ có trình quản lý cửa sổ (không có thanh tác vụ/biểu tượng) nên khi bot chưa mở Chrome thì ô hiện màu đen. Nút "🌐 Chrome" trên mỗi ô bot phụ (tường màn hình nền, cửa sổ Mở to, trang Cài đặt) nhờ bot mở Chrome của chính nó trong màn hình đó (dùng lại `zalocn/open`, hồ sơ Chrome riêng của bot).
+
+## 2026.11.29.36 — Đổi token / thay bot Telegram khác mà giữ nguyên dữ liệu
+- Mục Bot Telegram: mỗi bot (quản lý và bot phụ) có ô "🔑 Đổi token / thay bằng bot Telegram khác". Token được kiểm thật với Telegram trước khi lưu; không cho trùng token bot quản lý hay một bot phụ khác.
+- Bot phụ: `agentctl update` nhận `token` → ghi lại /etc/agentos/agents/<id>.env, khởi động lại; thư mục, bộ nhớ, việc, cài đặt, quyền, Zalo, Chrome giữ nguyên; sổ agents.json cập nhật @tên bot mới (không lưu token).
+- Bot đổi sang bot Telegram KHÁC: mốc đọc tin (tg_offset) được đặt lại khi mã bot đổi (tg_bot_id), tránh bot mới bỏ qua mọi tin vì số thứ tự tin của mỗi bot Telegram là riêng.

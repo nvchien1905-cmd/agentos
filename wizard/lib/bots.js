@@ -43,6 +43,7 @@ function createBots(o) {
   }
   async function update(b) {
     const f = {};
+    if (b.token !== undefined) f.token = String(b.token).replace(/\s+/g, '');
     if (b.name !== undefined) f.name = String(b.name);
     if (b.owners !== undefined) f.owners = (Array.isArray(b.owners) ? b.owners : String(b.owners).split(/[\s,;]+/)).filter(Boolean).map(String);
     if (b.ramMb !== undefined) f.ramMb = Number(b.ramMb);

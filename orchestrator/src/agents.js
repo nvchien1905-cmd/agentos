@@ -111,12 +111,24 @@ function createAgents(o) {
     if (fields.cpuPct !== undefined) req.cpuPct = fields.cpuPct;
     if (fields.settings !== undefined) req.settings = validateSettings(fields.settings);
     if (fields.sudo !== undefined) req.sudo = fields.sudo === true;
+    // ĐỔI TOKEN: cùng bot (token mới sau khi thu hồi ở @BotFather) hoặc BOT KHÁC vào thay — giữ nguyên thư mục, bộ nhớ, việc, cài đặt
+    let me = null;
+    if (fields.token !== undefined) {
+      const token = String(fields.token || '').trim();
+      if (!TOKEN_RE.test(token)) throw new Error('Token bot không đúng dạng (dạng 123456789:AAAA...). Lấy ở @BotFather.');
+      if (token === mainToken) throw new Error('Đó là token của bot quản lý. Mỗi bot phụ phải là một bot Telegram RIÊNG.');
+      try { me = await getMe(token); } catch (e) { throw new Error('Telegram không nhận token này: ' + e.message); }
+      const dup = load().agents.find((y) => y.id !== a.id && y.bot && y.bot.id === me.id);
+      if (dup) throw new Error('Bot @' + me.username + ' đang là bot phụ ' + dup.id + ', không dùng cho 2 bot được.');
+      req.token = token;
+    }
     const r = await call(req);
     if (!r.ok) throw new Error(r.msg);
     const st = load(), x = st.agents.find((y) => y.id === a.id);
     if (req.sudo !== undefined) x.sudo = req.sudo;
     if (req.sudo === true) x.settings = Object.assign({}, x.settings, { full: true });
     if (req.settings && req.settings.full !== true && req.settings.full !== undefined) x.sudo = false;       // tắt Toàn quyền → thu sudo
+    if (me) { if (x.bot && x.bot.id !== me.id) log('agent ' + a.id + ' đổi từ @' + x.bot.username + ' sang @' + me.username); x.bot = { id: me.id, username: me.username }; }
     if (req.name !== undefined) x.name = String(req.name).slice(0, 40);
     if (req.owners !== undefined) x.owners = req.owners;
     if (req.ramMb !== undefined) x.ramMb = req.ramMb;

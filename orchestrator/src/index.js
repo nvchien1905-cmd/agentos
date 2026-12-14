@@ -1006,6 +1006,9 @@ async function main() {
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
 
+  // Đổi token sang BOT KHÁC (giữ nguyên dữ liệu): số thứ tự tin của mỗi bot Telegram là riêng → mốc cũ có thể lớn hơn tin của bot mới làm bot bỏ qua mọi tin. Bot đổi → đọc lại từ đầu.
+  const tgBotId = String(cfg.token || '').split(':')[0];
+  if (tgBotId && String(db.kvGet('tg_bot_id') || '') !== tgBotId) { if (db.kvGet('tg_bot_id')) db.kvSet('tg_offset', 0); db.kvSet('tg_bot_id', tgBotId); }
   let offset = Number(db.kvGet('tg_offset')) || 0;
   let backoff = 1000;
   zaloBot.start();                                 // bắt đầu nhận tin Zalo khi bộ não (bot) đã dựng xong

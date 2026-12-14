@@ -682,6 +682,9 @@ function createSettings(o) {
       const token = String(b.token || '').trim();
       if (!tgLib.TOKEN_RE.test(token)) throw new Error('Token không đúng dạng (123456789:ABC...). Lấy ở @BotFather.');
       const bot = await tgLib.getMe(token, { fetch: fetchImpl });
+      // Có thể là BOT KHÁC vào thay bot quản lý (giữ nguyên dữ liệu); không được trùng một bot phụ
+      const ag = await botsLib().list().catch(() => ({ agents: [] })), dup = (ag.agents || []).find((a) => a.bot && Number(a.bot.id) === Number(bot.id));
+      if (dup) throw new Error('Bot @' + bot.username + ' đang là bot phụ ' + dup.id + ' (' + dup.name + '). Mỗi bot Telegram chỉ dùng cho một bot.');
       saveEnv(setEnvLine(needEnv(), 'TELEGRAM_TOKEN', token));
       await restart('agentos-orchestrator');
       return { bot: { username: bot.username }, masked: apikeys.mask(token) };

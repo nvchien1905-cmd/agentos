@@ -118,7 +118,7 @@ function validate(req) {
   }
   if (!ID_RE.test(String(req.id || ''))) throw new Error('Mã agent sai');
   out.id = req.id;
-  if (req.action === 'create') {
+  if (req.action === 'create' || (req.action === 'update' && req.token !== undefined)) {   // update + token: đổi token / thay bot khác, giữ nguyên dữ liệu
     if (!TOKEN_RE.test(String(req.token || ''))) throw new Error('Token bot sai dạng');
     out.token = req.token;
   }
@@ -639,7 +639,7 @@ function createAgentCtl(deps) {
     if (!meta) return fail('Không có agent ' + id + '.');
     const envFile = P.etc + '/agents/' + id + '.env';
     const oldEnv = F.readFileSync(envFile, 'utf8');
-    const token = parseEnv(oldEnv).TELEGRAM_TOKEN;
+    const token = r.token || parseEnv(oldEnv).TELEGRAM_TOKEN;
     await ensureDeskGroup(userName(id));           // bot tạo từ bản cũ được bổ sung quyền dùng màn hình khi cập nhật/khởi động lại
     for (const k of ['name', 'owners', 'ramMb', 'cpuPct']) if (r[k] !== undefined) meta[k] = r[k];
     if (r.settings) { meta.settings = Object.assign({}, meta.settings); for (const [k, v] of Object.entries(r.settings)) { if (v === null) delete meta.settings[k]; else meta.settings[k] = v; } }

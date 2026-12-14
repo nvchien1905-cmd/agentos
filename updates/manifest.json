@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.35",
-  "file": "agentos-update-2026.11.29.35.tar.gz",
-  "size": 810085,
-  "sha256": "45eaf6e2706b59dc1a308d4f9f997bc4d6ba5876af51b51644beb659e9c9b87c",
+  "version": "2026.11.29.36",
+  "file": "agentos-update-2026.11.29.36.tar.gz",
+  "size": 811179,
+  "sha256": "8923cf4aabd6cde93c14e51f066579e38e4555b652814986c92d78db2f1692df",
   "date": "2026-12-14",
-  "notes": "Nút Chrome trên ô màn hình bot (màn hình đen thì bấm để mở Chrome của bot)"
+  "notes": "Đổi token hoặc thay bot Telegram khác, giữ nguyên dữ liệu"
 }

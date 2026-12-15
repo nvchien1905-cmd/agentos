@@ -1044,6 +1044,7 @@ async function main() {
           } else {
             const um = u.message;
             if (!um) continue;
+            if (um.chat && um.chat.type !== 'private') log('tin nhóm "' + (um.chat.title || um.chat.id) + '" (' + um.chat.id + ', ' + um.chat.type + ') từ ' + (um.from ? um.from.id + (um.from.is_bot ? ' [bot]' : '') + (cfg.adminUserIds.has(String(um.from.id)) ? ' [chủ máy]' : '') : '?') + (um.sender_chat ? ' thay mặt ' + um.sender_chat.id : '') + ' · nhóm ' + (groups.approved(um.chat.id) ? 'đã duyệt' : 'CHƯA duyệt') + ' · gọi bot: ' + (groups.addressed(um) ? 'có' : 'không'));
             if (new RegExp("^[/](giahan|banquyen)", "i").test(String(um.text || "")) && cfg.allowedUserIds.has(String(um.from && um.from.id))) { await tg.sendMessage(um.chat.id, license.statusText()); continue; }
             if (licenseLocked() && groups.isGroupChat(um.chat) && !groups.addressed(um)) continue;   // khóa bản quyền: không nói leo trong nhóm
             if (licenseLocked() && !new RegExp("^[/](giahan|banquyen)", "i").test(String(um.text || ""))) { await tg.sendMessage(um.chat.id, license.lockText()); continue; }

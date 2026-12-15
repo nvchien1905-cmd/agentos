@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.49",
-  "file": "agentos-update-2026.11.29.49.tar.gz",
-  "size": 828869,
-  "sha256": "81b2ea0b48cf491520a2ca4a35baab2d0eaebcd5422106f74ff9037972b14b19",
+  "version": "2026.11.29.50",
+  "file": "agentos-update-2026.11.29.50.tar.gz",
+  "size": 829120,
+  "sha256": "9ad0de96a00f1da13edc8db7c9b00fb00978680d9b1afbd572ee2e76745020ee",
   "date": "2026-12-15",
-  "notes": "Bot làm việc trong NHÓM Telegram anh thêm vào: đọc mọi tin trong nhóm, trả lời khi được gọi (@bot / trả lời tin của bot), gửi tin vào nhóm bằng /nhom gui"
+  "notes": "Ghi nhật ký tin nhận từ nhóm Telegram; xem được nhật ký bot phụ ở Cài đặt"
 }

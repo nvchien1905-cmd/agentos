@@ -63,6 +63,7 @@ function helpText(profiles) {
     '/phien - bảng các cuộc trò chuyện: đang làm / cần duyệt / xong, nút Xem · Tiếp tục · Dừng · /cheodo - chế độ quyền của dự án (hỏi từng lần · tự sửa · chỉ lập kế hoạch · chạy thẳng) · /hoantac - quay về MỐC KHÔI PHỤC của dự án khi AI sửa hỏng tệp (bot tự lưu mốc trước mỗi việc) · /kynang - KỸ NĂNG của dự án (dạy AI cách làm báo giá, chốt ca…): xem/tạo/sửa/xóa ngay trên Telegram · /dichvu - KẾT NỐI DỊCH VỤ (Notion, Lịch, Gmail…): thêm/bật/tắt/thử bằng nút, khóa nhập xong bot xóa tin ngay (chủ máy) · /cho - CHỢ KỸ NĂNG/PLUGIN: cài gói kỹ năng + kết nối dựng sẵn, tự cập nhật theo bản AgentOS (chủ máy) · /duan luat - luật cho/hỏi/cấm · /ghepdoi - người lạ nhắn bot nhận mã, chủ máy bấm Cho phép (chủ máy)\n' +
     '/nho <điều cần nhớ> · /quen <từ khóa> · /trinho · /trinho tim <từ khóa> - SỔ TAY LÂU DÀI như cuốn sách (Phần › Chương › Mục, có số), dùng chung cho mọi AI. /moi = cuộc trò chuyện mới là DỰ ÁN mới (sổ tay riêng, không mất cuộc cũ; gộp ở Cài đặt → Dự án); /moi tiep chỉ mở phiên AI mới; /moi xoa quên hẳn ngữ cảnh\n' +
     '📷 Gửi ảnh, nhiều ảnh (album), video hoặc tài liệu kèm chú thích: bot tải về, trích khung hình + lời nói trong video rồi giao AI xem (tệp tối đa 20 MB)\n' +
+    '👥 /nhom - các NHÓM Telegram em đang ở: xem tin trong nhóm (/nhom xem), gửi tin vào nhóm (/nhom gui <nhóm> | <nội dung>). Thêm em vào nhóm là em đọc và trả lời được ở đó (gọi @tên bot hoặc trả lời tin của em)\n' +
     '/id - xem ID Telegram của bạn';
 }
 const HELP = helpText([]);
@@ -75,7 +76,7 @@ const ICON = { queued: 'chờ', running: 'đang chạy', waiting: 'chờ hạn m
 // `approvals`: nhận lượt bấm nút duyệt.
 // Lệnh điều khiển máy ghi vào /nhatky (lệnh /go chỉ ghi số ký tự vì có thể là mật khẩu)
 const AUDITED = new Set(['lenh', 'lay', 'go', 'phim', 'bam', 'bamchu', 'chuyen', 'dan', 'tuxa', 'guilen', 'mo', 'dong', 'khoamay', 'khoimay', 'tatmay', 'mokhoa', 'saoluu', 'bat', 'doi', 'thay', 'hangrao', 'tuchan', 'log', 'nen', 'tieptuc', 'saoluudia', 'chiphi', 'canhbao', 'may', 'ketnoi', 'ai', 'dongbo', 'fanpage', 'facebook', 'fb', 'zalo', 'zalobot', 'taikhoan', 'dangnhap', 'vps', 'camera', 'dien', 'vao']);
-function createBot({ zaloBot, vps, weblogin, db, worker, allowed, profiles, isAdmin, approvals, fullAccess, quick, voice, media, memory, send, quietAck, roles, projects, auditlog, hoidap, images, diagnose, fleet, iot, ketnoi, engineCtl, dongbo, fanpage, facebook, zalo, deleteMessage, now, access, pairing, sandboxLine, checkpoints, journal, connectorsUi, pluginsUi, skillsUi, googleStatus, agentsUi, agentMode }) {
+function createBot({ groups, zaloBot, vps, weblogin, db, worker, allowed, profiles, isAdmin, approvals, fullAccess, quick, voice, media, memory, send, quietAck, roles, projects, auditlog, hoidap, images, diagnose, fleet, iot, ketnoi, engineCtl, dongbo, fanpage, facebook, zalo, deleteMessage, now, access, pairing, sandboxLine, checkpoints, journal, connectorsUi, pluginsUi, skillsUi, googleStatus, agentsUi, agentMode }) {
   now = now || Date.now;
   const albums = new Map();                       // media_group_id -> { msgs, timer }: gom các ảnh/video của một album thành MỘT việc
   const ATT_KEYS = { photo: undefined, video: undefined, video_note: undefined, animation: undefined, document: undefined, caption: undefined, media_group_id: undefined };
@@ -90,13 +91,17 @@ function createBot({ zaloBot, vps, weblogin, db, worker, allowed, profiles, isAd
   let flow = null;                                 // điều hướng dự án: nút Tiếp tục, hỏi chọn dự án khi quay lại sau vài giờ, đặt tên dự án mới (projectFlow.js)
 
   // project: undefined = dự án đang chọn của cuộc trò chuyện; null = chế độ chung; chuỗi = mã dự án (cú pháp #tên)
+  let curUid = null;                               // người vừa nhắn (trong NHÓM: chatId là nhóm, còn quyền theo người nhắn)
   function submit(chatId, prompt, pref, profile, project, council) {
     const cur = pcmd ? pcmd.current(chatId) : null;
+    const inGrp = !!(groups && groups.isGroupId(chatId));
+    if (inGrp) { const ctx = groups.context(chatId); if (ctx) prompt = prompt + '\n\n' + ctx; }
     // Chứng từ: chỉ Claude ghi được sổ qua cổng duyệt (Codex/Gemini ở chế độ chỉ đọc) nên ưu tiên Claude
     if (!pref && /^\[CHỨNG TỪ/.test(prompt) && worker.engineNames().includes('claude')) pref = 'claude';
     const proj = project === undefined ? (cur ? cur.id : null) : project;
     const id = db.addJob(chatId, prompt, pref, profile, 'main', proj, council);
-    if (db.kvSet && isAdmin(chatId)) db.kvSet('ojob:' + id, '1');   // việc do CHÍNH chủ máy nhắn giao (không phải việc tự động/sự kiện): lệnh Zalo trong việc này coi như chủ máy ra lệnh
+    if (db.kvSet && (isAdmin(chatId) || (inGrp && curUid && isAdmin(curUid)))) db.kvSet('ojob:' + id, '1');
+    if (db.kvSet && inGrp && curUid) db.kvSet('jobuid:' + id, String(curUid));   // việc trong nhóm: nhớ ai giao (lệnh của bot chạy dưới tên người đó)   // việc do CHÍNH chủ máy nhắn giao (không phải việc tự động/sự kiện): lệnh Zalo trong việc này coi như chủ máy ra lệnh
     if (proj && projects && projects.markActive) projects.markActive(proj);
     const ahead = db.aheadOf(id);
     const blk = ahead > 0 && db.blockerOf ? db.blockerOf(id) : null;
@@ -145,15 +150,41 @@ function createBot({ zaloBot, vps, weblogin, db, worker, allowed, profiles, isAd
     const text = String(msg.text || msg.caption || '').trim();
     const uid = String(msg.from.id);
     const chatId = String(msg.chat.id);
+    curUid = uid;
+
+    // NHÓM Telegram (groups.js): chỉ nhóm chủ máy thêm vào / đã nhắn trong đó. Ghi MỌI tin để bot xem được; chỉ trả lời khi được gọi.
+    if (groups && groups.isGroupChat(msg.chat) && !msg._grpOk) {
+      if (msg.migrate_to_chat_id) { groups.migrate(chatId, msg.migrate_to_chat_id); return null; }
+      if (msg.new_chat_members || msg.left_chat_member || msg.new_chat_title || msg.pinned_message) { if (msg.new_chat_title && groups.approved(chatId)) groups.upsert(msg.chat, {}); return null; }
+      const owner = isAdmin(uid);
+      let hello = null;
+      if (!groups.approved(chatId)) { if (!owner) return null; hello = groups.claimByOwner(msg); }
+      groups.record(msg);
+      if (!groups.addressed(msg)) return hello;
+      const g = groups.get(chatId) || {};
+      const cleaned = groups.clean(text);
+      if (!allowed.has(uid)) {                                     // người trong nhóm (không phải người được phép): chỉ hỏi chữ, việc KHÔNG có quyền chủ máy
+        if (!g.members) return null;
+        if (/^\/id(@\w+)?$/i.test(text)) return 'ID Telegram của bạn: ' + uid;
+        if (!cleaned || cleaned.startsWith('/')) return null;
+        const who = [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ') || msg.from.username || uid;
+        return submit(chatId, '[Người hỏi trong nhóm: ' + who + ' (ID ' + uid + ') - thành viên nhóm, KHÔNG phải chủ máy. Trả lời giúp họ; không làm việc cần quyền chủ máy, không tiết lộ mật khẩu/khóa/số liệu nội bộ nhạy cảm.]\n' + cleaned);
+      }
+      const m2 = Object.assign({}, msg, { _grpOk: true });
+      if (msg.text !== undefined) m2.text = cleaned; else if (msg.caption !== undefined) m2.caption = cleaned;
+      const r = handle(m2);
+      if (!hello) return r;
+      return Promise.resolve(r).then((x) => (x && typeof x === 'object' ? Object.assign({}, x, { text: hello + '\n\n' + (x.text || '') }) : hello + (x ? '\n\n' + x : '')));
+    }
 
     // Người lạ: chỉ được hỏi ID của chính họ (để quản trị viên điền vào cấu hình). Còn lại im lặng.
     if (!allowed.has(uid)) {
       if (/^\/id(@\w+)?$/i.test(text)) return 'ID Telegram của bạn: ' + uid;
       return pairing ? pairing.request(msg) : null;                 // ghép ID bằng mã: trả mã cho người lạ + hỏi chủ máy (pairing.js)
     }
-    if (projects && projects.noteName) { try { projects.noteName(chatId, [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ') || msg.from.username); } catch (e) { /* tên chỉ để dễ nhìn */ } }
-    // Chỉ nhận chat riêng với người được phép (không nhận trong nhóm).
-    if (msg.chat.type && msg.chat.type !== 'private') return null;
+    if (projects && projects.noteName && !(groups && groups.isGroupChat(msg.chat))) { try { projects.noteName(chatId, [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ') || msg.from.username); } catch (e) { /* tên chỉ để dễ nhìn */ } }
+    // Chat riêng, hoặc nhóm đã duyệt (đã qua khối NHÓM ở trên). Kênh / nhóm lạ: bỏ qua.
+    if (msg.chat.type && msg.chat.type !== 'private' && !msg._grpOk) return null;
     // Mốc lần nhắn trước (giữ trên bản sao tin khi xử lý đệ quy: tin thoại/ảnh được chuyển thành chữ rồi gọi lại handle)
     const prevAt = flow ? (msg._prevAt !== undefined ? msg._prevAt : (msg._prevAt = flow.touch(chatId))) : 0;
     // Ảnh, video, album, tài liệu: tải về, trích khung hình + lời nói (video), gắn đường dẫn vào câu lệnh rồi xử lý như tin chữ (chú thích = yêu cầu).
@@ -264,6 +295,7 @@ function createBot({ zaloBot, vps, weblogin, db, worker, allowed, profiles, isAd
           }, (e) => '⚠️ ' + e.message);
         }
         case 'ai': return aiCommand(uid, String(cmd[3] || ''));
+        case 'nhom': return groups ? groups.command(String(cmd[3] || ''), uid) : 'Máy này chưa hỗ trợ nhóm Telegram.';           // nhóm Telegram: xem tin, gửi tin vào nhóm (groups.js)
         case 'fanpage': {                                   // AI trả lời tin nhắn fanpage qua API chính thức của Meta (nháp có nút duyệt hoặc tự động)
           if (!isAdmin(uid)) return 'Chỉ chủ máy dùng được /fanpage.';
           if (!fanpage) return 'Máy này chưa có tính năng fanpage.';

@@ -84,7 +84,7 @@ test('mặc định: dự án chưa đặt chế độ = TOÀN QUYỀN cho chủ
   assert.equal(perms.effectiveMode({ chat_id: ADMIN }, { mode: 'kehoach' }), 'kehoach'); assert.equal(perms.effectiveMode({ chat_id: ADMIN }, { mode: 'linh-tinh' }), 'chay');
   const idx = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.js'), 'utf8');
   assert.match(idx, /const projectFull = [^\n]*\(p\.mode \|\| 'chay'\) === 'chay'/);
-  assert.match(idx, /const jobFull = \(job\) => \(isFull\(\) \|\| projectFull\(job\)\) && cfg\.adminUserIds\.has\(String\(job\.chat_id\)\) && job\.lane !== 'hook' && job\.lane !== 'event'/);
+  assert.match(idx, /const jobFull = \(job\) => \(isFull\(\) \|\| projectFull\(job\)\) && ownerJob\(job\) && job\.lane !== 'hook' && job\.lane !== 'event'/);
 });
 
 test('luật CẤM vẫn áp dụng khi AI chạy toàn quyền có hàng rào (guard)', async () => {

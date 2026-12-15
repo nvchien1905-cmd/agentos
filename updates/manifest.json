@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.48",
-  "file": "agentos-update-2026.11.29.48.tar.gz",
-  "size": 822715,
-  "sha256": "f855adc279837c731912c7e780d1283d45c45efb5f4d1d569daa056c07ed0716",
+  "version": "2026.11.29.49",
+  "file": "agentos-update-2026.11.29.49.tar.gz",
+  "size": 828869,
+  "sha256": "81b2ea0b48cf491520a2ca4a35baab2d0eaebcd5422106f74ff9037972b14b19",
   "date": "2026-12-15",
-  "notes": "Zalo: chủ máy ra lệnh thì gửi luôn, không bắt duyệt lần hai; thêm /zalo khongduyet bat để bot gửi luôn mọi tin trong nhóm"
+  "notes": "Bot làm việc trong NHÓM Telegram anh thêm vào: đọc mọi tin trong nhóm, trả lời khi được gọi (@bot / trả lời tin của bot), gửi tin vào nhóm bằng /nhom gui"
 }

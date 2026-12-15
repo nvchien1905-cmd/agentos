@@ -8,7 +8,7 @@
 //   - lệnh "làm" (normal): chạy luôn khi việc CHƯA đọc nội dung từ web (câu do chính chủ máy nhắn); đã đọc web (nghi bị chèn lệnh) thì hỏi chủ máy bằng nút bấm;
 //   - lệnh NHẠY CẢM (danger: bật/tắt toàn quyền, tắt/khởi động lại máy, chạy lệnh dòng lệnh, cập nhật phần mềm, xóa bot, phân quyền, hoàn tác tệp...) LUÔN hỏi chủ máy bằng nút bấm, kể cả khi việc đến từ chính chủ máy.
 const SAFE = new Set(['help', 'id', 'start', 'menu', 'trangthai', 'viec', 'tim', 'nhatky', 'phien', 'cuaso', 'manhinh', 'doanhso', 'ton', 'hanghoa', 'maytinh', 'trinho', 'log', 'chiphi', 'phancung', 'gia', 'canhbao', 'sukien', 'camera', 'dichvu']);
-const NORMAL = new Set(['mo', 'dong', 'go', 'phim', 'bam', 'timchu', 'bamchu', 'chuyen', 'dan', 'nho', 'quen', 'hen', 'baocao', 'moi', 'huy', 'dung', 'nen', 'tieptuc', 'ai', 'cheodo', 'quyen', 'kynang', 'skill', 'cho', 'plugin', 'duan', 'project',
+const NORMAL = new Set(['nhom', 'mo', 'dong', 'go', 'phim', 'bam', 'timchu', 'bamchu', 'chuyen', 'dan', 'nho', 'quen', 'hen', 'baocao', 'moi', 'huy', 'dung', 'nen', 'tieptuc', 'ai', 'cheodo', 'quyen', 'kynang', 'skill', 'cho', 'plugin', 'duan', 'project',
   'ghepdoi', 'onedrive', 'tailscale', 'dongbo', 'fanpage', 'facebook', 'fb', 'zalo', 'zalobot', 'taikhoan', 'dangnhap', 'vps', 'google', 'may', 'ketnoi', 'dien', 'bat', 'in', 'doc', 'doi', 'thay', 'lay', 'guilen', 'saoluu', 'saoluudia', 'hoidong', 'bacsi', 'anh', 'giao', 'daily', 'agent', 'deepseek', 'vao', 'nhaman', 'claude', 'codex', 'gemini', 'deepseekapi']);
 // luôn nhạy cảm (kèm vì sao, hiện cho chủ máy trong nút duyệt)
 const DANGER = {
@@ -21,6 +21,7 @@ const DANGER_ARG = { capnhat: [/^(co|xacnhan|ok|tudong\b.*)/i, 'Cập nhật ph�
   chiphi: [/^tran\b/i, 'Đổi trần chi phí AI'], nhaman: [/./, 'Đổi quyền màn hình'],
   vps: [/^(them|xoa|del)\b/i, 'Thêm/xóa VPS khỏi danh sách (chạy lệnh trên VPS KHÔNG hỏi: quyền từng bot do chủ máy tích ở Cài đặt → VPS)'],
   taikhoan: [/^(them|add|xoa|del|rm)\b/i, 'Lưu/xóa tài khoản + mật khẩu trang web (mật khẩu không nên đi qua AI)'],
+  nhom: [/^(duyet|traloi|bo|xoa)\b/i, 'Cho bot làm việc / cho người khác hỏi bot / thôi làm việc trong một nhóm Telegram'],
   zalo: [/^(gui|canh|matkhau|khong ?duyet)\b/i, 'GỬI tin Zalo trực tiếp (bỏ qua chế độ nháp) / bật-tắt tự canh Zalo / nới quyền gửi tin không cần duyệt'] };
 
 // text: "/doanhso hôm nay". Trả { ok:true, name, arg, level, why, text } hoặc { ok:false, error }
@@ -34,6 +35,7 @@ function classify(text) {
   if (DANGER_ARG[name] && DANGER_ARG[name][0].test(arg)) return { ok: true, name, arg, level: 'danger', why: DANGER_ARG[name][1], text: '/' + name + (arg ? ' ' + arg : '') };
   if (name === 'capnhat') return { ok: true, name, arg, level: 'safe', why: '', text: '/capnhat' + (arg ? ' ' + arg : '') };                // chỉ xem có bản mới không
   if (name === 'zalo' && /^(duyet|traloi)\b/i.test(arg)) return { ok: true, name, arg, level: 'safe', why: '', text: '/zalo ' + arg };     // xin phiếu gửi: hạn mức/khung giờ/nháp do zalo.js kiểm bằng mã, không cần hỏi lại
+  if (name === 'nhom' && (!arg || /^(xem|ds|danhsach)\b/i.test(arg))) return { ok: true, name, arg, level: 'safe', why: '', text: '/nhom' + (arg ? ' ' + arg : '') };   // xem nhóm, xem tin trong nhóm
   if (SAFE.has(name)) return { ok: true, name, arg, level: 'safe', why: '', text: '/' + name + (arg ? ' ' + arg : '') };
   if (NORMAL.has(name)) return { ok: true, name, arg, level: 'normal', why: '', text: '/' + name + (arg ? ' ' + arg : '') };
   return { ok: false, error: 'Không có lệnh "/' + name + '". Dùng bot_help để xem danh sách; bộ công cụ có sẵn (/nghiencuu, /ve, /taodoc, /web...) thì giao việc bình thường, không qua công cụ này.' };

@@ -428,7 +428,7 @@ test('telegram: nút bấm (inline keyboard), sửa tin gỡ nút, trả lời n
   await tg.answerCallback('cq1', 'ok');
   assert.deepEqual([calls[2].m, calls[2].body.callback_query_id], ['answerCallbackQuery', 'cq1']);
   await tg.getUpdates(0, 1);
-  assert.deepEqual(calls[3].body.allowed_updates, ['message', 'callback_query']);
+  assert.deepEqual(calls[3].body.allowed_updates, ['message', 'callback_query', 'my_chat_member']);
 });
 
 test('config: ADMIN_USER_IDS mặc định là mọi người được phép; phải nằm trong ALLOWED_USER_IDS', () => {

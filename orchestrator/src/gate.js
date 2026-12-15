@@ -86,7 +86,7 @@ function createGate({ db, approvals, workdir, log, extraDirs, dirsFor, autoAllow
     const entry = jobs.get(Number(body.jobId));
     if (!entry) return { ok: false, error: 'Việc không còn chạy.' };
     if (!cmd || !cmd.run) return { ok: false, error: 'Máy này chưa hỗ trợ chạy lệnh của bot qua AI.' };
-    if (!cmd.isAdmin(String(entry.job.chat_id))) return { ok: false, error: 'Chỉ việc của chủ máy (quản trị viên) mới chạy được lệnh của bot.' };
+    if (!cmd.isAdmin(String(entry.job.chat_id), entry.job)) return { ok: false, error: 'Chỉ việc của chủ máy (quản trị viên) mới chạy được lệnh của bot.' };
     if (body.help === true) return { ok: true, text: cmd.help ? await cmd.help(entry.job) : 'Gõ /help trên Telegram để xem lệnh.' };
     const c = classifyCmd(body.command);
     if (!c.ok) return { ok: false, error: c.error };
@@ -109,7 +109,7 @@ function createGate({ db, approvals, workdir, log, extraDirs, dirsFor, autoAllow
   async function humanCall(body) {
     const entry = jobs.get(Number(body.jobId));
     if (!entry) return { ok: false, error: 'Việc không còn chạy.' };
-    if (!cmd || !cmd.isAdmin || !cmd.isAdmin(String(entry.job.chat_id))) return { ok: false, error: 'Chỉ việc của chủ máy mới nhờ được.' };
+    if (!cmd || !cmd.isAdmin || !cmd.isAdmin(String(entry.job.chat_id), entry.job)) return { ok: false, error: 'Chỉ việc của chủ máy mới nhờ được.' };
     const reason = String(body.reason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
     if (!reason) return { ok: false, error: 'Thiếu nội dung: nói rõ anh cần làm gì.' };
     const d = { action: 'ask', cls: 'other', label: 'Cần anh làm một bước', summary: reason + '\n\nGõ /manhinh để xem màn hình máy. Làm xong bấm nút bên dưới, em sẽ làm tiếp ngay.', warn: '', taint: false, canRemember: false,

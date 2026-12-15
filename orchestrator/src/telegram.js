@@ -111,7 +111,7 @@ function createTelegram(token, fetchImpl, opts) {
     // Có giới hạn thời gian phía máy mình (timeout của Telegram + 15 giây): kết nối treo ngầm không làm đứng vòng nhận tin.
     getUpdates: (offset, timeoutSec, signal) => {
       const guard = AbortSignal.timeout((timeoutSec + 15) * 1000);
-      return call('getUpdates', { offset, timeout: timeoutSec, allowed_updates: ['message', 'callback_query'] }, signal ? AbortSignal.any([signal, guard]) : guard);
+      return call('getUpdates', { offset, timeout: timeoutSec, allowed_updates: ['message', 'callback_query', 'my_chat_member'] }, signal ? AbortSignal.any([signal, guard]) : guard);
     },
     // Tin có nút bấm. buttons: [[{ text, data }]]. Trả message_id để sửa lại sau khi người dùng quyết.
     async sendButtons(chatId, text, buttons) {

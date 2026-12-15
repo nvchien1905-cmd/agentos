@@ -21,7 +21,7 @@ const DANGER_ARG = { capnhat: [/^(co|xacnhan|ok|tudong\b.*)/i, 'Cập nhật ph�
   chiphi: [/^tran\b/i, 'Đổi trần chi phí AI'], nhaman: [/./, 'Đổi quyền màn hình'],
   vps: [/^(them|xoa|del)\b/i, 'Thêm/xóa VPS khỏi danh sách (chạy lệnh trên VPS KHÔNG hỏi: quyền từng bot do chủ máy tích ở Cài đặt → VPS)'],
   taikhoan: [/^(them|add|xoa|del|rm)\b/i, 'Lưu/xóa tài khoản + mật khẩu trang web (mật khẩu không nên đi qua AI)'],
-  zalo: [/^(gui|canh)\b/i, 'GỬI tin Zalo trực tiếp (bỏ qua chế độ nháp) / bật-tắt tự canh Zalo'] };
+  zalo: [/^(gui|canh|matkhau|khong ?duyet)\b/i, 'GỬI tin Zalo trực tiếp (bỏ qua chế độ nháp) / bật-tắt tự canh Zalo / nới quyền gửi tin không cần duyệt'] };
 
 // text: "/doanhso hôm nay". Trả { ok:true, name, arg, level, why, text } hoặc { ok:false, error }
 function classify(text) {

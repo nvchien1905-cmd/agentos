@@ -219,3 +219,35 @@ test('desk: cửa sổ Chrome của người khác (chủ máy) → bot không �
   assert.notEqual((await h2('screen_click', { x: 5, y: 5 })).isError, true);
   assert.notEqual((await h('screen_focus', { name: 'Zalo' })).isError, true, 'đưa cửa sổ lên vẫn được để thoát khỏi cửa sổ sai');
 });
+
+test('zalo: chủ máy chỉ đạo thì gửi luôn — tin có mật khẩu không bị giữ lại; việc [ZALO-GỬI] đã duyệt không bắt duyệt lần hai', () => {
+  const { z, jobs, asks, adv } = mk(); z.command('bat'); z.command('nhap');
+  const pw = 'Em gửi mật khẩu mở file sao kê: abc123';
+  // AI tự soạn (không phải chủ máy giao) → vẫn giữ lại chờ duyệt
+  assert.match(z.command('duyet Kê khai thuế HA002 | ' + pw, { job: { id: 1, prompt: 'việc nền' } }), /CHỜ CHỦ DUYỆT/);
+  // Việc chủ máy nhắn giao trực tiếp → gửi luôn, kể cả chế độ nháp và có chữ mật khẩu
+  assert.match(z.command('duyet Kê khai thuế HA002 | ' + pw, { job: { id: 2, prompt: 'gửi cho nhóm' }, owner: true }), /ĐƯỢC GỬI/);
+  // Chủ máy /zalo gui → việc [ZALO-GỬI]; trong việc đó AI xin phiếu lại (ngay sau, chưa qua nhịp 30 giây) → vẫn ĐƯỢC GỬI, không tạo nháp
+  const nAsk = asks.length; adv(31000);
+  assert.match(z.command('gui Kê khai thuế HA002 | ' + pw), /Đang gửi/);
+  const job = { id: 3, prompt: jobs[jobs.length - 1] };
+  assert.match(z.command('duyet Kê khai thuế HA002 | ' + pw, { job }), /ĐƯỢC GỬI/);
+  assert.equal(asks.length, nAsk);
+  // Nhưng nội dung KHÁC trong việc đó thì không được miễn
+  assert.match(z.command('duyet Kê khai thuế HA002 | tin khác có mật khẩu', { job }), /CHỜ CHỦ DUYỆT|TỪ CHỐI/);
+});
+
+test('zalo: /zalo khongduyet bat — tin trong nhóm gửi luôn, không giữ vì mật khẩu/OTP/nháp; hạn mức + chặn vẫn giữ', () => {
+  const { z, asks, adv } = mk(); z.command('bat'); z.command('nhap');
+  assert.match(z.request('Nhóm A', 'mật khẩu file là 123'), /CHỜ CHỦ DUYỆT/);
+  assert.match(z.command('khongduyet bat'), /KHÔNG DUYỆT/);
+  adv(31000); const n = asks.length;
+  assert.match(z.request('Nhóm A', 'mật khẩu file là 123'), /ĐƯỢC GỬI/);
+  adv(31000); assert.match(z.request('Nhóm A', 'mã OTP 4455'), /ĐƯỢC GỬI/);
+  assert.equal(asks.length, n);
+  assert.match(z.request('Nhóm A', 'tin dồn'), /TỪ CHỐI: Vừa gửi/);
+  z.command('chan Nhóm B'); adv(31000); assert.match(z.request('Nhóm B', 'chào'), /TỪ CHỐI/);
+  assert.match(z.command(''), /KHÔNG DUYỆT/);
+  z.command('khongduyet tat'); adv(31000); assert.match(z.request('Nhóm A', 'mật khẩu 1'), /CHỜ CHỦ DUYỆT/);
+  assert.equal(classify('/zalo khongduyet bat').level, 'danger');
+});

@@ -96,6 +96,7 @@ function createBot({ zaloBot, vps, weblogin, db, worker, allowed, profiles, isAd
     if (!pref && /^\[CHỨNG TỪ/.test(prompt) && worker.engineNames().includes('claude')) pref = 'claude';
     const proj = project === undefined ? (cur ? cur.id : null) : project;
     const id = db.addJob(chatId, prompt, pref, profile, 'main', proj, council);
+    if (db.kvSet && isAdmin(chatId)) db.kvSet('ojob:' + id, '1');   // việc do CHÍNH chủ máy nhắn giao (không phải việc tự động/sự kiện): lệnh Zalo trong việc này coi như chủ máy ra lệnh
     if (proj && projects && projects.markActive) projects.markActive(proj);
     const ahead = db.aheadOf(id);
     const blk = ahead > 0 && db.blockerOf ? db.blockerOf(id) : null;
@@ -295,7 +296,7 @@ function createBot({ zaloBot, vps, weblogin, db, worker, allowed, profiles, isAd
         case 'zalo': {                                      // Trợ lý Zalo cá nhân qua Chrome: bật/tắt, chế độ, hạn mức, gửi tin (zalo.js)
           if (!isAdmin(uid)) return 'Chỉ chủ máy dùng được /zalo.';
           if (!zalo) return 'Máy này chưa có tính năng trợ lý Zalo.';
-          return zalo.command(String(cmd[3] || ''));
+          return zalo.command(String(cmd[3] || ''), { job: msg._job || null, owner: !!msg._ownerJob });   // AI chạy lệnh trong việc chủ máy giao trực tiếp: gửi luôn (zalo.js request)
         }
         case 'fb': {
           if (!isAdmin(uid)) return 'Chỉ chủ máy dùng được /fb.';

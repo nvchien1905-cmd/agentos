@@ -27,7 +27,7 @@ function createZaloAccounts(o) {
     const c = store(t).load(), tt = now();
     const h = (c.history || []).filter((x) => tt - x.at < 3600000).length, d = (c.history || []).filter((x) => tt - x.at < 86400000).length;
     return { key: t.key, name: name || t.key, enabled: !!c.enabled, mode: c.mode, watch: !!c.watch, watchAct: c.watchAct, from: hhmm(c.from), to: hhmm(c.to),
-      account: c.account || '', seenAccount: currentAccount(c, t), perHour: c.perHour, perDay: c.perDay, sentHour: h, sentDay: d, blocked: (c.block || []).length, pending: (c.pending || []).filter((p) => p.state === 'cho').length, login: loginView(t) };
+      account: c.account || '', seenAccount: currentAccount(c, t), perHour: c.perHour, perDay: c.perDay, sentHour: h, sentDay: d, blocked: (c.block || []).length, pending: (c.pending || []).filter((p) => p.state === 'cho').length, noApproval: !!c.noApproval, pwAuto: !!c.pwAuto, login: loginView(t) };
   }
   function list(bots) { return (bots || [{ key: 'main', name: 'Bot quản lý' }]).map((b) => view(target(b.key), b.name)); }
 
@@ -49,6 +49,7 @@ function createZaloAccounts(o) {
       if (patch.perDay !== undefined) { const n = Math.round(Number(patch.perDay)); if (!(n >= c.perHour && n <= 1000)) throw new Error('Số tin mỗi ngày phải từ số tin mỗi giờ đến 1000'); c.perDay = n; }
       if (patch.lockAccount) { const a = currentAccount(c, t); if (!a) throw new Error('Chưa đọc được tên tài khoản Zalo đang đăng nhập — bấm Đăng nhập Zalo để bot kiểm tra trước.'); c.account = a; c.seenAccount = a; c.seenAt = now(); }
       if (patch.unlockAccount) c.account = '';
+      if (patch.noApproval !== undefined) c.noApproval = !!patch.noApproval;   // chủ máy bật/tắt 'không duyệt' (zalo.js decide)
       c.autoMig = 2;
     });
     try { chown(path.join(t.dataDir, 'zalo.json'), t.owner); } catch (e) { /* bỏ qua */ }

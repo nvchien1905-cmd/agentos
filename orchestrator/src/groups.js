@@ -44,6 +44,9 @@ function createGroups({ db, isAdmin, me, now, send, log }) {
     const t = textOf(msg); if (!t) return;
     const reply = msg.reply_to_message ? { from: nameOf(msg.reply_to_message.from), text: String(msg.reply_to_message.text || msg.reply_to_message.caption || '').slice(0, 200) } : null;
     pushLog(String(msg.chat.id), { at: (msg.date ? msg.date * 1000 : now()), from: nameOf(msg.from), uid: msg.from ? String(msg.from.id) : '', owner: !!(msg.from && isAdmin(String(msg.from.id))), text: t, reply });
+    // Ở chế độ riêng tư Telegram chỉ đưa tin lệnh / reply tin của bot. Nhận được tin KHÁC → bot đã đọc được mọi tin (đã là quản trị viên)
+    const me0 = self(); const toBot = msg.reply_to_message && msg.reply_to_message.from && me0.id && String(msg.reply_to_message.from.id) === String(me0.id);
+    if (!/^\//.test(String(msg.text || msg.caption || '')) && !toBot) { const g = get(msg.chat.id); if (g && !g.admin) upsert(msg.chat, { admin: true }); }
   }
   // Ghi tin BOT gửi vào nhóm (Telegram không gửi lại tin của chính bot) để bối cảnh đủ cả hai phía
   function recordOut(chatId, text) {
@@ -79,6 +82,7 @@ function createGroups({ db, isAdmin, me, now, send, log }) {
     if (!l.length) return '';
     return '[Bối cảnh: đây là NHÓM Telegram "' + (g.title || chatId) + '". Tin gần đây trong nhóm (cũ → mới; "CHỦ MÁY" = anh chủ; "BOT (em)" = chính em đã gửi):\n' +
       l.map((e) => fmt(e.at) + ' ' + (e.owner ? 'CHỦ MÁY ' + e.from : e.from) + (e.reply ? ' (trả lời ' + e.reply.from + ': "' + e.reply.text.slice(0, 80) + '")' : '') + ': ' + e.text).join('\n') +
+      ((self().can_read_all_group_messages || g.admin) ? '\nEm ĐÃ đọc được MỌI tin trong nhóm (đã là quản trị viên): mọi người cứ nhắn bình thường, KHÔNG cần reply tin của em.' : '') +
       '\nCâu trả lời của em sẽ được gửi THẲNG vào nhóm này: viết ngắn gọn, đúng việc, gọi tên người được hỏi nếu cần.]';
   }
 

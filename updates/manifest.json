@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.52",
-  "file": "agentos-update-2026.11.29.52.tar.gz",
-  "size": 829531,
-  "sha256": "69929a67b0c37be8c06609e69d1bd4f83d26655664d43b3853b1f600aba7193a",
+  "version": "2026.11.29.53",
+  "file": "agentos-update-2026.11.29.53.tar.gz",
+  "size": 829684,
+  "sha256": "69bf3501fc991ab87b52a8a65cfdea8a4b8f4dadce04da12d0dd8c68aef3e77d",
   "date": "2026-12-16",
-  "notes": "Nhóm Telegram: hướng dẫn đúng — bot chưa là quản trị viên thì tin chỉ nhắc @ không tới bot; nhật ký ghi rõ chế độ riêng tư"
+  "notes": "Nhóm Telegram: bot tự nhận ra đã là quản trị viên (đọc được mọi tin), không còn bảo mọi người phải reply"
 }

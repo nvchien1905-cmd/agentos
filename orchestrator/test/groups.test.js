@@ -99,3 +99,16 @@ test('bot đọc được mọi tin (đã tắt chế độ riêng tư) thì kh�
   const r = S.groups.onMember({ chat: S.G, from: { id: 1 }, new_chat_member: { status: 'member' } });
   assert.doesNotMatch(r.text, /quản trị viên nhóm|thêm em làm quản trị viên/);
 });
+
+test('nhận được tin thường (không lệnh, không reply bot) → biết đã là quản trị viên; bối cảnh báo AI không cần reply', () => {
+  const S = setup();
+  S.groups.onMember({ chat: S.G, from: { id: 1 }, new_chat_member: { status: 'member' } });
+  S.groups.record({ chat: S.G, from: { id: 3 }, text: '/start@KeToanBot', date: 1765800000 });
+  assert.ok(!S.groups.get('-100').admin, 'lệnh vẫn tới được ở chế độ riêng tư');
+  S.groups.record({ chat: S.G, from: { id: 3 }, text: 'ok', reply_to_message: { from: { id: 999 }, text: 'hỏi' }, date: 1765800000 });
+  assert.ok(!S.groups.get('-100').admin, 'reply tin bot vẫn tới được ở chế độ riêng tư');
+  assert.doesNotMatch(S.groups.context('-100'), /ĐÃ đọc được MỌI tin/);
+  S.groups.record({ chat: S.G, from: { id: 3 }, text: 'chào cả nhà', date: 1765800000 });
+  assert.equal(S.groups.get('-100').admin, true);
+  assert.match(S.groups.context('-100'), /ĐÃ đọc được MỌI tin/);
+});

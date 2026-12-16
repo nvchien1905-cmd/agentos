@@ -170,6 +170,15 @@ test('browserHost.sweepBlank: tab trắng thấy 2 lần liên tiếp thì đón
   await E.host.sweepBlank(90000); t += 200000; assert.equal(await E.host.sweepBlank(90000), 1); assert.equal(pages.length, 1);
 });
 
+test('browserHost.sweepBlank: dọn cả Chrome còn sống từ trước khi bot khởi động lại (chỉ có trong tệp trạng thái)', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')), sf = path.join(dir, 'h.json'); let t = 1000; const closed = [];
+  fs.writeFileSync(sf, JSON.stringify({ admin: { port: 7301, profile: PA, pid: 9 } }));
+  let pages = [{ id: 'k', type: 'page', url: 'https://kiotviet.vn/' }, { id: 'b', type: 'page', url: 'about:blank' }];
+  const host = createBrowserHost({ stateFile: sf, now: () => t, probe: async (p) => p === 7301, listPages: async (p) => (p === 7301 ? pages : []), closeTab: async (p, id) => { closed.push(p + ':' + id); pages = pages.filter((x) => x.id !== id); return true; }, log() {} });
+  assert.equal(await host.sweepBlank(25000), 0);
+  t += 30000; assert.equal(await host.sweepBlank(25000), 1); assert.deepEqual(closed, ['7301:b']); assert.deepEqual(pages.map((x) => x.id), ['k']);
+});
+
 test('browserHost: openTab mở TAB trong Chrome đang chạy (không khởi động Chrome mới), dùng lại tab cũ; closeTabs giữ Chrome sống; relocate đổi màn hình', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bh-')); const reqs = [], spawned = []; const alive = new Set(); let disp = ':99';
   let pages = [{ id: 'T1', type: 'page', url: 'about:blank' }];

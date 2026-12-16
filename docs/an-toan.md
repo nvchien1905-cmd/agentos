@@ -1074,3 +1074,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Việc đọc/gửi Zalo (và Facebook) do hệ thống tạo coi chat.zalo.me / id.zalo.me / zalo.me (messenger.com, facebook.com) là trang "nhà" ngay từ đầu: mở lại Zalo sau khi đã đọc trang không còn hỏi "Xem web". Trang lạ khác vẫn hỏi như cũ.
 - Tin Zalo có chữ "mật khẩu": mặc định vẫn chờ chủ máy duyệt; chủ máy tự cho bot gửi bằng `/zalo matkhau bat` (tắt: `/zalo matkhau tat`). Tin có OTP / mã xác minh / số thẻ / CVV LUÔN chờ duyệt, không có công tắc.
 - Giờ máy: AgentOS không có dịch vụ NTP nên máy có đồng hồ phần cứng sai thì sai mãi (chienx79 nhanh 7 tiếng). Dịch vụ Cài đặt (root) hỏi giờ qua tiêu đề Date của google/cloudflare/microsoft/zalo (HTTPS) 15 giây sau khi chạy và mỗi 3 giờ; ≥ 2 nguồn khớp và lệch > 60 giây thì `date -u -s` + ghi đồng hồ phần cứng (`hwclock`, máy không có hwclock thì `timedatectl set-time`); đồng hồ phần cứng lệch giờ hệ thống > 60 giây cũng được ghi lại (2026.11.29.46).
+
+## 2026.11.29.55 — Tab trắng (about:blank) đóng nhanh hơn
+- Chủ máy không muốn thấy tab about:blank (tab Chrome tự mở lúc khởi động hoặc tab AI bỏ lại). Bộ dọn nay quét mỗi 15 giây, tab trắng còn trắng sau khoảng 25 giây thì đóng (trước: 90 giây, quét mỗi phút); vẫn chừa 1 tab nếu Chrome chỉ còn tab trắng (đóng hết Chrome sẽ tắt).
+- Dọn cả Chrome còn sống từ trước khi bot khởi động lại (trước đây bộ dọn chỉ biết Chrome do lần chạy hiện tại mở nên bỏ sót).

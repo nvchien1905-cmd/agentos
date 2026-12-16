@@ -158,7 +158,10 @@ function createBrowserHost(o) {
   const blankSeen = new Map();                                         // id tab -> lần đầu thấy trắng
   async function sweepBlank(minGapMs) {
     let n = 0; const t = now();
-    for (const [, h] of [...hosts]) {
+    // Gồm cả Chrome còn sống từ TRƯỚC khi bot khởi động lại (chỉ có trong tệp trạng thái, chưa việc nào gọi ensure) — trước đây bộ dọn bỏ sót, tab trắng nằm mãi.
+    const list = [...hosts.values()], seenPort = new Set(list.map((h) => h.port));
+    for (const [key, st] of Object.entries(loadState())) if (st && st.port && !seenPort.has(st.port) && await probe(st.port, 800, st.profile)) { seenPort.add(st.port); list.push({ key, port: st.port }); }
+    for (const h of list) {
       if (h.starting) continue;
       const all = (await listPages(h.port)).filter((x) => x.type === 'page');
       const blank = all.filter((x) => x.url === 'about:blank' || x.url === 'chrome://newtab/' || x.url === '');

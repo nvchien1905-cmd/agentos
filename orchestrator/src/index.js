@@ -434,7 +434,7 @@ async function main() {
       if (loadWarned.size > 50) loadWarned.clear(); if (longNoted.size > 100) longNoted.clear();
     } catch (e) { /* bỏ qua */ }
   }, 60000).unref();
-  setInterval(() => { browserHost.sweepBlank(90000).then((n) => { if (n) log('dọn ' + n + ' tab trắng mồ côi của trình duyệt dùng chung'); }).catch(() => {}); }, 60000).unref();      // tab about:blank bị bỏ lại chất đống      // Chrome của ID thường nhàn rỗi thì tắt cho đỡ tốn RAM
+  setInterval(() => { browserHost.sweepBlank(25000).then((n) => { if (n) log('dọn ' + n + ' tab trắng mồ côi của trình duyệt dùng chung'); }).catch(() => {}); }, 15000).unref();      // tab about:blank bị bỏ lại chất đống      // Chrome của ID thường nhàn rỗi thì tắt cho đỡ tốn RAM
 
   // Khóa API (nếu chủ máy nhập): chỉ khóa của đúng AI được đổi sang biến môi trường mà CLI của hãng đọc (apikeys.js)
   // Gemini CLI đính kèm tệp bằng @đường-dẫn: đổi các đường dẫn ảnh trong câu lệnh thành @đường-dẫn

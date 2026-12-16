@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.54",
-  "file": "agentos-update-2026.11.29.54.tar.gz",
-  "size": 830455,
-  "sha256": "cc5e21b5b3d0869eca1ea5b52341100f201577c2943c5719f48dcaf85c084a5a",
+  "version": "2026.11.29.55",
+  "file": "agentos-update-2026.11.29.55.tar.gz",
+  "size": 830621,
+  "sha256": "1ac90dcd916f1e5a079db047d8effeb9547f656bbfd1e23758a9174d6db92457",
   "date": "2026-12-16",
-  "notes": "Cập nhật hệ thống / khởi động lại máy giữa chừng: việc đang chạy không còn bị 'đã hủy' mà tự làm tiếp sau khi bật lại (tối đa 3 lần)"
+  "notes": "Tab trắng about:blank trong Chrome của bot tự đóng sau ~25 giây, kể cả Chrome còn từ trước khi bot khởi động lại"
 }

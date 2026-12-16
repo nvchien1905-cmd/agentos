@@ -35,7 +35,7 @@ test('hủy thật (chủ máy bấm hủy) vẫn là "đã hủy"', async () =>
   await worker.stop();
 });
 
-test('resumePlan: tắt êm → làm tiếp dù việc chạy lâu; tắt đột ngột chỉ việc mới; tối đa 3 lần; giữ yêu cầu gốc', () => {
+test('resumePlan: tắt êm → làm tiếp dù việc chạy lâu; tắt đột ngột chỉ việc mới; tắt êm tối đa 12 lần, đột ngột 3 lần; giữ yêu cầu gốc', () => {
   const j = { id: 8, chat_id: '6779563913', lane: 'main', prompt: 'Làm liên tục đi em', created_at: NOW - 10 * H };
   assert.equal(resumePlan(j, { stoppedAt: 0, now: NOW, count: 1 }), null, 'mất điện + việc cũ 10 giờ → không tự làm');
   const r1 = resumePlan(j, { stoppedAt: NOW - 120000, now: NOW, count: 1 });
@@ -46,7 +46,20 @@ test('resumePlan: tắt êm → làm tiếp dù việc chạy lâu; tắt đột
   assert.equal((r2.prompt.match(/Yêu cầu gốc/g) || []).length, 1, 'không lồng yêu cầu');
   const r3 = resumePlan({ id: 10, chat_id: j.chat_id, lane: 'main', prompt: r2.prompt, created_at: NOW }, { stoppedAt: NOW, now: NOW, count: 1 });
   assert.match(r3.prompt, /\[lần 3\]/);
-  assert.equal(resumePlan({ id: 11, chat_id: j.chat_id, lane: 'main', prompt: r3.prompt, created_at: NOW }, { stoppedAt: NOW, now: NOW, count: 1 }), null);
+  // tắt ÊM: một lần cập nhật khởi động lại 2–3 lần liền → lần 4 vẫn làm tiếp (việc #17 từng bị bỏ dở), trần 12
+  const r4 = resumePlan({ id: 11, chat_id: j.chat_id, lane: 'main', prompt: r3.prompt, created_at: NOW }, { stoppedAt: NOW, now: NOW, count: 1 });
+  assert.match(r4.prompt, /\[lần 4\]/); assert.equal(r4.round, 4);
+  const mk = (n) => 'Tiếp tục việc #1 [lần ' + n + '] (x)\nYêu cầu gốc:\nLàm liên tục đi em';
+  assert.ok(resumePlan({ id: 12, chat_id: j.chat_id, lane: 'main', prompt: mk(11), created_at: NOW }, { stoppedAt: NOW, now: NOW, count: 1 }));
+  assert.equal(resumePlan({ id: 13, chat_id: j.chat_id, lane: 'main', prompt: mk(12), created_at: NOW }, { stoppedAt: NOW, now: NOW, count: 1 }), null, 'trần 12 lần');
+  // tắt ĐỘT NGỘT: vẫn tối đa 3 lần
+  assert.equal(resumePlan({ id: 14, chat_id: j.chat_id, lane: 'main', prompt: r3.prompt, created_at: NOW }, { stoppedAt: 0, now: NOW, count: 1 }), null);
   assert.equal(resumePlan(Object.assign({}, j, { lane: 'event' }), { stoppedAt: NOW, now: NOW, count: 1 }), null);
   assert.equal(resumePlan(Object.assign({}, j, { chat_id: 'sys:x' }), { stoppedAt: NOW, now: NOW, count: 1 }), null);
+});
+
+test('index.js: chỉ báo "bị ngắt" ở lần đầu của chuỗi làm tiếp, không gửi trùng 2 tin', () => {
+  const src = require('fs').readFileSync(require('path').join(__dirname, '..', 'src', 'index.js'), 'utf8');
+  assert.match(src, /if \(round <= 1\) notify\(j\.chat_id, msg\)\.catch\(\(\) => \{ setTimeout/);
+  assert.doesNotMatch(src, /notify\(j\.chat_id, msg\)\.catch\(\(\) => \{\}\);\n\s*setTimeout\(\(\) => notify\(j\.chat_id, msg\)/);
 });

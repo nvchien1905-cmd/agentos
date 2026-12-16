@@ -152,7 +152,7 @@ function createUpdater(o) {
     catch (e) { const rb = await rollback(ctx); return fail('copy', 'Ghi tệp lỗi: ' + e.message, { rolledBack: rb }); }
 
     if (entries.includes('apply.sh')) {
-      const a = await run('bash', [path.join(staging, 'apply.sh')], { cwd: staging, timeout: 600000, env: Object.assign({}, process.env, { AGENTOS_ROOT: root, AGENTOS_FROM: from, AGENTOS_TO: manifest.version }) });
+      const a = await run('bash', [path.join(staging, 'apply.sh')], { cwd: staging, timeout: 600000, env: Object.assign({}, process.env, { AGENTOS_ROOT: root, AGENTOS_FROM: from, AGENTOS_TO: manifest.version, AGENTOS_UPDATER_RESTARTS_AGENTS: systemd ? '1' : '' }) });
       if (a.code !== 0) { const rb = await rollback(ctx); return fail('apply.sh', 'apply.sh lỗi (mã ' + a.code + '): ' + (a.err || a.out).trim().slice(-200), { rolledBack: rb }); }
     }
     const h = await restartAndCheck(ctx.active);

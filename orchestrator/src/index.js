@@ -940,19 +940,19 @@ async function main() {
   for (const j of interrupted) {
     log('việc #' + j.id + ' bị ngắt giữa chừng');
     // TỰ LÀM TIẾP việc của chủ máy (chat thật, lane main, mới ngắt < 2 giờ, chưa phải bản làm tiếp) — trước đây chỉ báo "gửi lại", Zalo lại hay không nhận được báo nên anh thấy bot im lặng.
-    let resumed = false;
+    let resumed = false, round = 0;
     try {
       const r = resumePlan(j, { stoppedAt: Number(stoppedAt) || 0, now: Date.now(), count: interrupted.length });
       if (r) {
         const p = r.prompt;
         db.addJob(j.chat_id, p, j.engine_pref || null, j.profile || null, 'main', j.project || null);
-        resumed = true;
+        resumed = true; round = r.round;
       }
     } catch (e) { log('không tự làm tiếp được việc #' + j.id + ': ' + e.message); }
     // gửi báo ngay + thử lại sau 20s/90s (lúc vừa khởi động kênh Zalo/Telegram có thể chưa sẵn sàng nên tin đầu bị rơi)
     const msg = 'Việc #' + j.id + ' bị ngắt vì hệ thống khởi động lại.' + (resumed ? ' Em đang tự làm tiếp, xong em báo.' : ' Gửi lại nếu cần làm tiếp.');
-    notify(j.chat_id, msg).catch(() => {});
-    setTimeout(() => notify(j.chat_id, msg).catch(() => {}), 20000).unref();
+    // Một lần cập nhật có thể khởi động lại dịch vụ vài lần liền: chỉ báo ở lần ngắt ĐẦU của chuỗi làm tiếp (các lần sau im lặng làm tiếp). Báo lỗi mới gửi lại sau 20s (trước đây luôn gửi 2 lần → tin trùng).
+    if (round <= 1) notify(j.chat_id, msg).catch(() => { setTimeout(() => notify(j.chat_id, msg).catch(() => {}), 20000).unref(); });
   }
   crew.wake();
   if (cfg.agentId) { if (mail) startMailWorker({ mail, db, crew, cfg, log }); }

@@ -1078,3 +1078,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.29.55 — Tab trắng (about:blank) đóng nhanh hơn
 - Chủ máy không muốn thấy tab about:blank (tab Chrome tự mở lúc khởi động hoặc tab AI bỏ lại). Bộ dọn nay quét mỗi 15 giây, tab trắng còn trắng sau khoảng 25 giây thì đóng (trước: 90 giây, quét mỗi phút); vẫn chừa 1 tab nếu Chrome chỉ còn tab trắng (đóng hết Chrome sẽ tắt).
 - Dọn cả Chrome còn sống từ trước khi bot khởi động lại (trước đây bộ dọn chỉ biết Chrome do lần chạy hiện tại mở nên bỏ sót).
+
+## 2026.11.29.56 — Việc bị ngắt do cập nhật: làm tiếp tới cùng, không báo trùng
+- Một lần cập nhật làm bot khởi động lại 3 lần liền (trình cập nhật + 2 lần hẹn giờ trong apply.sh) → việc POS bị ngắt 4 lần, chạm trần 3 lần tự làm tiếp nên việc #17 bị bỏ dở. Nay: tắt êm (cập nhật/khởi động lại máy) cho tự làm tiếp tối đa 12 lần; tắt đột ngột vẫn 3 lần.
+- apply.sh không hẹn khởi động lại bot phụ nữa khi trình cập nhật đã tự làm (AGENTOS_UPDATER_RESTARTS_AGENTS=1) → mỗi lần cập nhật chỉ khởi động lại 1 lần (có hiệu lực từ lần cập nhật SAU bản này).
+- Tin "Việc #N bị ngắt… em đang tự làm tiếp" chỉ gửi 1 lần ở lần ngắt đầu, không gửi 2 tin trùng; gửi lỗi mới thử lại sau 20 giây.

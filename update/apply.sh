@@ -111,8 +111,9 @@ for u in agentos-settings agentos-wizard agentos-deskd; do
   systemctl is-active --quiet $u.service && systemd-run --on-active=45 --unit=$u-restart-$(date +%s) systemctl restart $u.service >/dev/null 2>&1 || true
 done
 # Bot Telegram phụ (agentos-agent-aN) chạy cùng mã nguồn nhưng bộ cập nhật cũ không khởi động lại chúng → cứ chạy mã cũ (bot phụ không thấy lệnh/tính năng mới). Khởi động lại sau 60 giây, từng bot cách nhau.
+# Trình cập nhật mới (đặt AGENTOS_UPDATER_RESTARTS_AGENTS=1) đã tự khởi động lại bot phụ ngay sau bước này → KHÔNG hẹn thêm (trước đây 1 lần cập nhật làm bot khởi động lại 3 lần, việc đang chạy bị ngắt liên tục).
 i=0
-for u in $(systemctl list-units 'agentos-agent-a*.service' --state=active --no-legend --plain 2>/dev/null | awk '{print $1}'); do
+[ "${AGENTOS_UPDATER_RESTARTS_AGENTS:-}" = "1" ] || for u in $(systemctl list-units 'agentos-agent-a*.service' --state=active --no-legend --plain 2>/dev/null | awk '{print $1}'); do
   i=$((i+1)); systemd-run --on-active=$((60+i*5)) --unit=agents-restart-$i-$(date +%s) systemctl restart $u >/dev/null 2>&1 || true
 done
 
@@ -135,7 +136,7 @@ for u in $(getent passwd | awk -F: '$1 ~ /^agentos-a[0-9]+$/ {print $1}'); do
   usermod -aG agentos-desk "$u" 2>/dev/null || true
   id=${u#agentos-}
   # nhóm mới chỉ có hiệu lực sau khi bot khởi động lại (hoãn 60 giây: sau lúc trợ lý màn hình đổi nhóm ổ cắm)
-  systemctl is-active --quiet agentos-agent-$id.service && systemd-run --on-active=60 --unit=agentos-agent-$id-desk-$(date +%s) systemctl restart agentos-agent-$id.service >/dev/null 2>&1 || true
+  [ "${AGENTOS_UPDATER_RESTARTS_AGENTS:-}" = "1" ] || { systemctl is-active --quiet agentos-agent-$id.service && systemd-run --on-active=60 --unit=agentos-agent-$id-desk-$(date +%s) systemctl restart agentos-agent-$id.service >/dev/null 2>&1 || true; }
 done
 # Tab "Cấu hình và hiệu suất" đọc đời máy (dmidecode), sức khỏe ổ đĩa (smartctl), card đồ họa (lspci): cài nếu thiếu, lỗi mạng thì bỏ qua (tab vẫn chạy, chỉ thiếu phần đó).
 need=""; for c in dmidecode smartctl lspci; do command -v $c >/dev/null 2>&1 || need="$need $c"; done

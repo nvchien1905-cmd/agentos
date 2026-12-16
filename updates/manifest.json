@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.55",
-  "file": "agentos-update-2026.11.29.55.tar.gz",
-  "size": 830621,
-  "sha256": "1ac90dcd916f1e5a079db047d8effeb9547f656bbfd1e23758a9174d6db92457",
+  "version": "2026.11.29.56",
+  "file": "agentos-update-2026.11.29.56.tar.gz",
+  "size": 830978,
+  "sha256": "cbfa813cb923938d64a51b455f45afb7f9e39c203b48bfadba944aa08c6e691d",
   "date": "2026-12-16",
-  "notes": "Tab trắng about:blank trong Chrome của bot tự đóng sau ~25 giây, kể cả Chrome còn từ trước khi bot khởi động lại"
+  "notes": "Việc bị ngắt do cập nhật tự làm tiếp tới 12 lần, không báo trùng; cập nhật chỉ khởi động lại bot 1 lần"
 }

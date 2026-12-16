@@ -5,7 +5,7 @@ const { noAccent } = require('./kiotviet');
 //   /manhinh /cuaso /mo <ứng dụng> /dong <ứng dụng> /khoamay /khoimay co /tatmay co   -> qua trợ lý màn hình (deskd)
 //   /doanhso [hôm nay|hôm qua|tuần|tháng] [tên chi nhánh]  /ton <sản phẩm>  /hanghoa  -> KiotViet API chính thức, chỉ đọc (cả khi hỏi bằng câu thường: "doanh thu hôm nay")
 //   /deepseek <việc>  -> mở DeepSeek web trên màn hình máy + chép sẵn câu lệnh; NGƯỜI bấm Ctrl+V và Gửi (điều khoản DeepSeek cấm robot tự gửi)
-const NAMES = ['manhinh', 'cuaso', 'mo', 'dong', 'khoamay', 'khoimay', 'tatmay', 'deepseek', 'doanhso', 'ton', 'hanghoa', 'onedrive', 'baocao', 'hen', 'tailscale', 'in', 'capnhat', 'nho', 'quen', 'trinho', 'lenh', 'lay', 'maytinh', 'go', 'phim', 'bam', 'tuxa', 'guilen', 'timchu', 'bamchu', 'chuyen', 'dan', 'mokhoa', 'saoluu', 'saoluudia', 'chiphi', 'gia', 'canhbao', 'dien', 'bat', 'doc', 'doi', 'thay', 'hangrao', 'tuchan', 'phancung', 'log', 'sukien', 'vao', 'quyenmay', 'nhaman'];
+const NAMES = ['nhiemvu', 'manhinh', 'cuaso', 'mo', 'dong', 'khoamay', 'khoimay', 'tatmay', 'deepseek', 'doanhso', 'ton', 'hanghoa', 'onedrive', 'baocao', 'hen', 'tailscale', 'in', 'capnhat', 'nho', 'quen', 'trinho', 'lenh', 'lay', 'maytinh', 'go', 'phim', 'bam', 'tuxa', 'guilen', 'timchu', 'bamchu', 'chuyen', 'dan', 'mokhoa', 'saoluu', 'saoluudia', 'chiphi', 'gia', 'canhbao', 'dien', 'bat', 'doc', 'doi', 'thay', 'hangrao', 'tuchan', 'phancung', 'log', 'sukien', 'vao', 'quyenmay', 'nhaman'];
 
 const ALIAS = { 'dang nhap facebook': 'fbbot', 'trinh duyet cua bot': 'webbot', 'dang nhap web': 'webbot', 'dang nhap kiotviet': 'webbot', facebook: 'fbbot', 'trinh duyet': 'chrome', google: 'chrome', 'google chrome': 'chrome', 'deep seek': 'deepseek', 'tu xa': 'rustdesk', 'dieu khien tu xa': 'rustdesk', 'claude code': 'claude' };
 const appKey = (s) => { const k = noAccent(s); return ALIAS[k] || k.replace(/ /g, ''); };
@@ -107,6 +107,7 @@ function createQuick(o) {
           if (!kv || !kv.configured()) return '⚠️ Chưa cấu hình KiotViet. Mở Cài đặt AgentOS (biểu tượng ⚙ "Cài đặt" trên màn hình máy, hoặc lệnh agentos-settings) → mục 🏬 KiotViet → thêm từng gian hàng (tên, Retailer, Client ID, Secret). Khóa nhập ở đó, đừng gửi vào chat.';
           return name === 'doanhso' ? await kv.revenue(arg) : name === 'hanghoa' ? await kv.catalog(arg) : await kv.stock(arg);
         }
+        case 'nhiemvu': return o.missions ? o.missions.command(arg, ctx) : '⚠️ Máy này chưa có nhiệm vụ dài ngày.';
         case 'baocao': case 'hen': return sched ? await sched.command(name, arg, ctx) : '⚠️ Máy này chưa có tính năng hẹn giờ.';
         case 'tailscale': {
           if (!ts) return '⚠️ Máy này chưa có Tailscale.';

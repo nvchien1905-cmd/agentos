@@ -8,7 +8,7 @@
 //   - lệnh "làm" (normal): chạy luôn khi việc CHƯA đọc nội dung từ web (câu do chính chủ máy nhắn); đã đọc web (nghi bị chèn lệnh) thì hỏi chủ máy bằng nút bấm;
 //   - lệnh NHẠY CẢM (danger: bật/tắt toàn quyền, tắt/khởi động lại máy, chạy lệnh dòng lệnh, cập nhật phần mềm, xóa bot, phân quyền, hoàn tác tệp...) LUÔN hỏi chủ máy bằng nút bấm, kể cả khi việc đến từ chính chủ máy.
 const SAFE = new Set(['help', 'id', 'start', 'menu', 'trangthai', 'viec', 'tim', 'nhatky', 'phien', 'cuaso', 'manhinh', 'doanhso', 'ton', 'hanghoa', 'maytinh', 'trinho', 'log', 'chiphi', 'phancung', 'gia', 'canhbao', 'sukien', 'camera', 'dichvu']);
-const NORMAL = new Set(['nhom', 'mo', 'dong', 'go', 'phim', 'bam', 'timchu', 'bamchu', 'chuyen', 'dan', 'nho', 'quen', 'hen', 'baocao', 'moi', 'huy', 'dung', 'nen', 'tieptuc', 'ai', 'cheodo', 'quyen', 'kynang', 'skill', 'cho', 'plugin', 'duan', 'project',
+const NORMAL = new Set(['nhiemvu', 'nhom', 'mo', 'dong', 'go', 'phim', 'bam', 'timchu', 'bamchu', 'chuyen', 'dan', 'nho', 'quen', 'hen', 'baocao', 'moi', 'huy', 'dung', 'nen', 'tieptuc', 'ai', 'cheodo', 'quyen', 'kynang', 'skill', 'cho', 'plugin', 'duan', 'project',
   'ghepdoi', 'onedrive', 'tailscale', 'dongbo', 'fanpage', 'facebook', 'fb', 'zalo', 'zalobot', 'taikhoan', 'dangnhap', 'vps', 'google', 'may', 'ketnoi', 'dien', 'bat', 'in', 'doc', 'doi', 'thay', 'lay', 'guilen', 'saoluu', 'saoluudia', 'hoidong', 'bacsi', 'anh', 'giao', 'daily', 'agent', 'deepseek', 'vao', 'nhaman', 'claude', 'codex', 'gemini', 'deepseekapi']);
 // luôn nhạy cảm (kèm vì sao, hiện cho chủ máy trong nút duyệt)
 const DANGER = {

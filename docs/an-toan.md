@@ -1088,3 +1088,10 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Trước: một việc chạy quá 4 giờ (JOB_TIMEOUT_SEC) là bị cắt "quá thời gian cho phép" dù AI vẫn đang làm.
 - Nay: hết hạn mà AI vẫn đang hoạt động (có in ra trong 15 phút vừa qua) thì TỰ GIA HẠN thêm một quãng, ghi nhật ký "đã chạy N giờ, AI vẫn đang làm → gia hạn". Chỉ dừng khi: AI im lặng quá 15 phút (kẹt, như cũ), chủ máy gõ /dung, hoặc chạm trần an toàn 7 ngày (JOB_MAX_SEC). Áp cho Claude/DeepSeek/Codex (engine có luồng sự kiện); Gemini giữ hạn cũ.
 - Chạm trần: giữ phiên, báo gõ "tiếp tục" để làm tiếp từ chỗ dở. Việc chạy ≥30 phút vẫn báo "đang làm tiếp" mỗi 30 phút.
+
+## 2026.11.29.58 — Bot tự chủ: nhiệm vụ dài ngày (/nhiemvu)
+- Chủ máy giao một mục tiêu lớn (bằng lời hoặc /nhiemvu <mục tiêu>): AI tự chuyển việc lớn thành nhiệm vụ. Bot tự lập kế hoạch (KE-HOACH.md), làm liên tục nhiều PHIÊN nối tiếp (làn nền, chủ máy vẫn nhắn bot bình thường), ghi nhật ký (NHAT-KY.md) và trạng thái (TRANG-THAI.json) trong <workdir>/AgentOS/NHIEM-VU/nv-<số>/ — trí nhớ nằm trong tệp nên làm được tới 100 ngày.
+- Mỗi tối (mặc định 20:00, /nhiemvu baocao HH:MM) báo tiến độ: %, hôm nay đã làm gì, bước tiếp theo. Xong thì báo kết quả + đường dẫn sản phẩm.
+- Chỉ hỏi chủ máy khi thật sự cần (tiền, mật khẩu, việc không đảo ngược được): trả lời bằng lời hoặc /nhiemvu tl <số> <trả lời>.
+- Tự xử lý: phiên lỗi thì thử lại lùi dần (5→60 phút, báo khi lỗi 3 lần liền); máy khởi động lại thì mở phiên mới; "sleep" chờ tới giờ hẹn (vd chờ số liệu ngày mai); tối đa 48 phiên/ngày, 10 nhiệm vụ cùng lúc.
+- Lệnh: /nhiemvu (danh sách) · xem|dung|tiep|huy <số>.

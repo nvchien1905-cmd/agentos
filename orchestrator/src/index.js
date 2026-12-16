@@ -55,7 +55,8 @@ const { createKetNoi, createRemoteAccess } = require('./ketnoi');
 const { createTsOwner } = require('./tsowner');
 const { createDongBo } = require('./dongbo');
 const { createFanpage } = require('./fanpage');
-const { isSysJob, isQuietJob, skipAnswer, isFacebookCheck } = require('./quiet');
+const { isSysJob, isQuietJob, skipAnswer, isFacebookCheck, isMission } = require('./quiet');
+const { createMissions } = require('./missions');
 const { createFacebook } = require('./facebook');
 const { createZalo } = require('./zalo');
 const { createZaloWatch } = require('./zaloWatch');
@@ -194,7 +195,9 @@ async function main() {
     'BẠN LÀM VIỆC ĐỘC LẬP: dùng được MỌI lệnh của bot (hẹn giờ /hen, báo cáo, nhớ/quên, Zalo /zalo, doanh số...) qua công cụ bot_command; KHÔNG bảo chủ máy sang bot quản lý để đặt lịch hay làm việc thay. Chỉ có việc chỉ đạo bot khác (/giao, /daily, /agent) là của bot quản lý.';
   const GROUP_HINT = 'NHÓM TELEGRAM: em ĐƯỢC đọc và gửi tin trong các nhóm Telegram chủ máy đã thêm em vào. Chủ máy bảo nhắn/hỏi/thông báo trong nhóm thì dùng bot_command `/nhom gui <số|tên nhóm> | <nội dung>` (gửi luôn, không hỏi lại); cần biết mọi người trong nhóm đã nói gì thì `/nhom xem <số|tên nhóm> [số tin]`; danh sách nhóm: `/nhom`. ĐỪNG nói là không gửi được vào nhóm. ';
   const CMD_HINT = 'LỆNH CỦA BOT: chủ máy KHÔNG phải gõ lệnh. Khi họ nhờ bằng lời một việc mà bot có lệnh (xem doanh số/tồn kho, mở/đóng ứng dụng, hẹn giờ, nhớ/quên, quản lý bot phụ, trạng thái, cập nhật, camera, ổ cắm...), bạn gọi công cụ bot_command với đúng lệnh (ví dụ "/doanhso hôm nay"; không rõ cú pháp thì gọi bot_help) rồi báo kết quả bằng lời. Lệnh nhạy cảm tự hỏi chủ máy bằng nút bấm. TUYỆT ĐỐI không trả lời "anh gõ lệnh /…" hay bảo họ tự làm.';
-  const BRAIN_HINT = THINK_HINT + ' ' + kiotvietHint(KV_ON) + ' ' + TODO_HINT + ' ' + (cfg.agentId ? AGENT_HINT : OS_HINT) + ' ' + CMD_HINT + ' ' + GROUP_HINT;
+  // Agent TỰ CHỦ: việc lớn (nhiều giờ/nhiều ngày) thì tự chuyển thành nhiệm vụ dài ngày (missions.js) — chủ máy chỉ giao việc và nhận kết quả
+  const MISSION_HINT = 'VIỆC LỚN = NHIỆM VỤ DÀI NGÀY: khi chủ máy giao một việc cần nhiều giờ hoặc nhiều ngày mới xong (xây phần mềm, dự án, chiến dịch, nghiên cứu dài, "làm liên tục tới khi xong"), ĐỪNG cố làm hết trong một lượt trả lời: gọi bot_command `/nhiemvu <mục tiêu ĐẦY ĐỦ, chép đủ mọi yêu cầu/chi tiết chủ máy đã nói, đường dẫn dự án nếu có>` — hệ thống tự lập kế hoạch, làm liên tục nhiều phiên (tối đa 100 ngày), báo tiến độ mỗi tối và báo khi xong; rồi trả lời chủ máy ngắn gọn số nhiệm vụ. Nếu đang có nhiệm vụ cùng mục tiêu (xem `/nhiemvu`) thì không tạo trùng. Chủ máy trả lời câu hỏi của một nhiệm vụ đang chờ (❓) → chuyển bằng `/nhiemvu tl <số> <câu trả lời>`. Chủ máy bảo dừng/tiếp/xem tiến độ → `/nhiemvu dung|tiep|xem <số>`.';
+  const BRAIN_HINT = THINK_HINT + ' ' + kiotvietHint(KV_ON) + ' ' + TODO_HINT + ' ' + (cfg.agentId ? AGENT_HINT : OS_HINT) + ' ' + CMD_HINT + ' ' + GROUP_HINT + ' ' + MISSION_HINT;
   const LOGIN_HINT ='DỮ LIỆU TRÊN VPS CỦA CHỦ MÁY (Sổ quỹ, GS, báo cáo...): đọc thẳng từ VPS bằng bot_command `/vps` (xem VPS nào có) rồi `/vps chay <tên VPS> <lệnh>` (vd `/vps chay sv1 ls /var/www`, hoặc truy vấn SELECT vào cơ sở dữ liệu) — nhanh và chắc hơn đăng nhập qua web; bot quản lý có đủ quyền, bot thường CHỈ XEM (lệnh ghi/xóa bị chặn). Có VPS thì dùng VPS trước, chỉ mở web khi VPS không có dữ liệu đó. TRÌNH DUYỆT & ĐĂNG NHẬP: chỉ dùng công cụ trình duyệt (Google Chrome) đã có. Mở một trang mà thấy màn hình đăng nhập: TRƯỚC HẾT chạy bot_command `/taikhoan` xem trang đó có tài khoản đã lưu không; có thì chạy bot_command `/dangnhap <tên>` (hệ thống tự điền hộ, bạn KHÔNG thấy và KHÔNG gõ mật khẩu), rồi tải lại trang. Chưa lưu tài khoản: nếu chủ máy đã đưa tên đăng nhập + mật khẩu trong cuộc trò chuyện thì TỰ GÕ vào trang để đăng nhập (chủ máy cho phép từ 2026.11.18; không lặp lại mật khẩu trong câu trả lời). Chưa có thì trả lời đúng một dòng đầu `CẦN ĐĂNG NHẬP: <tên trang> <địa chỉ>` để hệ thống hỏi chủ máy tài khoản. Gặp CAPTCHA hoặc mã OTP chủ máy chưa đưa: DỪNG, không thử lại, không đoán đường vòng. ';
   const fullHint = (canCli) => 'Bạn đang chạy trên máy Linux cá nhân của chính chủ máy (Debian), với quyền sudo không cần mật khẩu, và được chủ máy giao toàn quyền. ' +
     'Hãy tự làm trọn vẹn việc được giao, một mạch, không hỏi xin phép vụn vặt giữa chừng (chỉ hỏi lại khi thiếu thông tin thật sự không thể đoán, hoặc trước việc không hoàn tác được). ' +
@@ -600,7 +603,7 @@ async function main() {
   // Dấu vết từng bước cho màn hình "Việc AI" trong Cài đặt (trace.js); việc yên lặng/hệ thống không ghi
   const trace = createTrace({ dir: path.join(dataDir, 'trace'), log });
   trace.gc().catch(() => {}); setInterval(() => { trace.gc().catch(() => {}); }, 6 * 3600 * 1000).unref();
-  const traced = (job) => !isQuietJob(job) && !String(job.chat_id).startsWith('sys:');
+  const traced = (job) => (!isQuietJob(job) || isMission(job)) && !String(job.chat_id).startsWith('sys:');      // phiên nhiệm vụ dài ngày vẫn hiện ở màn hình Việc AI
   const live = {
     begin: (job) => { if (traced(job)) trace.begin(job); return isQuietJob(job) ? undefined : live0.begin(job); },
     step: (job, ev) => { if (traced(job)) trace.step(job, ev); return isQuietJob(job) ? undefined : live0.step(job, ev); },
@@ -821,6 +824,10 @@ async function main() {
   const iot = createDevices({ file: path.join(dataDir, 'devices.json'), outDir: path.join(cfg.workdir, 'inbox'), log });
   const alerts = createAlerts({ kiotviet, db, notify, admins: [...cfg.adminUserIds], log });
   alerts.start();
+  const missions = createMissions({
+    db, log, notify, baseDir: path.join(cfg.workdir, 'AgentOS', 'NHIEM-VU'), getJob: (id) => db.getJob(id), cancelJob: (id) => crew.cancelJob(id),
+    submit: (chatId, prompt) => { const id = db.addJob(chatId, prompt, null, null, 'bg'); setImmediate(() => crew.wake()); return id; },
+  });
   const schedule = createSchedule({
     db, log, kiotviet, notify, admins: [...cfg.adminUserIds], oneDriveDir: cfg.oneDriveDir, diskFreeMb: () => maint.diskFreeMb(cfg.workdir), defaultReportTime: cfg.reportTime,
     projects, submitJob: (chatId, text, project) => { const home = project ? null : projects.homeOf(chatId); db.addJob(chatId, text, null, null, 'main', project || (home ? home.id : null)); setImmediate(() => crew.wake()); },
@@ -926,7 +933,7 @@ async function main() {
     agentMode: !!cfg.agentId, agentsUi: cfg.agentId ? null : createAgentsUi({ agents: agentsReg, mail, isAdmin, send: botSend, deleteMessage: (c, m) => tg.deleteMessage(c, m) }),
     send: botSend, connectorsUi, pluginsUi, skillsUi: createSkillsUi({ projects, isAdmin, send: botSend, layers: skillLayers }),
     quick: createQuick({ hw, vault, access, isAdmin, browserHost, botChrome, onFbOpen: (open) => facebook.pause(open ? 30 : 0), guard: { get: guardOn, set: (on) => { db.kvSet('guard', on ? '1' : '0'); log('hàng rào chế độ toàn quyền: ' + (on ? 'BẬT' : 'TẮT')); } }, triggers, selftest, engineNames: cfg.engineOrder, pingStart: (name, prompt) => engines[name].start({ job: { id: -(Date.now() % 1000000), chat_id: [...cfg.adminUserIds][0], profile: null }, prompt, resumeId: null }), snapshot: snap, wol, office: createOffice({ inboxDir, oneDriveDir: cfg.oneDriveDir, cwd: cfg.workdir }), devices: { get: () => { try { return JSON.parse(db.kvGet('wol_devices') || '{}'); } catch (e) { return {}; } }, set: (v) => db.kvSet('wol_devices', JSON.stringify(v)) },
-    remote: createRemote({ cwd: cfg.workdir, isFull, tailscale, log, snapshot: (label) => snap.create(label), state: { get: () => Number(db.kvGet('tuxa_until')) || null, set: (v) => (v ? db.kvSet('tuxa_until', v) : db.kvDel('tuxa_until')) } }), links, desk: createDeskClient(), onedrive: createOneDrive({ dir: cfg.oneDriveDir }), projects, backup, usage, alerts, fleet, iot, kiotviet, schedule, tailscale, update: updates, memory, printing: createPrinting({ dir: cfg.oneDriveDir }) }),
+    remote: createRemote({ cwd: cfg.workdir, isFull, tailscale, log, snapshot: (label) => snap.create(label), state: { get: () => Number(db.kvGet('tuxa_until')) || null, set: (v) => (v ? db.kvSet('tuxa_until', v) : db.kvDel('tuxa_until')) } }), links, desk: createDeskClient(), onedrive: createOneDrive({ dir: cfg.oneDriveDir }), projects, backup, usage, alerts, fleet, iot, kiotviet, schedule, missions, tailscale, update: updates, memory, printing: createPrinting({ dir: cfg.oneDriveDir }) }),
     fullAccess: {
       get: isFull, set: (on) => { db.kvSet('fullAccess', on ? '1' : '0'); log('chế độ ' + (on ? 'TOÀN QUYỀN' : 'bảo vệ') + ' (đổi bằng lệnh Telegram)'); },
       os: () => faCtl.osState(),                                             // hệ điều hành đã thật sự cho AI dùng sudo chưa
@@ -963,7 +970,7 @@ async function main() {
   const control = createControl({ dir: controlDir, db, worker: crew, schedule, projects, log, approvals, review: jobReview, adminId: [...cfg.adminUserIds][0] });
   setInterval(() => { try { control.tick(); } catch (e) { log('điều khiển lỗi: ' + e.message); } }, 2000).unref();
   // Đánh thức định kỳ: việc đang chờ hạn mức hồi sẽ tự chạy lại khi tới giờ.
-  const tick = setInterval(() => { crew.wake(); schedule.tick().catch((e) => log('hẹn giờ lỗi: ' + e.message)); updates.tick().catch((e) => log('kiểm bản cập nhật lỗi: ' + e.message)); updates.autoTick().catch((e) => log('tự cập nhật lỗi: ' + e.message)); updates.announceResult().catch((e) => log('báo kết quả cập nhật lỗi: ' + e.message)); }, 30000);
+  const tick = setInterval(() => { crew.wake(); schedule.tick().catch((e) => log('hẹn giờ lỗi: ' + e.message)); missions.tick().catch((e) => log('nhiệm vụ dài ngày lỗi: ' + e.message)); updates.tick().catch((e) => log('kiểm bản cập nhật lỗi: ' + e.message)); updates.autoTick().catch((e) => log('tự cập nhật lỗi: ' + e.message)); updates.announceResult().catch((e) => log('báo kết quả cập nhật lỗi: ' + e.message)); }, 30000);
 
 
   // Nhịp tim cho systemd watchdog + file heartbeat (scripts/healthcheck.js).

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.57",
-  "file": "agentos-update-2026.11.29.57.tar.gz",
-  "size": 831521,
-  "sha256": "b3866e8ba3927aee9a5f1a11cfb01126f5419666280e29e7b5513aa0a8add80b",
+  "version": "2026.11.29.58",
+  "file": "agentos-update-2026.11.29.58.tar.gz",
+  "size": 837503,
+  "sha256": "d3dfcd60c9b52e78f53a5ed58a86aecb32f84c275aa619b943e6c16e5510992b",
   "date": "2026-12-16",
-  "notes": "Việc chạy nhiều ngày: AI còn đang làm thì tự gia hạn, không hủy vì quá thời gian (trần an toàn 7 ngày)"
+  "notes": "Bot tự chủ: nhiệm vụ dài ngày (/nhiemvu) — tự lập kế hoạch, làm liên tục tới khi xong (tối đa 100 ngày), báo tiến độ mỗi tối"
 }

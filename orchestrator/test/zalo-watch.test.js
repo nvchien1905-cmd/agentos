@@ -268,3 +268,18 @@ test('tiêu đề tab Zalo → tên tài khoản', () => {
   assert.equal(accountOf('Zalo'), ''); assert.equal(accountOf('Đăng nhập tài khoản Zalo'), ''); assert.equal(accountOf(''), '');
   assert.equal(sameAccount('Chiến Nguyễn', 'chien nguyen'), true); assert.equal(sameAccount('A', 'B'), false);
 });
+
+test('closeTab: tab Zalo là tab duy nhất → mở tab trắng TRƯỚC rồi mới đóng (Chrome không tự thoát); còn tab khác thì không mở thêm', async () => {
+  const s = setup();
+  await s.w.closeTab();
+  assert.deepEqual(s.events.filter((e) => e === 'new-tab' || e === 'close-tab'), ['new-tab', 'close-tab']);
+  assert.equal(s.snapState.pages.length, 1); assert.equal(s.snapState.pages[0].url, 'about:blank');
+  const s2 = setup(); s2.snapState.pages.push({ url: 'https://example.com/' });
+  await s2.w.closeTab();
+  assert.deepEqual(s2.events.filter((e) => e === 'new-tab' || e === 'close-tab'), ['close-tab']);
+});
+
+test('readPrompt: dặn AI chỉ dùng trình duyệt, lỗi thì dừng — không chuyển sang lệnh shell/agentos-desk', () => {
+  const s = setup();
+  assert.match(s.z.readPrompt(['X']), /KHÔNG chuyển sang lệnh shell\/agentos-desk/);
+});

@@ -99,7 +99,8 @@ function createZaloWatch(o) {
     return s;
   });
   // Zalo Web chỉ cho một tab: đóng tab canh trước khi AI vào, tick sau sẽ mở lại
-  const closeTab = () => withBrowser(async (ctx) => { for (const p of ctx.pages().filter(isZaloPage)) { try { await p.close(); } catch (e) { /* đã đóng */ } } });
+  // Giữ Chrome sống: nếu tab Zalo là tab duy nhất thì mở trước một tab trắng (đóng tab cuối là Chrome tự thoát → công cụ trình duyệt của AI báo CONNECTION_CLOSED)
+  const closeTab = () => withBrowser(async (ctx) => { const all = ctx.pages(), hit = all.filter(isZaloPage); if (hit.length && hit.length === all.length) { try { await ctx.newPage(); } catch (e) { /* bỏ qua */ } } for (const p of hit) { try { await p.close(); } catch (e) { /* đã đóng */ } } });
 
   // Đăng nhập: mở (hoặc dùng lại) tab Zalo trong Chrome của bot này, chụp ảnh trang (mã QR) ra tệp. Đã đăng nhập thì báo loggedIn, không chụp.
   const loginShot = (file) => withBrowser(async (ctx) => {

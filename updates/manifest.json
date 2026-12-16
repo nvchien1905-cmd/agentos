@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.50",
-  "file": "agentos-update-2026.11.29.50.tar.gz",
-  "size": 829120,
-  "sha256": "9ad0de96a00f1da13edc8db7c9b00fb00978680d9b1afbd572ee2e76745020ee",
-  "date": "2026-12-15",
-  "notes": "Ghi nhật ký tin nhận từ nhóm Telegram; xem được nhật ký bot phụ ở Cài đặt"
+  "version": "2026.11.29.51",
+  "file": "agentos-update-2026.11.29.51.tar.gz",
+  "size": 829379,
+  "sha256": "6cf4c854155cace5343331f17a21aad0860694e65958a231650ede19fb90d5c9",
+  "date": "2026-12-16",
+  "notes": "Bot Zalo: không làm tắt Chrome khi đóng tab Zalo; việc đọc Zalo không chuyển sang lệnh máy (hết xin quyền từng lệnh)"
 }

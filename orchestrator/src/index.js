@@ -13,6 +13,7 @@ const { startClaude } = require('./engines/claude');
 const { startCodex } = require('./engines/codex');
 const { startGemini } = require('./engines/gemini');
 const { createWorker } = require('./worker');
+const { resumePlan } = require('./resume');
 const { createBot } = require('./bot');
 const { loadTools } = require('./tools');
 const { createOutbox, convDir } = require('./outbox');
@@ -934,15 +935,16 @@ async function main() {
   log('Chế độ: ' + (isFull() ? 'TOÀN QUYỀN (không hỏi xin phép, không sandbox, có sudo)' : 'bảo vệ (hỏi duyệt + sandbox)'));
 
   // Việc đang chạy dở trước khi tắt máy: báo, không tự chạy lại.
+  const stoppedAt = db.kvGet('stopped_at'); db.kvDel('stopped_at');
   const interrupted = db.markInterrupted();
   for (const j of interrupted) {
     log('việc #' + j.id + ' bị ngắt giữa chừng');
     // TỰ LÀM TIẾP việc của chủ máy (chat thật, lane main, mới ngắt < 2 giờ, chưa phải bản làm tiếp) — trước đây chỉ báo "gửi lại", Zalo lại hay không nhận được báo nên anh thấy bot im lặng.
     let resumed = false;
     try {
-      const fresh = j.created_at && (Date.now() - Number(j.created_at)) < 2 * 3600000;
-      if (!String(j.chat_id).startsWith('sys:') && (j.lane || 'main') === 'main' && fresh && j.prompt && !/^Tiếp tục việc #/.test(j.prompt) && interrupted.length <= 3) {
-        const p = 'Tiếp tục việc #' + j.id + ' (trước đó bị ngắt do máy/dịch vụ khởi động lại). HÃY KIỂM TRA TRẠNG THÁI HIỆN TẠI (tệp đã tạo, việc đã làm) trước, chỉ làm phần CÒN DỞ, đừng lặp lại việc đã xong hay làm hai lần. ĐỪNG khởi động lại dịch vụ agentos-orchestrator trong lúc làm (sẽ ngắt chính việc này); cần khởi động lại thì làm ở bước cuối, sau khi đã trả lời xong.\nYêu cầu gốc:\n' + j.prompt;
+      const r = resumePlan(j, { stoppedAt: Number(stoppedAt) || 0, now: Date.now(), count: interrupted.length });
+      if (r) {
+        const p = r.prompt;
         db.addJob(j.chat_id, p, j.engine_pref || null, j.profile || null, 'main', j.project || null);
         resumed = true;
       }
@@ -1002,6 +1004,7 @@ async function main() {
   const shutdown = async (sig) => {
     if (stopping) return; stopping = true;
     log('nhận ' + sig + ', đang dừng...');
+    try { db.kvSet('stopped_at', String(Date.now())); } catch (e) { /* bỏ qua */ }
     monitor.stop(); clearInterval(tick); clearInterval(bookTimer); clearInterval(maintTimer); clearTimeout(maintFirst);
     health.stop();
     ac.abort();

@@ -122,7 +122,7 @@ function createWorker({ db, engines, order, notify, log, cooldownMs, now, outbox
       break;
     }
     // Việc bị HỦY: bỏ phiên (chủ máy muốn bỏ dở, phiên có thể đang kẹt/phình); việc xong hay quá hạn vẫn giữ phiên để gõ "tiếp tục" là làm tiếp, việc dài nhiều giờ không mất mạch.
-    if (res.cancelled && isMain) { db.kvDel(sessionKey(scope, eng)); log("bỏ phiên " + name(eng) + " của cuộc trò chuyện " + job.chat_id + " (việc #" + job.id + " bị hủy)"); }
+    if (res.cancelled && isMain && !stopped) { db.kvDel(sessionKey(scope, eng)); log("bỏ phiên " + name(eng) + " của cuộc trò chuyện " + job.chat_id + " (việc #" + job.id + " bị hủy)"); }
     else if (res.ok && res.sessionId && isMain) db.kvSet(sessionKey(scope, eng), res.sessionId);
     if (res.ok && context && isMain) {
       try { const r = await context.afterJob(job, eng, res); if (r && r.rotate) { db.kvDel(sessionKey(scope, eng)); log('xoay phiên ' + name(eng) + ' của cuộc trò chuyện ' + job.chat_id + ' (ngữ cảnh đã được tóm tắt)'); } }
@@ -191,6 +191,7 @@ function createWorker({ db, engines, order, notify, log, cooldownMs, now, outbox
       try { cr = await councilRun(job, cands); } catch (e) { cr = { ok: false, error: e.message }; }
       let cmeta = { secs: 0, steps: 0 };
       if (ui) { try { cmeta = await ui.end(job); } catch (e) { /* bỏ qua */ } }
+      if (cr.cancelled && stopped) { log('việc #' + job.id + ' bị ngắt vì dịch vụ đang tắt — để lại, khởi động lại sẽ tự làm tiếp'); return true; }
       if (cr.cancelled) { db.finishJob(job.id, 'cancelled', { error: cr.error }); await safeNotify(job.chat_id, 'Việc #' + job.id + ' đã hủy.'); return true; }
       if (cr.ok) {
         db.finishJob(job.id, 'done', { result: cr.text });
@@ -224,6 +225,8 @@ function createWorker({ db, engines, order, notify, log, cooldownMs, now, outbox
     } catch (e) { if (ui) await Promise.resolve(ui.end(job)).catch(() => {}); throw e; }
     let meta = { secs: 0, steps: 0 };
     if (ui) { try { meta = await ui.end(job); } catch (e) { /* bỏ qua */ } }
+    // Dịch vụ đang tắt (cập nhật AgentOS / hệ điều hành, khởi động lại máy): KHÔNG đánh dấu "đã hủy" — để việc ở trạng thái đang chạy, lần khởi động sau sẽ đánh dấu "bị ngắt" và tự làm tiếp.
+    if (stopped && res && res.cancelled) { log('việc #' + job.id + ' bị ngắt vì dịch vụ đang tắt — để lại, khởi động lại sẽ tự làm tiếp'); return true; }
 
     // Không còn engine nào dùng được lúc này -> chờ engine hồi sớm nhất.
     if (!res || res.limit) {

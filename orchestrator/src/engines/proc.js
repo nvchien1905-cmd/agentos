@@ -36,7 +36,9 @@ function descendants(pid) {
 // done -> { code, out, err, killedBy: null|'timeout'|'cancelled', spawnError }
 // `wrap({bin,args,cwd})` (tùy chọn) bọc lệnh vào sandbox (xem sandbox.js).
 // idleMs (tùy chọn): AI không in gì suốt chừng đó thời gian -> coi là kẹt (mạng chết giữa chừng, chờ mãi) và cắt với killedBy='stalled'. Chỉ nên đặt cho engine có luồng sự kiện (Codex --json, Claude stream-json).
-function runProcess({ bin, args, cwd, input, timeoutMs, idleMs, env, wrap, onStdout }) {
+// maxMs (tùy chọn, cần idleMs): hết timeoutMs mà AI VẪN ĐANG LÀM (có in ra trong idleMs vừa qua) thì GIA HẠN thêm một quãng timeoutMs thay vì cắt — việc dài nhiều ngày không bị hủy vì "quá thời gian".
+// Chỉ cắt 'timeout' khi đã chạy quá maxMs (trần an toàn). AI im lặng quá idleMs vẫn bị cắt 'stalled' như cũ.
+function runProcess({ bin, args, cwd, input, timeoutMs, idleMs, maxMs, env, wrap, onStdout, onExtend }) {
   let spec = { bin, args, cwd };
   let spawnError = null;
   try { if (wrap) spec = wrap(spec); } catch (e) { spawnError = e; }
@@ -58,12 +60,22 @@ function runProcess({ bin, args, cwd, input, timeoutMs, idleMs, env, wrap, onStd
     // Nếu còn tiến trình con cháu giữ đường ống mở thì 'close' không bao giờ tới → việc treo vĩnh viễn, không hủy được. Quá 8 giây thì bỏ ống và coi như đã xong.
     setTimeout(() => { if (finish) { for (const st of [child.stdout, child.stderr]) { try { st.destroy(); } catch (e) { /* đã đóng */ } } finish(null); } }, 8000).unref();
   };
-  let timer = timeoutMs ? setTimeout(() => kill('timeout'), timeoutMs) : null;
+  const startedAt = Date.now(); let lastOut = startedAt, pausedTotal = 0;
+  const onTimeout = () => {
+    const ran = Date.now() - startedAt - pausedTotal;
+    if (maxMs && idleMs && Date.now() - lastOut < idleMs && ran < maxMs) {
+      timer = setTimeout(onTimeout, Math.min(timeoutMs, maxMs - ran)); if (timer.unref) timer.unref();
+      if (onExtend) { try { onExtend(ran); } catch (e) { /* bỏ qua */ } }
+      return;
+    }
+    kill('timeout');
+  };
+  let timer = timeoutMs ? setTimeout(onTimeout, timeoutMs) : null;
   let idleTimer = null, paused = false, pausedAt = 0;
   const bump = () => { if (!idleMs || killedBy || paused) return; if (idleTimer) clearTimeout(idleTimer); idleTimer = setTimeout(() => kill('stalled'), idleMs); if (idleTimer.unref) idleTimer.unref(); };
   bump();
 
-  child.stdout.on('data', (d) => { bump(); if (onStdout) { try { onStdout(String(d)); } catch (e) { /* bỏ qua */ } } if (out.length < MAX_OUT) out += d; });
+  child.stdout.on('data', (d) => { lastOut = Date.now(); bump(); if (onStdout) { try { onStdout(String(d)); } catch (e) { /* bỏ qua */ } } if (out.length < MAX_OUT) out += d; });
   child.stderr.on('data', (d) => { if (err.length < MAX_OUT) err += d; });
   child.stdin.on('error', () => { /* tiến trình thoát sớm */ });
   child.stdin.end(input);
@@ -91,8 +103,8 @@ function runProcess({ bin, args, cwd, input, timeoutMs, idleMs, env, wrap, onStd
   const resume = () => {
     if (!paused || killedBy) return false;
     paused = false;
-    killTree(child, 'SIGCONT');
-    if (timeoutMs) { timer = setTimeout(() => kill('timeout'), timeoutMs); if (timer.unref) timer.unref(); }
+    killTree(child, 'SIGCONT'); pausedTotal += Date.now() - pausedAt; lastOut = Date.now();
+    if (timeoutMs) { timer = setTimeout(onTimeout, timeoutMs); if (timer.unref) timer.unref(); }
     bump(); return true;
   };
   const killAny = kill;

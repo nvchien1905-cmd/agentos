@@ -1083,3 +1083,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Một lần cập nhật làm bot khởi động lại 3 lần liền (trình cập nhật + 2 lần hẹn giờ trong apply.sh) → việc POS bị ngắt 4 lần, chạm trần 3 lần tự làm tiếp nên việc #17 bị bỏ dở. Nay: tắt êm (cập nhật/khởi động lại máy) cho tự làm tiếp tối đa 12 lần; tắt đột ngột vẫn 3 lần.
 - apply.sh không hẹn khởi động lại bot phụ nữa khi trình cập nhật đã tự làm (AGENTOS_UPDATER_RESTARTS_AGENTS=1) → mỗi lần cập nhật chỉ khởi động lại 1 lần (có hiệu lực từ lần cập nhật SAU bản này).
 - Tin "Việc #N bị ngắt… em đang tự làm tiếp" chỉ gửi 1 lần ở lần ngắt đầu, không gửi 2 tin trùng; gửi lỗi mới thử lại sau 20 giây.
+
+## 2026.11.29.57 — Việc chạy nhiều ngày không bị hủy vì quá thời gian
+- Trước: một việc chạy quá 4 giờ (JOB_TIMEOUT_SEC) là bị cắt "quá thời gian cho phép" dù AI vẫn đang làm.
+- Nay: hết hạn mà AI vẫn đang hoạt động (có in ra trong 15 phút vừa qua) thì TỰ GIA HẠN thêm một quãng, ghi nhật ký "đã chạy N giờ, AI vẫn đang làm → gia hạn". Chỉ dừng khi: AI im lặng quá 15 phút (kẹt, như cũ), chủ máy gõ /dung, hoặc chạm trần an toàn 7 ngày (JOB_MAX_SEC). Áp cho Claude/DeepSeek/Codex (engine có luồng sự kiện); Gemini giữ hạn cũ.
+- Chạm trần: giữ phiên, báo gõ "tiếp tục" để làm tiếp từ chỗ dở. Việc chạy ≥30 phút vẫn báo "đang làm tiếp" mỗi 30 phút.

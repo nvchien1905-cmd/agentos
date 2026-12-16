@@ -444,6 +444,7 @@ async function main() {
   // Claude Code chạy cho cả 'claude' và 'deepseekapi' (DeepSeek qua điểm cuối tương thích Anthropic): chỉ khác biến môi trường
   // Việc nền (/nen) được chạy lâu hơn việc trò chuyện thường: mặc định 4 giờ (JOB_TIMEOUT_BG_SEC), để việc dài nhiều giờ không bị dừng giữa chừng.
   const timeoutFor = (job) => (job && job.lane === 'bg' ? cfg.jobTimeoutBgMs : cfg.jobTimeoutMs);
+  const extendLog = (job) => (ran) => log('việc #' + job.id + ' đã chạy ' + Math.round(ran / 3600000) + ' giờ, AI vẫn đang làm → gia hạn (trần ' + Math.round(cfg.jobMaxMs / 86400000) + ' ngày)');
   const idleFor = (job) => (job && job.lane === 'bg' ? cfg.jobIdleBgMs : cfg.jobIdleMs);
   const claudeRun = (name, { job, prompt, resumeId, onProgress }) => {
       const kenv = keyEnv(name);
@@ -457,7 +458,7 @@ async function main() {
         const hf = gf || jf;
         const h = startClaude({
           bin: cfg.claudeBin, binArgs: cfg.claudeBinArgs, cwd: cwdOf(job), prompt, resumeId,
-          skipPermissions: true, mcpConfig, settings: hf ? hf.settings : undefined, appendSystemPrompt: fullHint(!!gf) + ' ' + TODO_HINT, timeoutMs: timeoutFor(job), idleMs: idleFor(job), env: Object.assign({}, kenv, hf ? hf.env : {}), onProgress, onDelta,   // không wrap: không sandbox
+          skipPermissions: true, mcpConfig, settings: hf ? hf.settings : undefined, appendSystemPrompt: fullHint(!!gf) + ' ' + TODO_HINT, timeoutMs: timeoutFor(job), maxMs: cfg.jobMaxMs, onExtend: extendLog(job), idleMs: idleFor(job), env: Object.assign({}, kenv, hf ? hf.env : {}), onProgress, onDelta,   // không wrap: không sandbox
         });
         const cleanup = () => { fs.rmSync(mcpConfig, { force: true }); if (hf) { gate.end(job.id); fs.rmSync(hf.settings, { force: true }); } };
         return { kill: h.kill, pause: h.pause, resume: h.resume, done: h.done.then((r) => { cleanup(); return r; }, (e) => { cleanup(); throw e; }) };
@@ -471,7 +472,7 @@ async function main() {
         prompt, resumeId, allowedTools: tools.allowFor(p).join(','),
         mcpConfig: files.mcpConfig, settings: files.settings, env: Object.assign({}, kenv, files.env),
         permissionPromptTool: 'mcp__agentos_gate__approve',   // dự phòng: công cụ nào hook bỏ sót vẫn bị cổng từ chối
-        appendSystemPrompt: [p.hint, BRAIN_HINT, zaloRule(), STYLE_HINT, ONEDRIVE_HINT].filter(Boolean).join(' '), timeoutMs: timeoutFor(job), idleMs: idleFor(job), wrap: wrapFor(job), onProgress, onDelta,
+        appendSystemPrompt: [p.hint, BRAIN_HINT, zaloRule(), STYLE_HINT, ONEDRIVE_HINT].filter(Boolean).join(' '), timeoutMs: timeoutFor(job), maxMs: cfg.jobMaxMs, onExtend: extendLog(job), idleMs: idleFor(job), wrap: wrapFor(job), onProgress, onDelta,
       });
       const cleanup = () => { gate.end(job.id); for (const f of [files.mcpConfig, files.settings]) fs.rmSync(f, { force: true }); };
       return { kill: h.kill, pause: h.pause, resume: h.resume, done: h.done.then((r) => { cleanup(); return r; }, (e) => { cleanup(); throw e; }) };
@@ -495,14 +496,14 @@ async function main() {
       if (jobFull(job)) {
         return withKv(job, keyEnv('codex'), (env, kv) => startCodex({
           bin: cfg.codexBin, binArgs: cfg.codexBinArgs, cwd: cwdOf(job), prompt: '[' + fullHint(kv) + ']\n\n' + prompt, resumeId,
-          sandbox: 'danger-full-access', extraArgs: tools.codexArgs(ungatedMcp()), images: imagePaths(prompt), timeoutMs: timeoutFor(job), idleMs: idleFor(job), env, onProgress,   // không sandbox
+          sandbox: 'danger-full-access', extraArgs: tools.codexArgs(ungatedMcp()), images: imagePaths(prompt), timeoutMs: timeoutFor(job), maxMs: cfg.jobMaxMs, onExtend: extendLog(job), idleMs: idleFor(job), env, onProgress,   // không sandbox
         }));
       }
       const p = tools.profile(job.profile);
       return startCodex({
         bin: cfg.codexBin, binArgs: cfg.codexBinArgs, cwd: cwdOf(job),
         prompt: '[' + [p.hint, THINK_HINT, kiotvietHint(KV_ON, false), STYLE_HINT, ONEDRIVE_HINT].filter(Boolean).join(' ') + ']\n\n' + prompt, resumeId, onProgress,
-        sandbox: p.codexSandbox || cfg.codexSandbox, extraArgs: tools.codexArgs(p), images: imagePaths(prompt), timeoutMs: timeoutFor(job), idleMs: idleFor(job), wrap: wrapFor(job), env: keyEnv('codex'),
+        sandbox: p.codexSandbox || cfg.codexSandbox, extraArgs: tools.codexArgs(p), images: imagePaths(prompt), timeoutMs: timeoutFor(job), maxMs: cfg.jobMaxMs, onExtend: extendLog(job), idleMs: idleFor(job), wrap: wrapFor(job), env: keyEnv('codex'),
       });
     },
     // Gemini (Google) KHÔNG đi qua cổng duyệt của AgentOS -> ở chế độ bảo vệ chỉ chạy CHỈ ĐỌC (--approval-mode plan: không ghi tệp, không chạy lệnh, không MCP)
@@ -510,14 +511,14 @@ async function main() {
     gemini: ({ job, prompt, resumeId }) => {
       try { apikeys.setGeminiAuthType(process.env.HOME || require('os').homedir(), cfg.apiKeys.gemini ? 'gemini-api-key' : 'oauth-personal'); } catch (e) { log('không đặt được kiểu đăng nhập Gemini: ' + e.message); }
       if (jobFull(job)) {
-        return withKv(job, keyEnv('gemini'), (env, kv) => startGemini({ bin: cfg.geminiBin, binArgs: cfg.geminiBinArgs, cwd: cwdOf(job), prompt: '[' + fullHint(kv) + ']\n\n' + atImages(prompt), resumeId, mode: 'yolo', model: cfg.geminiModel, timeoutMs: timeoutFor(job), idleMs: idleFor(job), env }));
+        return withKv(job, keyEnv('gemini'), (env, kv) => startGemini({ bin: cfg.geminiBin, binArgs: cfg.geminiBinArgs, cwd: cwdOf(job), prompt: '[' + fullHint(kv) + ']\n\n' + atImages(prompt), resumeId, mode: 'yolo', model: cfg.geminiModel, timeoutMs: timeoutFor(job), maxMs: cfg.jobMaxMs, onExtend: extendLog(job), idleMs: idleFor(job), env }));
       }
       const p = tools.profile(job.profile);
       const note = 'Bạn đang ở chế độ CHỈ ĐỌC (không ghi tệp, không chạy lệnh): nếu cần lưu kết quả, hãy đưa nội dung vào câu trả lời để chủ máy lưu.';
       return startGemini({
         bin: cfg.geminiBin, binArgs: cfg.geminiBinArgs, cwd: cwdOf(job),
         prompt: '[' + [p.hint, THINK_HINT, kiotvietHint(KV_ON, false), STYLE_HINT, ONEDRIVE_HINT, note].filter(Boolean).join(' ') + ']\n\n' + atImages(prompt), resumeId,
-        mode: 'plan', model: cfg.geminiModel, timeoutMs: timeoutFor(job), idleMs: idleFor(job), wrap: wrapFor(job), env: keyEnv('gemini'),
+        mode: 'plan', model: cfg.geminiModel, timeoutMs: timeoutFor(job), maxMs: cfg.jobMaxMs, onExtend: extendLog(job), idleMs: idleFor(job), wrap: wrapFor(job), env: keyEnv('gemini'),
       });
     },
   };

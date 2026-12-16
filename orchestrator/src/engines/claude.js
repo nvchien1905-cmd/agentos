@@ -44,7 +44,7 @@ function startClaude(opts) {
     else if (ev && ev.type === 'stream_event') { const d = ev.event && ev.event.type === 'content_block_delta' && ev.event.delta; if (d && d.type === 'text_delta' && d.text && typeof opts.onDelta === 'function') { try { opts.onDelta(d.text); } catch (e) { /* không làm hỏng việc */ } } }
     else fromClaude(ev, opts.onProgress);
   }) : null;
-  const p = runProcess({ bin: opts.bin, args, cwd: opts.cwd, input: opts.prompt, timeoutMs: opts.timeoutMs, idleMs: stream ? opts.idleMs : undefined, env: opts.env, wrap: opts.wrap, onStdout: reader ? reader.push : undefined });
+  const p = runProcess({ bin: opts.bin, args, cwd: opts.cwd, input: opts.prompt, timeoutMs: opts.timeoutMs, maxMs: opts.maxMs, onExtend: opts.onExtend, idleMs: stream ? opts.idleMs : undefined, env: opts.env, wrap: opts.wrap, onStdout: reader ? reader.push : undefined });
   const done = p.done.then((r) => {
     if (reader) reader.flush();
     const ab = abnormal(r, opts.bin);

@@ -260,7 +260,7 @@ function createWorker({ db, engines, order, notify, log, cooldownMs, now, outbox
       await safeNotify(job.chat_id, tag + ' dừng vì ' + name(used) + ' im lặng quá lâu, chạy lại vẫn vậy. Nhiều khả năng mạng đang chập chờn: gõ /tuchan để kiểm tra rồi nhắn lại việc này.');
     } else if (res.timedOut) {
       db.finishJob(job.id, 'error', { error: res.error });
-      await safeNotify(job.chat_id, 'Việc #' + job.id + ' dừng vì quá thời gian cho phép.');
+      await safeNotify(job.chat_id, 'Việc #' + job.id + ' dừng vì đã chạy tới mức tối đa cho một việc (trần an toàn). Gõ "tiếp tục" để em làm tiếp từ chỗ dở.');
     } else {
       db.finishJob(job.id, 'error', { error: res.error });
       await safeNotify(job.chat_id, tag + ' lỗi: ' + String(res.error || 'không rõ').slice(0, 800));

@@ -208,6 +208,7 @@ async function main() {
 
   const me = await tg.getMe();
   // NHÓM Telegram: bot làm việc trong nhóm chủ máy thêm vào (groups.js). Ghi lại tin bot gửi vào nhóm để bối cảnh đủ hai phía.
+  if (me) log('Telegram nhóm: ' + (me.can_read_all_group_messages ? 'bot đọc được MỌI tin nhóm (đã tắt chế độ riêng tư)' : 'chế độ riêng tư BẬT — nhóm nào bot chưa là quản trị viên thì chỉ nhận tin reply/lệnh, KHÔNG nhận tin chỉ nhắc @'));
   const groups = createGroups({ db, isAdmin: (u) => cfg.adminUserIds.has(String(u)), me: () => me, send: (c, t) => tg.sendMessage(c, t), log });
   { const sm0 = tg.sendMessage; tg.sendMessage = function (c, t) { try { groups.recordOut(c, t); } catch (e) { /* chỉ để ghi */ } return sm0.apply(this, arguments); }; }
   log('Bot @' + me.username + ' sẵn sàng. Người được phép: ' + [...cfg.allowedUserIds].join(',') + ' · admin: ' + [...cfg.adminUserIds].join(',') + ' · engine: ' + cfg.engineOrder.join(' > '));

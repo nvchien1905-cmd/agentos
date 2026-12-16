@@ -100,7 +100,7 @@ function createGroups({ db, isAdmin, me, now, send, log }) {
   function readAllHint(g) {
     const canAll = self().can_read_all_group_messages;
     if (canAll || (g && g.admin)) return '';
-    return '\n\n⚠️ Hiện em chỉ thấy tin có gọi em (@' + (self().username || 'bot') + ', trả lời tin của em, hoặc lệnh /...). Muốn em ĐỌC ĐƯỢC MỌI TIN trong nhóm: anh vào thông tin nhóm → Quản trị viên → thêm em làm quản trị viên (không cần cho quyền gì thêm).';
+    return '\n\n⚠️ Em CHƯA là quản trị viên nên Telegram chỉ đưa cho em tin TRẢ LỜI (reply) tin của em hoặc lệnh /lenh@' + (self().username || 'bot') + ' — tin chỉ nhắc @' + (self().username || 'bot') + ' em KHÔNG nhận được. Để em đọc và trả lời mọi tin: anh vào thông tin nhóm → Quản trị viên → Thêm quản trị viên → chọn em (không cần cho quyền gì thêm).';
   }
   function greet(g) {
     return '👋 Em đã vào nhóm. Gọi em bằng cách nhắc @' + (self().username || 'bot') + ', trả lời (reply) tin của em, hoặc bắt đầu bằng "bot ...". ' +
@@ -136,7 +136,7 @@ function createGroups({ db, isAdmin, me, now, send, log }) {
       const l = list();
       if (!l.length) return 'Em chưa ở nhóm nào. Anh thêm em (@' + (self().username || 'bot') + ') vào nhóm Telegram là em làm việc được ở đó.\n\n' + USAGE;
       return '👥 Nhóm của em:\n' + l.map((g, i) => (i + 1) + '. ' + (g.title || g.id) + (g.ok ? '' : ' (CHƯA duyệt: /nhom duyet ' + (i + 1) + ')') + (g.ok && !g.members ? ' · chỉ anh hỏi được' : '') + ' · ' + readLog(g.id).length + ' tin đã ghi').join('\n') +
-        (self().can_read_all_group_messages ? '' : '\n(Nhóm nào em chưa là quản trị viên thì em chỉ thấy tin có gọi em.)') + '\n\n' + USAGE;
+        (self().can_read_all_group_messages ? '' : '\n(Nhóm nào em chưa là quản trị viên thì Telegram chỉ đưa em tin trả lời (reply) tin của em — nhắc @ không tới. Thêm em làm quản trị viên nhóm để em đọc mọi tin.)') + '\n\n' + USAGE;
     }
     if (sub === 'xem') {
       const mm = /^([\s\S]*?)(?:\s+(\d{1,3}))?$/.exec(rest);

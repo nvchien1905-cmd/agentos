@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.58",
-  "file": "agentos-update-2026.11.29.58.tar.gz",
-  "size": 837503,
-  "sha256": "d3dfcd60c9b52e78f53a5ed58a86aecb32f84c275aa619b943e6c16e5510992b",
-  "date": "2026-12-16",
-  "notes": "Bot tự chủ: nhiệm vụ dài ngày (/nhiemvu) — tự lập kế hoạch, làm liên tục tới khi xong (tối đa 100 ngày), báo tiến độ mỗi tối"
+  "version": "2026.11.29.59",
+  "file": "agentos-update-2026.11.29.59.tar.gz",
+  "size": 840082,
+  "sha256": "22c4abd56cfd26cd584ae21f34eb8768973fbcf05ebbd5a5181a1aa2657cd29f",
+  "date": "2026-12-17",
+  "notes": "Kế hoạch của AI còn dở (việc lỗi giữa chừng hoặc xong lượt) thì tự giao phần còn lại, tối đa 20 lần/chuỗi"
 }

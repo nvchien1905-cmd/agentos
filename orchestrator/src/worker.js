@@ -23,7 +23,7 @@ function fmtTime(ms) {
 // `context` (tùy chọn, memory.js): ghép ghi nhớ lâu dài + tóm tắt + việc gần nhất vào đầu câu lệnh khi AI chưa có phiên; afterJob() quyết định xoay phiên.
 // `ui` (tùy chọn, live.js): begin/step/end — hiện "đang gõ" + tin trạng thái trực tiếp; `answer(job, text, meta)` (tùy chọn): gửi câu trả lời cuối (Markdown -> Telegram), meta = { engine, primary, name, secs, steps }.
 // `router` (tùy chọn, router.js): sắp xếp lại thứ tự AI theo độ khó của việc (câu hỏi nhẹ đi AI rẻ trước).
-function createWorker({ db, engines, order, notify, log, cooldownMs, now, outbox, outboxPrepare, sendFile, engineFilter, preflight, retryDelaysMs, context, router, ui, answer, lanes, projectEngine, overBudget, perChat, exclusiveProfiles, lessons, postProcess }) {
+function createWorker({ db, engines, order, notify, log, cooldownMs, now, outbox, outboxPrepare, sendFile, engineFilter, preflight, retryDelaysMs, context, router, ui, answer, lanes, projectEngine, overBudget, perChat, exclusiveProfiles, lessons, postProcess, onFinish }) {
   lanes = lanes && lanes.length ? lanes : ['main'];
   const isMain = lanes.length === 1 && lanes[0] === 'main';
   retryDelaysMs = retryDelaysMs || [15000, 60000, 180000];
@@ -162,6 +162,9 @@ function createWorker({ db, engines, order, notify, log, cooldownMs, now, outbox
       NL + NL + '— Ý kiến ' + name(answers[0].eng) + ':' + NL + cut(answers[0].text) + NL + NL + '— Ý kiến ' + name(answers[1].eng) + ':' + NL + cut(answers[1].text) };
   }
 
+  // Báo việc đã kết thúc (tự làm tiếp khi kế hoạch còn dở — autoContinue.js); lỗi ở đây không ảnh hưởng việc
+  function fin(job, outcome, res) { if (onFinish) { try { onFinish(job, outcome, res); } catch (e) { log('onFinish lỗi: ' + e.message); } } }
+
   async function runOne() {
     const job = db.claimNext(now(), lanes, perChat ? { perChat: true, exclusiveProfiles } : null);
     if (!job) return false;
@@ -252,18 +255,22 @@ function createWorker({ db, engines, order, notify, log, cooldownMs, now, outbox
         catch (e) { log('gửi câu trả lời đẹp lỗi: ' + e.message); await safeNotify(job.chat_id, tag + ' xong:\n' + body); }
       } else await safeNotify(job.chat_id, tag + ' xong:\n' + body);
       await sendOutputs(job);
+      fin(job, 'done', res);
     } else if (res.cancelled) {
       db.finishJob(job.id, 'cancelled', { error: res.error });
       await safeNotify(job.chat_id, 'Việc #' + job.id + ' đã hủy.');
     } else if (res.stalled) {
       db.finishJob(job.id, 'error', { error: res.error });
       await safeNotify(job.chat_id, tag + ' dừng vì ' + name(used) + ' im lặng quá lâu, chạy lại vẫn vậy. Nhiều khả năng mạng đang chập chờn: gõ /tuchan để kiểm tra rồi nhắn lại việc này.');
+      fin(job, 'stalled', res);
     } else if (res.timedOut) {
       db.finishJob(job.id, 'error', { error: res.error });
       await safeNotify(job.chat_id, 'Việc #' + job.id + ' dừng vì đã chạy tới mức tối đa cho một việc (trần an toàn). Gõ "tiếp tục" để em làm tiếp từ chỗ dở.');
+      fin(job, 'timedOut', res);
     } else {
       db.finishJob(job.id, 'error', { error: res.error });
       await safeNotify(job.chat_id, tag + ' lỗi: ' + String(res.error || 'không rõ').slice(0, 800));
+      fin(job, 'error', res);
     }
     return true;
   }

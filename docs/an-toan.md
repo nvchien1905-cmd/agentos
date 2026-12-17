@@ -1095,3 +1095,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Chỉ hỏi chủ máy khi thật sự cần (tiền, mật khẩu, việc không đảo ngược được): trả lời bằng lời hoặc /nhiemvu tl <số> <trả lời>.
 - Tự xử lý: phiên lỗi thì thử lại lùi dần (5→60 phút, báo khi lỗi 3 lần liền); máy khởi động lại thì mở phiên mới; "sleep" chờ tới giờ hẹn (vd chờ số liệu ngày mai); tối đa 48 phiên/ngày, 10 nhiệm vụ cùng lúc.
 - Lệnh: /nhiemvu (danh sách) · xem|dung|tiep|huy <số>.
+
+## 2026.11.29.59 — Kế hoạch còn dở thì tự làm tiếp
+- Việc trên làn chính kết thúc (xong lượt, lỗi giữa chừng như "Thoát với mã null", AI im lặng quá lâu, chạm trần thời gian) mà danh sách việc (todo) của AI còn mục chưa xong → hệ thống tự giao "Tự làm tiếp việc #N [lần k]" kèm danh sách việc + yêu cầu gốc (orchestrator/src/autoContinue.js). Không phụ thuộc AI có nhớ chuyển thành /nhiemvu.
+- Không tự làm tiếp khi: AI kết thúc bằng câu hỏi cho chủ máy, chủ máy đã nhắn việc khác trong cùng cuộc trò chuyện, việc bị hủy, việc nền/hệ thống/yên lặng/nhiệm vụ dài ngày.
+- Chờ trước khi làm tiếp: xong lượt 1 phút, lỗi 2·k phút (tối đa 30), mạng chập chờn 10 phút. Trần: 20 lần/chuỗi, 30 lần/ngày/bot; hàng đợi lưu trong kv nên khởi động lại không mất.

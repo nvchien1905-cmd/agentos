@@ -79,6 +79,7 @@ const { createLive } = require('./live');
 const { createCheckpoints } = require('./checkpoints');
 const { createJournal } = require('./journal');
 const { createTrace } = require('./trace');
+const { createAutoContinue } = require('./autoContinue');
 const { createStateUndo } = require('./stateUndo');
 const { createConnectors, mcpNamesFor } = require('./connectors');
 const { createPlugins } = require('./plugins');
@@ -669,8 +670,13 @@ async function main() {
   const creative = createCreative({ docgen, log, studioDir, outDirFor: (job) => convDir(outDir, job) });
   const postProcess = async (job, res) => (await research.postProcess(job, res)) || (await creative.postProcess(job, res));
   const images = createImages({ keys: cfg.apiKeys, dir: studioDir, log });
+  // Việc kết thúc mà kế hoạch (danh sách việc) của AI còn dở → tự giao phần còn lại (autoContinue.js)
+  const autoCont = createAutoContinue({
+    db, log, notify, readTodos: async (id) => (await trace.read(String(id))).todos,
+    submit: (job, prompt) => { const id = db.addJob(job.chat_id, prompt, job.engine_pref, job.profile, 'main', job.project); setImmediate(() => crew.wake()); return id; },
+  });
   const makeMain = () => createWorker({
-    postProcess,
+    postProcess, onFinish: (job, outcome, res) => autoCont.consider(job, outcome, res),
     db, log, notify, engines, ui: live, answer, context: memory, projectEngine, overBudget: (e) => usage.overBudget(e), router: { order: (job, cands) => router.order(job, cands, { enabled: cfg.routeByDifficulty, lightEngines: cfg.lightEngines }) }, order: cfg.engineOrder, cooldownMs: cfg.limitCooldownMs,
     outbox: createOutbox(outDir, null, (chatId, job) => convDir(outDir, job)), outboxPrepare: renderer.prepare, sendFile: (chatId, f) => tg.sendFile(chatId, f),
     engineFilter: (job) => (jobFull(job) ? cfg.engineOrder : tools.enginesFor(job.profile)),
@@ -970,7 +976,7 @@ async function main() {
   const control = createControl({ dir: controlDir, db, worker: crew, schedule, projects, log, approvals, review: jobReview, adminId: [...cfg.adminUserIds][0] });
   setInterval(() => { try { control.tick(); } catch (e) { log('điều khiển lỗi: ' + e.message); } }, 2000).unref();
   // Đánh thức định kỳ: việc đang chờ hạn mức hồi sẽ tự chạy lại khi tới giờ.
-  const tick = setInterval(() => { crew.wake(); schedule.tick().catch((e) => log('hẹn giờ lỗi: ' + e.message)); missions.tick().catch((e) => log('nhiệm vụ dài ngày lỗi: ' + e.message)); updates.tick().catch((e) => log('kiểm bản cập nhật lỗi: ' + e.message)); updates.autoTick().catch((e) => log('tự cập nhật lỗi: ' + e.message)); updates.announceResult().catch((e) => log('báo kết quả cập nhật lỗi: ' + e.message)); }, 30000);
+  const tick = setInterval(() => { crew.wake(); schedule.tick().catch((e) => log('hẹn giờ lỗi: ' + e.message)); missions.tick().catch((e) => log('nhiệm vụ dài ngày lỗi: ' + e.message)); autoCont.tick().catch((e) => log('tự làm tiếp lỗi: ' + e.message)); updates.tick().catch((e) => log('kiểm bản cập nhật lỗi: ' + e.message)); updates.autoTick().catch((e) => log('tự cập nhật lỗi: ' + e.message)); updates.announceResult().catch((e) => log('báo kết quả cập nhật lỗi: ' + e.message)); }, 30000);
 
 
   // Nhịp tim cho systemd watchdog + file heartbeat (scripts/healthcheck.js).

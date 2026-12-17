@@ -1104,3 +1104,9 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 ## 2026.11.29.60 — Chrome của bot mở được ngay sau khi máy tắt đột ngột
 - Máy tắt đột ngột (mất điện/reset) để lại khóa hồ sơ Chrome (SingletonLock "máy-pid"); sau khởi động lại pid đó có thể là tiến trình khác → Chrome thoát ngay, việc báo "Không mở được Chrome dùng chung" (bot POS việc #37, #40). Nay: trước mỗi lần mở, gỡ khóa nếu KHÔNG có tiến trình Chrome chính nào đang dùng đúng hồ sơ (cửa sổ đăng nhập /mo webbot vẫn được giữ); mở hỏng thì thử lại tối đa 3 lần, cách 15 giây (màn hình riêng/ổ đĩa có thể chưa sẵn sàng ngay sau khi bật máy).
 - Cài đặt: GET /api/logs?unit=truoc-khi-tat → nhật ký toàn máy ở phút cuối lần chạy trước (chỉ đọc) để chẩn đoán máy tự khởi động lại.
+
+## 2026.11.29.61 — AI dùng lại tab có sẵn (Zalo, Facebook…) thay vì mở tab thứ hai
+- Trước: mỗi việc AI mở tab riêng → Chrome có 2 tab Zalo, Zalo Web khóa tab cũ ("Bạn đang mở Zalo trên một Tab khác… Kích hoạt").
+- Nay (orchestrator/src/browser-mcp.js): khi trang trắng duy nhất của AI sắp vào một địa chỉ mà Chrome đã có tab CÙNG TRANG (cùng host) thì AI chuyển sang dùng luôn tab đó, đóng trang trắng; cùng trang chủ/cùng đường dẫn thì không tải lại. Tab mượn KHÔNG bị đóng khi AI xong việc.
+- Tab đang do AI KHÁC (tiến trình còn sống) giữ thì không lấy — sổ đăng ký tab ở thư mục tạm của tài khoản bot (mỗi tab một tệp chứa pid), pid chết coi như tab tự do.
+- Đã thử thật với Chrome + Playwright thật: có sẵn tab trang A → AI mở trang A → chỉ 1 tab A, AI đọc đúng trang, xong việc tab A còn nguyên.

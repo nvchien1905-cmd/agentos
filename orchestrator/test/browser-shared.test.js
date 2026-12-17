@@ -28,6 +28,41 @@ class FakeContext extends EventEmitter {
 }
 const tick = () => new Promise((r) => setImmediate(r));
 
+// ---------- dùng lại tab có sẵn cùng trang (Zalo/Facebook đã mở) thay vì mở tab thứ hai ----------
+class NavPage extends FakePage {
+  constructor(ctx, url) { super(ctx); this._url = url || 'about:blank'; this.gotos = []; this.front = 0; }
+  url() { return this._url; }
+  async goto(u) { this.gotos.push(u); this._url = u; return null; }
+  async bringToFront() { this.front++; }
+}
+class NavContext extends FakeContext {
+  async newPage() { const p = new NavPage(this); this._pages.add(p); this.emit('page', p); return p; }
+  open(url) { const p = new NavPage(this, url); this._pages.add(p); return p; }
+}
+
+test('scopeContext: AI vào chat.zalo.me khi Chrome đã có tab Zalo → dùng luôn tab đó (không mở tab thứ 2), xong việc KHÔNG đóng tab đó', async () => {
+  const base = new NavContext(); const zalo = base.open('https://chat.zalo.me/'); base.open('https://www.google.com/');
+  const A = scopeContext(base); const seen = []; A.on('page', (p) => seen.push(p));
+  const blank = await A.newPage(); await tick();
+  await blank.goto('https://chat.zalo.me/');
+  assert.equal(blank.closed, true, 'đóng tab trắng'); assert.equal(zalo.gotos.length, 0, 'không tải lại Zalo'); assert.equal(zalo.front, 1);
+  assert.deepEqual(A.pages(), [zalo]); assert.deepEqual(seen, [blank, zalo], 'báo cho trình MCP biết tab mới để chuyển sang');
+  assert.equal(base.pages().filter((x) => x.url().includes('zalo')).length, 1, 'chỉ 1 tab Zalo');
+  await A.close(); assert.equal(zalo.closed, false, 'tab mượn còn nguyên sau khi AI xong việc');
+});
+
+test('scopeContext: tab cùng trang đang do AI KHÁC giữ thì không lấy; khác trang thì mở bình thường; đường dẫn khác thì điều hướng trong tab mượn', async () => {
+  const base = new NavContext(); const fb = base.open('https://www.facebook.com/messages');
+  const A = scopeContext(base, { claim: async () => {}, release: async () => {}, takenByOther: async (p) => p === fb });
+  const a = await A.newPage(); await a.goto('https://www.facebook.com/messages');
+  assert.equal(a.closed, false); assert.deepEqual(a.gotos, ['https://www.facebook.com/messages']);
+  const B = scopeContext(base); const b = await B.newPage(); await b.goto('https://example.com/');
+  assert.equal(b.closed, false); assert.deepEqual(b.gotos, ['https://example.com/']);
+  const base2 = new NavContext(); const z = base2.open('https://chat.zalo.me/'); const D = scopeContext(base2);
+  const d = await D.newPage(); await d.goto('https://chat.zalo.me/?g=123');
+  assert.equal(d.closed, true); assert.deepEqual(z.gotos, ['https://chat.zalo.me/?g=123']);
+});
+
 test('scopeContext: hai AI cùng một Chrome, mỗi AI chỉ thấy và nhận sự kiện của TAB mình mở; tab có sẵn của người dùng không bị đụng', async () => {
   const base = new FakeContext();
   const userTab = await base.newPage();                                          // tab của chủ máy đang xem

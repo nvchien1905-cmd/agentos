@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.60",
-  "file": "agentos-update-2026.11.29.60.tar.gz",
-  "size": 840749,
-  "sha256": "2bccace69a825516a4f01e4b26a548d4ae3697dc180e3caec4b955ef6d2fee27",
+  "version": "2026.11.29.61",
+  "file": "agentos-update-2026.11.29.61.tar.gz",
+  "size": 842024,
+  "sha256": "e86c2beaf1c18caa1ecac9cf1fa1ab74dd0f395a20fbaede522ec8c980f8cfa0",
   "date": "2026-12-17",
-  "notes": "Chrome của bot tự gỡ khóa hồ sơ cũ và thử lại khi mở sau lúc máy tắt đột ngột; xem nhật ký phút cuối trước khi máy tắt"
+  "notes": "AI dùng lại tab có sẵn cùng trang (Zalo, Facebook...) thay vì mở tab thứ hai; xong việc không đóng tab đó"
 }

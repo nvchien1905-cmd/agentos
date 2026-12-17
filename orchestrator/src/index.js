@@ -80,6 +80,7 @@ const { createCheckpoints } = require('./checkpoints');
 const { createJournal } = require('./journal');
 const { createTrace } = require('./trace');
 const { createAutoContinue } = require('./autoContinue');
+const { createEventBrowse, EVENT_HINT } = require('./eventBrowse');
 const { createStateUndo } = require('./stateUndo');
 const { createConnectors, mcpNamesFor } = require('./connectors');
 const { createPlugins } = require('./plugins');
@@ -149,6 +150,7 @@ async function main() {
   // Việc của CHỦ MÁY: chat riêng của chủ máy, hoặc việc chủ máy giao trong NHÓM Telegram (groups.js; bot.js đánh dấu ojob:<id>)
   const ownerJob = (job) => !!job && (cfg.adminUserIds.has(String(job.chat_id)) || (/^-\d+$/.test(String(job.chat_id)) && db.kvGet('ojob:' + job.id) === '1'));
   const jobFull = (job) => (isFull() || projectFull(job)) && ownerJob(job) && job.lane !== 'hook' && job.lane !== 'event';
+  const eventBrowse = createEventBrowse({ isFull, ownerJob });      // sự kiện của chủ máy + toàn quyền: tự cho đọc/xem/bấm trình duyệt trên trang quen (eventBrowse.js)
   // Hàng rào trong chế độ toàn quyền (mặc định BẬT): cấm đọc khóa/biến môi trường, hỏi chủ máy khi gửi dữ liệu ra ngoài hoặc dính tiền (policy.decideGuard)
   // Chủ máy chốt (19/11): nhắn tin với AI KHÔNG bị hỏi quyền bất cứ thứ gì → hàng rào MẶC ĐỊNH TẮT (chỉ còn nhật ký trước-khi-sửa để hoàn tác). Bật lại: /baove hoặc Cài đặt. Một lần: bỏ cờ bật cũ.
   if (db.kvGet('guardMigrated') === null) { db.kvSet('guardMigrated', '1'); db.kvSet('guard', '0'); }
@@ -364,7 +366,7 @@ async function main() {
       return { text: r == null ? '(lệnh đã nhận, không có chữ trả về)' : typeof r === 'string' ? r : r.text ? r.text : JSON.stringify(r).slice(0, 600), files };
     },
   };
-  const gate = createGate({ db, approvals, journal, sub: subGate, perms: createProjectPerms({ projects, sandboxOn: () => sandbox.enabled, isAdmin }), workdir: cfg.workdir, log, extraDirs: [cfg.oneDriveDir], kiotviet: kvForAi, autoAllow: (job, tool, input) => chungtuAllow(job, tool, input) || (fbAllow.fn ? fbAllow.fn(job, tool, input) : false) || (zaloRef.v ? zaloRef.v.allowInteract(job, tool, input) : false), dirsFor: (job) => { if (!job.project) return null; const p = projects.get(job.project); return p ? [p.dir] : null; }, cmd: botCmd, noAsk: (job) => jobFull(job) });
+  const gate = createGate({ db, approvals, journal, sub: subGate, perms: createProjectPerms({ projects, sandboxOn: () => sandbox.enabled, isAdmin }), workdir: cfg.workdir, log, extraDirs: [cfg.oneDriveDir], kiotviet: kvForAi, autoAllow: (job, tool, input) => chungtuAllow(job, tool, input) || eventBrowse(job, tool, input) || (fbAllow.fn ? fbAllow.fn(job, tool, input) : false) || (zaloRef.v ? zaloRef.v.allowInteract(job, tool, input) : false), dirsFor: (job) => { if (!job.project) return null; const p = projects.get(job.project); return p ? [p.dir] : null; }, cmd: botCmd, noAsk: (job) => jobFull(job) });
   const gatePort = await gate.listen(0);
   log('Cổng duyệt nghe ở 127.0.0.1:' + gatePort);
 
@@ -476,7 +478,7 @@ async function main() {
         prompt, resumeId, allowedTools: tools.allowFor(p).join(','),
         mcpConfig: files.mcpConfig, settings: files.settings, env: Object.assign({}, kenv, files.env),
         permissionPromptTool: 'mcp__agentos_gate__approve',   // dự phòng: công cụ nào hook bỏ sót vẫn bị cổng từ chối
-        appendSystemPrompt: [p.hint, BRAIN_HINT, zaloRule(), STYLE_HINT, ONEDRIVE_HINT].filter(Boolean).join(' '), timeoutMs: timeoutFor(job), maxMs: cfg.jobMaxMs, onExtend: extendLog(job), idleMs: idleFor(job), wrap: wrapFor(job), onProgress, onDelta,
+        appendSystemPrompt: [p.hint, BRAIN_HINT, zaloRule(), job.lane === 'event' && isFull() && ownerJob(job) ? EVENT_HINT : '', STYLE_HINT, ONEDRIVE_HINT].filter(Boolean).join(' '), timeoutMs: timeoutFor(job), maxMs: cfg.jobMaxMs, onExtend: extendLog(job), idleMs: idleFor(job), wrap: wrapFor(job), onProgress, onDelta,
       });
       const cleanup = () => { gate.end(job.id); for (const f of [files.mcpConfig, files.settings]) fs.rmSync(f, { force: true }); };
       return { kill: h.kill, pause: h.pause, resume: h.resume, done: h.done.then((r) => { cleanup(); return r; }, (e) => { cleanup(); throw e; }) };

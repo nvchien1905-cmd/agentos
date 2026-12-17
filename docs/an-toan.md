@@ -1115,3 +1115,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Tiến trình AI bị gửi tín hiệu dừng (không phải do bộ điều phối) trước đây chỉ báo "Thoát với mã null" → nay báo "Tiến trình AI bị dừng đột ngột (tín hiệu SIGxxx)" và ghi vào nhật ký bot ("việc #N lỗi: …") để truy ra nguyên nhân (engines/proc.js exitWhy).
 - Bị dừng đột ngột thì tự làm tiếp sau 30 giây kể cả khi AI chưa kịp lập danh sách việc (bot POS việc #41 chết sau 1,5 phút); lời giao kèm dặn không pkill/killall/fuser -k theo mẫu rộng và kiểm tra trợ lý phụ còn chạy. Lỗi thường mà không có danh sách việc thì vẫn không tự làm tiếp.
 - Sửa lỗi "nhật ký trước-khi-sửa lỗi: Invalid regular expression": lệnh có "[a-z]" làm hỏng biểu thức trong journal.js (globToRe chưa thoát dấu [ ]).
+
+## 2026.11.29.63 — Sự kiện tự kích hoạt: không hỏi duyệt từng thao tác xem/bấm trình duyệt
+- Việc sự kiện tự kích hoạt (bot thấy tin Zalo/Facebook mới… thì tự chạy) VẪN cố ý không được toàn quyền (nội dung là của người ngoài, có thể "dụ" AI chạy sudo).
+- Nhưng khi máy đang TOÀN QUYỀN và việc sự kiện là của chủ máy: tự cho phép thao tác trình duyệt đọc/xem/bấm (navigate tới zalo.me/facebook/messenger/kiotviet/google, snapshot, find, click, mouse_click_xy, hover, wait_for, tabs, chụp màn hình…), tối đa 300 lần/việc (orchestrator/src/eventBrowse.js). Gõ chữ/gửi tin, browser_run_code_unsafe/evaluate, tải tệp lên, mở trang lạ, lệnh máy vẫn hỏi. AI được dặn dùng browser_click/mouse_click_xy thay vì run_code.

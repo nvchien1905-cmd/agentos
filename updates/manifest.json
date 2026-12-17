@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.62",
-  "file": "agentos-update-2026.11.29.62.tar.gz",
-  "size": 842631,
-  "sha256": "8c71c459174d0301aefb7d79d8fd81b635ecda151edb907a2d0b5fa2db894e38",
+  "version": "2026.11.29.63",
+  "file": "agentos-update-2026.11.29.63.tar.gz",
+  "size": 843649,
+  "sha256": "354f1efdd1f8cbc43742f7ee768d319dff879fd47e9aa3fd61988e19cdde1349",
   "date": "2026-12-17",
-  "notes": "Tiến trình AI bị dừng đột ngột: ghi rõ tín hiệu, tự làm tiếp; sửa lỗi Invalid regular expression ở nhật ký trước-khi-sửa"
+  "notes": "Việc sự kiện tự kích hoạt của chủ máy (toàn quyền): tự xem/bấm trình duyệt trên Zalo/Facebook/KiotViet không hỏi duyệt; gõ/gửi, chạy mã, lệnh máy vẫn hỏi"
 }

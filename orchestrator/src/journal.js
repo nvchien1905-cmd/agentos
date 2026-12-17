@@ -69,7 +69,7 @@ const strOf = (a) => (isDyn(a) ? a.s : a);
 const isOpt = (a) => typeof a === 'string' && /^-./.test(a) && a !== '--';
 
 function hasGlob(s) { return /[*?[]/.test(s); }
-function globToRe(p) { return new RegExp('^' + p.replace(/[.+^${}()|\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]') + '$'); }
+function globToRe(p) { return new RegExp('^' + p.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '[^/]*').replace(/\?/g, '[^/]') + '$'); }   // [ ] cũng thoát (lệnh có grep "[a-z]" từng làm hỏng biểu thức → lỗi 'Invalid regular expression')
 
 // Từ một lệnh Bash → { paths: [{p, recursive, meta}], unsafe: [mô tả] }
 function targetsOfBash(cmd, cwd, depth) {

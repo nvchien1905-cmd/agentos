@@ -1110,3 +1110,8 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Nay (orchestrator/src/browser-mcp.js): khi trang trắng duy nhất của AI sắp vào một địa chỉ mà Chrome đã có tab CÙNG TRANG (cùng host) thì AI chuyển sang dùng luôn tab đó, đóng trang trắng; cùng trang chủ/cùng đường dẫn thì không tải lại. Tab mượn KHÔNG bị đóng khi AI xong việc.
 - Tab đang do AI KHÁC (tiến trình còn sống) giữ thì không lấy — sổ đăng ký tab ở thư mục tạm của tài khoản bot (mỗi tab một tệp chứa pid), pid chết coi như tab tự do.
 - Đã thử thật với Chrome + Playwright thật: có sẵn tab trang A → AI mở trang A → chỉ 1 tab A, AI đọc đúng trang, xong việc tab A còn nguyên.
+
+## 2026.11.29.62 — Việc bị "Thoát với mã null": ghi rõ tín hiệu, tự làm tiếp
+- Tiến trình AI bị gửi tín hiệu dừng (không phải do bộ điều phối) trước đây chỉ báo "Thoát với mã null" → nay báo "Tiến trình AI bị dừng đột ngột (tín hiệu SIGxxx)" và ghi vào nhật ký bot ("việc #N lỗi: …") để truy ra nguyên nhân (engines/proc.js exitWhy).
+- Bị dừng đột ngột thì tự làm tiếp sau 30 giây kể cả khi AI chưa kịp lập danh sách việc (bot POS việc #41 chết sau 1,5 phút); lời giao kèm dặn không pkill/killall/fuser -k theo mẫu rộng và kiểm tra trợ lý phụ còn chạy. Lỗi thường mà không có danh sách việc thì vẫn không tự làm tiếp.
+- Sửa lỗi "nhật ký trước-khi-sửa lỗi: Invalid regular expression": lệnh có "[a-z]" làm hỏng biểu thức trong journal.js (globToRe chưa thoát dấu [ ]).

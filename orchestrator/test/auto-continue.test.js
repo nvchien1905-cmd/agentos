@@ -66,3 +66,20 @@ test('index.js nối tự làm tiếp vào worker chính và vòng 30 giây', ()
   assert.match(src, /onFinish: \(job, outcome, res\) => autoCont\.consider/);
   assert.match(src, /autoCont\.tick\(\)/);
 });
+
+test('tự làm tiếp: tiến trình AI bị dừng đột ngột (tín hiệu) khi CHƯA kịp lập danh sách việc → vẫn tự làm tiếp sau 30 giây, kèm lời dặn không pkill rộng', async () => {
+  const E = env();
+  const j = E.add({ prompt: 'Tiếp tục việc #39 [lần 2] (trước đó bị ngắt…)\nYêu cầu gốc:\nXây POS' });
+  E.A.consider(j, 'error', { error: 'Tiến trình AI bị dừng đột ngột (tín hiệu SIGTERM)', signal: 'SIGTERM' });
+  E.adv(31000); await E.A.tick();
+  assert.equal(E.jobs.size, 2); const n = E.last();
+  assert.match(n.prompt, /^Tự làm tiếp việc #1 — .*giữa chừng/); assert.match(n.prompt, /KHÔNG dùng pkill/); assert.match(n.prompt, /Yêu cầu gốc:\nXây POS$/);
+  const k = E.add({ prompt: 'việc lỗi thường' }); E.A.consider(k, 'error', { error: 'API lỗi 500' }); E.adv(10 * 60000); await E.A.tick();
+  assert.equal(E.jobs.size, 3, 'lỗi thường mà không có danh sách việc thì không tự làm tiếp');
+});
+
+test('exitWhy: ghi rõ tín hiệu dừng thay cho "Thoát với mã null"', () => {
+  const { exitWhy } = require('../src/engines/proc');
+  assert.equal(exitWhy({ code: null, signal: 'SIGKILL' }), 'Tiến trình AI bị dừng đột ngột (tín hiệu SIGKILL)');
+  assert.equal(exitWhy({ code: 1 }), 'Thoát với mã 1');
+});

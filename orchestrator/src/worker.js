@@ -270,6 +270,7 @@ function createWorker({ db, engines, order, notify, log, cooldownMs, now, outbox
     } else {
       db.finishJob(job.id, 'error', { error: res.error });
       await safeNotify(job.chat_id, tag + ' lỗi: ' + String(res.error || 'không rõ').slice(0, 800));
+      log('việc #' + job.id + ' lỗi: ' + String(res.error || 'không rõ').slice(0, 300));
       fin(job, 'error', res);
     }
     return true;

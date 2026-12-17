@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.61",
-  "file": "agentos-update-2026.11.29.61.tar.gz",
-  "size": 842024,
-  "sha256": "e86c2beaf1c18caa1ecac9cf1fa1ab74dd0f395a20fbaede522ec8c980f8cfa0",
+  "version": "2026.11.29.62",
+  "file": "agentos-update-2026.11.29.62.tar.gz",
+  "size": 842631,
+  "sha256": "8c71c459174d0301aefb7d79d8fd81b635ecda151edb907a2d0b5fa2db894e38",
   "date": "2026-12-17",
-  "notes": "AI dùng lại tab có sẵn cùng trang (Zalo, Facebook...) thay vì mở tab thứ hai; xong việc không đóng tab đó"
+  "notes": "Tiến trình AI bị dừng đột ngột: ghi rõ tín hiệu, tự làm tiếp; sửa lỗi Invalid regular expression ở nhật ký trước-khi-sửa"
 }

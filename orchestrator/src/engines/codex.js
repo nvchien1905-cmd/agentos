@@ -52,7 +52,7 @@ function startCodex(opts) {
       limit,
       transient: cls.transient,
       resetAt: limit ? parseResetTime(hay) : null,
-      error: failed ? (ev.error || r.err.trim().slice(0, 1000) || 'Thoát với mã ' + r.code) : null,
+      error: failed ? (ev.error || r.err.trim().slice(0, 1000) || require('./proc').exitWhy(r)) : null,
     };
   });
   return { done, kill: p.kill, pause: p.pause, resume: p.resume };

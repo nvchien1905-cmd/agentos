@@ -1,5 +1,5 @@
 'use strict';
-const { runProcess, abnormal } = require('./proc');
+const { runProcess, abnormal, exitWhy } = require('./proc');
 const { classifyFailure, parseResetTime } = require('../limits');
 const { lineReader, fromClaude } = require('../progress');
 
@@ -63,7 +63,8 @@ function startClaude(opts) {
       limit,
       transient: cls.transient,
       resetAt: limit ? parseResetTime(hay) : null,
-      error: isError ? (text || r.err.trim().slice(0, 1000) || 'Thoát với mã ' + r.code) : null,
+      error: isError ? (text || r.err.trim().slice(0, 1000) || exitWhy(r)) : null,
+      signal: r.signal || null,
     };
   });
   return { done, kill: p.kill, pause: p.pause, resume: p.resume };

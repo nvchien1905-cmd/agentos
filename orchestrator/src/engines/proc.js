@@ -38,6 +38,8 @@ function descendants(pid) {
 // idleMs (tùy chọn): AI không in gì suốt chừng đó thời gian -> coi là kẹt (mạng chết giữa chừng, chờ mãi) và cắt với killedBy='stalled'. Chỉ nên đặt cho engine có luồng sự kiện (Codex --json, Claude stream-json).
 // maxMs (tùy chọn, cần idleMs): hết timeoutMs mà AI VẪN ĐANG LÀM (có in ra trong idleMs vừa qua) thì GIA HẠN thêm một quãng timeoutMs thay vì cắt — việc dài nhiều ngày không bị hủy vì "quá thời gian".
 // Chỉ cắt 'timeout' khi đã chạy quá maxMs (trần an toàn). AI im lặng quá idleMs vẫn bị cắt 'stalled' như cũ.
+// Lời báo khi AI thoát không có câu trả lời: bị dừng bởi tín hiệu nào (SIGKILL/SIGTERM… — trước đây chỉ ghi "Thoát với mã null", không biết ai dừng)
+function exitWhy(r) { return r && r.code == null && r.signal ? 'Tiến trình AI bị dừng đột ngột (tín hiệu ' + r.signal + ')' : 'Thoát với mã ' + (r ? r.code : null); }
 function runProcess({ bin, args, cwd, input, timeoutMs, idleMs, maxMs, env, wrap, onStdout, onExtend }) {
   let spec = { bin, args, cwd };
   let spawnError = null;
@@ -83,13 +85,13 @@ function runProcess({ bin, args, cwd, input, timeoutMs, idleMs, maxMs, env, wrap
   const done = new Promise((resolve) => {
     child.on('error', (e) => { spawnError = e; });
     let ended = false;
-    finish = (code) => {
+    finish = (code, signal) => {
       if (ended) return; ended = true;
       if (timer) clearTimeout(timer);
       if (idleTimer) clearTimeout(idleTimer);
       // Dọn tiến trình mồ côi còn sót trong nhóm (ví dụ trình duyệt do máy chủ MCP bật) khi tiến trình chính đã thoát.
       if (!IS_WIN && child.pid) { try { process.kill(-child.pid, 'SIGKILL'); } catch (e) { /* không còn gì */ } }
-      resolve({ code, out, err, killedBy, spawnError });
+      resolve({ code, signal: signal || null, out, err, killedBy, spawnError });
     };
     child.on('close', finish);
   });
@@ -120,4 +122,4 @@ function abnormal(r, bin) {
   return null;
 }
 
-module.exports = { runProcess, abnormal, killTree, descendants };
+module.exports = { exitWhy, runProcess, abnormal, killTree, descendants };

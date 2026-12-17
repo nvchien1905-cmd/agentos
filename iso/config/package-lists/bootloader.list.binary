@@ -1,0 +1,9 @@
+# Gói đặt vào kho trên đĩa cài (pool/ của ISO), không cài vào hệ live. Bước "bootloader-config" của Calamares (calamares-settings-debian)
+# chạy "apt-get install grub-pc" khi máy khởi động kiểu BIOS (grub-efi-amd64 khi UEFI) từ kho trên đĩa cài, để hệ thống đã cài
+# có đúng gói GRUB (cập nhật GRUB sau này cài lại đúng chỗ). Thiếu kho này thì máy BIOS cài lỗi bootloader (17/12/2026).
+grub-pc
+grub-pc-bin
+grub-efi-amd64
+grub-efi-amd64-bin
+cryptsetup
+keyutils

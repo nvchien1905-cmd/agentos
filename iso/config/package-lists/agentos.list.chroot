@@ -24,6 +24,9 @@ grub-efi-amd64
 grub-efi-amd64-signed
 shim-signed
 efibootmgr
+# Máy khởi động USB kiểu BIOS cũ (Legacy/CSM): Calamares gọi grub-install --target=i386-pc → cần mô-đun i386-pc, thiếu thì
+# lỗi "grub-install ... trả mã lỗi 1" (máy mới 17/12/2026). grub-pc-bin không xung đột grub-efi-amd64.
+grub-pc-bin
 
 # Giao diện tối thiểu (Calamares cần môi trường đồ họa trong chế độ live)
 xorg

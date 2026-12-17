@@ -48,6 +48,23 @@ function ownsDefault(port, profile) {
   return false;                                                         // có thứ trả lời CDP ở cổng này nhưng không phải Chrome nào của mình
 }
 
+// Khóa hồ sơ Chrome còn sót sau khi máy TẮT ĐỘT NGỘT (mất điện/reset): SingletonLock -> "tên-máy-pid". Sau khởi động lại, pid đó có thể là
+// một tiến trình KHÁC → Chrome tưởng hồ sơ đang được dùng và thoát ngay ("Không mở được Chrome dùng chung", việc #37/#40 bot POS).
+// Chỉ gỡ khi KHÔNG có tiến trình Chrome chính nào đang dùng đúng hồ sơ này (cửa sổ đăng nhập /mo webbot dùng chung hồ sơ thì giữ nguyên).
+function clearStaleLockDefault(profile) {
+  if (process.platform !== 'linux' || !profile) return false;
+  const lock = path.join(profile, 'SingletonLock');
+  try { fs.readlinkSync(lock); } catch (e) { return false; }
+  let pids = []; try { pids = fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)); } catch (e) { return false; }
+  for (const pid of pids) {
+    let cmd = ''; try { cmd = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0').join(' '); } catch (e) { continue; }
+    if (/--type=/.test(cmd)) continue;
+    if (cmd.includes('--user-data-dir=' + profile + ' ') || cmd.endsWith('--user-data-dir=' + profile)) return false;
+  }
+  for (const f of ['SingletonLock', 'SingletonSocket', 'SingletonCookie']) { try { fs.unlinkSync(path.join(profile, f)); } catch (e) { /* không có */ } }
+  return true;
+}
+
 function createBrowserHost(o) {
   o = o || {};
   const chromeBin = o.chromeBin || '/usr/bin/google-chrome-stable', getDisplay = typeof o.display === 'function' ? o.display : () => o.display || ':99';
@@ -67,6 +84,8 @@ function createBrowserHost(o) {
   const kill = o.kill || ((pid, sig) => { try { process.kill(-pid, sig); } catch (e) { try { process.kill(pid, sig); } catch (e2) { /* đã thoát */ } } });
   const sleep = o.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const waitMs = o.waitMs === undefined ? 20000 : o.waitMs;
+  const clearStaleLock = o.clearStaleLock || (o.spawn ? (() => false) : clearStaleLockDefault);
+  const startTries = o.startTries || 3, retryMs = o.startRetryMs === undefined ? 15000 : o.startRetryMs;   // ngay sau khởi động máy màn hình riêng/ổ đĩa có thể chưa sẵn sàng → thử lại vài lần trước khi báo lỗi
   const hosts = new Map();                                              // key -> { key, port, profile, pid, lastUse, starting }
 
   const loadState = () => { try { const j = JSON.parse(fs.readFileSync(stateFile, 'utf8')); return j && typeof j === 'object' ? j : {}; } catch (e) { return {}; } };
@@ -95,9 +114,13 @@ function createBrowserHost(o) {
   }
   async function start(h) {
     if (typeof o.beforeLaunch === 'function') await o.beforeLaunch(h.key);       // bot phụ: dựng/xin màn hình riêng TRƯỚC, lỗi thì không mở Chrome
-    log('trình duyệt dùng chung "' + h.key + '": khởi động Chrome (cổng ' + h.port + ')');
-    if (await launch(h, !!o.noSandbox)) return true;
-    if (!o.noSandbox && await launch(h, true)) { log('trình duyệt dùng chung "' + h.key + '": phải chạy với --no-sandbox'); return true; }
+    for (let n = 1; n <= startTries; n++) {
+      if (n > 1) { log('trình duyệt dùng chung "' + h.key + '": mở Chrome chưa được, thử lại lần ' + n + '/' + startTries); await sleep(retryMs); }
+      try { if (clearStaleLock(h.profile)) log('trình duyệt dùng chung "' + h.key + '": gỡ khóa hồ sơ Chrome còn sót (máy tắt đột ngột)'); } catch (e) { /* bỏ qua */ }
+      log('trình duyệt dùng chung "' + h.key + '": khởi động Chrome (cổng ' + h.port + ')');
+      if (await launch(h, !!o.noSandbox)) return true;
+      if (!o.noSandbox && await launch(h, true)) { log('trình duyệt dùng chung "' + h.key + '": phải chạy với --no-sandbox'); return true; }
+    }
     return false;
   }
 
@@ -211,4 +234,4 @@ function createBrowserHost(o) {
   return { ensure, stop, stopAll, reap, sweepBlank, status, endpoint, openTab, closeTabs, relocate };
 }
 
-module.exports = { createBrowserHost, cdpRange, ownsDefault };
+module.exports = { clearStaleLockDefault, createBrowserHost, cdpRange, ownsDefault };

@@ -200,3 +200,23 @@ test('browserHost: openTab mở TAB trong Chrome đang chạy (không khởi đ�
   pages = [{ id: 'Z', type: 'page', url: 'https://chat.zalo.me/' }];
   assert.equal(await host.closeTabs('admin', re), 1); assert.ok(reqs.some((x) => x === 'PUT /json/new?about:blank'), 'mở tab trắng trước để Chrome không thoát');
 });
+
+test('browserHost: ngay sau khi máy khởi động lại mở Chrome chưa được → tự thử lại (gỡ khóa hồ sơ cũ mỗi lần) trước khi báo lỗi', async () => {
+  let n = 0; const alive = new Set(), cleared = [], slept = [];
+  const H = createBrowserHost({ spawn: () => { n++; if (n >= 3) alive.add(31000); return { pid: 10 + n }; }, probe: async (p) => alive.has(p), freePort: async () => 31000, kill() {}, sleep: async (ms) => { slept.push(ms); }, waitMs: 300, startRetryMs: 15000, clearStaleLock: (p) => { cleared.push(p); return true; }, log() {} });
+  assert.equal(await H.ensure('admin', '/tmp/hoso'), 'http://127.0.0.1:31000');
+  assert.equal(n, 3, 'lần 1 (2 cách mở) hỏng, lần 2 mở được'); assert.equal(cleared.length, 2); assert.ok(slept.includes(15000));
+  let k = 0; const G2 = createBrowserHost({ spawn: () => { k++; return { pid: 5 }; }, probe: async () => false, freePort: async () => 31000, kill() {}, sleep: async () => {}, waitMs: 300, log() {} });
+  await assert.rejects(() => G2.ensure('admin', '/tmp/x'), /Không mở được Chrome/); assert.equal(k, 6, '3 lần × (thường + --no-sandbox)');
+});
+
+test('clearStaleLockDefault: gỡ SingletonLock còn sót khi không có Chrome nào dùng hồ sơ; không có khóa thì không làm gì', () => {
+  if (process.platform !== 'linux') return;
+  const { clearStaleLockDefault } = require('../src/browserHost');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lock-'));
+  assert.equal(clearStaleLockDefault(dir), false);
+  fs.symlinkSync('may-cu-99999', path.join(dir, 'SingletonLock')); fs.symlinkSync('/tmp/khong-co', path.join(dir, 'SingletonSocket'));
+  assert.equal(clearStaleLockDefault(dir), true);
+  assert.ok(!fs.existsSync(path.join(dir, 'SingletonLock')) && !fs.lstatSync(dir).isFile());
+  let gone = false; try { fs.lstatSync(path.join(dir, 'SingletonSocket')); } catch (e) { gone = true; } assert.ok(gone);
+});

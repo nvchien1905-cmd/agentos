@@ -1245,9 +1245,10 @@ function createSettings(o) {
     async 'GET /api/logs'(b, ctx) {
       const unit = ctx.query.get('unit') || 'orchestrator';
       const agentUnit = /^a\d{1,3}$/.test(unit) ? 'agentos-agent-' + unit : null;   // nhật ký bot phụ a1, a2...
-      if (!SERVICES[unit] && !agentUnit) throw new Error('Dịch vụ không biết');
+      const prevBoot = unit === 'truoc-khi-tat';                                         // nhật ký toàn máy ở PHÚT CUỐI lần chạy trước (chẩn đoán máy tự khởi động lại/tắt đột ngột)
+      if (!SERVICES[unit] && !agentUnit && !prevBoot) throw new Error('Dịch vụ không biết');
       const n = Math.min(300, Math.max(10, Number(ctx.query.get('lines')) || 100));
-      const r = await run('journalctl', ['-u', agentUnit || SERVICES[unit], '-n', String(n), '--no-pager', '-o', 'short-iso']);
+      const r = await run('journalctl', (prevBoot ? ['-b', '-1'] : ['-u', agentUnit || SERVICES[unit]]).concat(['-n', String(n), '--no-pager', '-o', 'short-iso']));
       return { text: r.out.replace(/(token|secret|key|password)[=: ]+\S+/gi, '$1=***') };
     },
     async 'GET /api/backup'() {

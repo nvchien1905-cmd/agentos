@@ -1100,3 +1100,7 @@ Tin báo quá tải nay liệt kê 5 chương trình dùng nhiều RAM nhất (t
 - Việc trên làn chính kết thúc (xong lượt, lỗi giữa chừng như "Thoát với mã null", AI im lặng quá lâu, chạm trần thời gian) mà danh sách việc (todo) của AI còn mục chưa xong → hệ thống tự giao "Tự làm tiếp việc #N [lần k]" kèm danh sách việc + yêu cầu gốc (orchestrator/src/autoContinue.js). Không phụ thuộc AI có nhớ chuyển thành /nhiemvu.
 - Không tự làm tiếp khi: AI kết thúc bằng câu hỏi cho chủ máy, chủ máy đã nhắn việc khác trong cùng cuộc trò chuyện, việc bị hủy, việc nền/hệ thống/yên lặng/nhiệm vụ dài ngày.
 - Chờ trước khi làm tiếp: xong lượt 1 phút, lỗi 2·k phút (tối đa 30), mạng chập chờn 10 phút. Trần: 20 lần/chuỗi, 30 lần/ngày/bot; hàng đợi lưu trong kv nên khởi động lại không mất.
+
+## 2026.11.29.60 — Chrome của bot mở được ngay sau khi máy tắt đột ngột
+- Máy tắt đột ngột (mất điện/reset) để lại khóa hồ sơ Chrome (SingletonLock "máy-pid"); sau khởi động lại pid đó có thể là tiến trình khác → Chrome thoát ngay, việc báo "Không mở được Chrome dùng chung" (bot POS việc #37, #40). Nay: trước mỗi lần mở, gỡ khóa nếu KHÔNG có tiến trình Chrome chính nào đang dùng đúng hồ sơ (cửa sổ đăng nhập /mo webbot vẫn được giữ); mở hỏng thì thử lại tối đa 3 lần, cách 15 giây (màn hình riêng/ổ đĩa có thể chưa sẵn sàng ngay sau khi bật máy).
+- Cài đặt: GET /api/logs?unit=truoc-khi-tat → nhật ký toàn máy ở phút cuối lần chạy trước (chỉ đọc) để chẩn đoán máy tự khởi động lại.

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.65",
-  "file": "agentos-update-2026.11.29.65.tar.gz",
-  "size": 847671,
-  "sha256": "2d5d3439c3a727b8747250d3920af4728c40ce8d10a8d124f1c83f0b16820beb",
+  "version": "2026.11.29.66",
+  "file": "agentos-update-2026.11.29.66.tar.gz",
+  "size": 848384,
+  "sha256": "66a86d6f990c7aad20ed5ee1703c19fa207e44e559030a588254a71e23c60629",
   "date": "2026-12-18",
-  "notes": "Chẩn đoán máy tự tắt/sập nguồn: hộp đen ghi tình trạng máy mỗi 15 giây + công cụ xem từng lần khởi động kết thúc êm hay đột ngột"
+  "notes": "Chẩn đoán sập nguồn: phân loại đúng sập ngang, sức khỏe ổ đĩa chi tiết, hộp đen ghi lần máy khựng + mức nghẽn đĩa, nhật ký ghi xuống đĩa mỗi 15 giây"
 }

@@ -10,12 +10,16 @@ for h in /sys/class/hwmon/hwmon*; do
   n=$(cat "$h/name" 2>/dev/null)
   case "$n" in coretemp|k10temp|zenpower) cpu_files+=("$h"/temp*_input);; nouveau|amdgpu|radeon|nvidia) gpu_files+=("$h"/temp*_input);; esac
 done
+prev=$(date +%s)
 while true; do
+  now=$(date +%s); gap=$((now - prev)); prev=$now
+  [ "$gap" -gt 40 ] && printf '%s KHUNG: hộp đen trễ %s giây (máy khựng/treo)\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$gap" >> "$LOG"
   [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 3000000 ] && mv -f "$LOG" "$LOG.1"
   load=$(cut -d' ' -f1-3 /proc/loadavg)
   mem=$(awk '/MemAvailable/{a=$2}/MemTotal/{t=$2}END{printf "%d/%dMB", a/1024, t/1024}' /proc/meminfo)
   top=$(ps -eo pcpu,comm --sort=-pcpu --no-headers 2>/dev/null | awk '$2 != "ps"' | head -2 | awk '{printf "%s:%s%% ", $2, $1}')
-  printf '%s tai=%s cpu=%sC gpu=%sC ramtrong=%s nang=%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$load" "$(maxtemp "${cpu_files[@]}")" "$(maxtemp "${gpu_files[@]}")" "$mem" "$top" >> "$LOG"
+  io=$(awk '/^full/{sub("avg10=","",$2); print $2}' /proc/pressure/io 2>/dev/null)
+  printf '%s tai=%s cpu=%sC gpu=%sC ramtrong=%s ioket=%s%% nang=%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$load" "$(maxtemp "${cpu_files[@]}")" "$(maxtemp "${gpu_files[@]}")" "$mem" "$io" "$top" >> "$LOG"
   sync "$LOG" 2>/dev/null
   sleep 15
 done

@@ -7,6 +7,8 @@ N=${1:-10}
 echo "== Máy: $(cat /sys/class/dmi/id/board_vendor /sys/class/dmi/id/board_name 2>/dev/null | tr '\n' ' ')· BIOS $(cat /sys/class/dmi/id/bios_version 2>/dev/null) · $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"
 echo "== Khởi động kiểu: $([ -d /sys/firmware/efi ] && echo UEFI || echo BIOS cũ) · kernel.panic=$(cat /proc/sys/kernel/panic) panic_on_oops=$(cat /proc/sys/kernel/panic_on_oops)"
 echo "== Lỗi RAM (EDAC): $(for m in /sys/devices/system/edac/mc/mc*; do [ -d "$m" ] && printf '%s sửa được=%s không sửa được=%s; ' "$(basename "$m")" "$(cat "$m/ce_count")" "$(cat "$m/ue_count")"; done)"
+echo "== Chó canh phần cứng: $(cat /sys/class/watchdog/watchdog0/identity 2>/dev/null) $(systemctl show -p RuntimeWatchdogUSec 2>/dev/null) (máy treo quá thời gian này → bo mạch tự reset)"
+echo "== Nơi lưu kernel panic: $(cat /sys/module/pstore/parameters/backend 2>/dev/null || echo không có)"
 echo "== Bản ghi kernel panic lưu trong firmware (pstore):"
 ls -la /sys/fs/pstore /var/lib/systemd/pstore 2>/dev/null | grep -v '^total' | grep -v ' \.\.\?$' || echo "(không có)"
 for f in /sys/fs/pstore/* /var/lib/systemd/pstore/*/*; do [ -f "$f" ] && { echo "--- $f"; tail -40 "$f"; }; done 2>/dev/null
@@ -21,8 +23,8 @@ for n in $(echo "$BOOTS" | awk '{print $1}' | grep -E '^-[0-9]+$'); do
   if echo "$tail_txt" | grep -q 'Power key pressed'; then kieu='TẮT BẰNG NÚT NGUỒN'
   elif echo "$tail_txt" | grep -qE 'Reached target.*(Reboot|System Reboot)|systemd-reboot|Rebooting\.'; then kieu='khởi động lại bằng lệnh (êm)'
   elif echo "$tail_txt" | grep -qE 'Reached target.*(Power-Off|Power Off|Halt)|systemd-poweroff|Powering off'; then kieu='tắt máy bằng lệnh (êm)'
-  elif echo "$tail_txt" | grep -qE 'Stopping|Stopped target|systemd-shutdown'; then kieu='đang tắt máy thì mất (tắt dở)'
-  else kieu='SẬP ĐỘT NGỘT (mất điện / treo phần cứng / kernel panic)'; fi
+  elif echo "$tail_txt" | grep -qE 'systemd-shutdown|Reached target.*Shutdown|Stopped target.*(Graphical|Multi-User)'; then kieu='đang tắt máy thì mất (tắt dở)'
+  else kieu='SẬP ĐỘT NGỘT (mất điện, hoặc máy treo cứng >60 giây nên chó canh phần cứng reset, hoặc kernel panic)'; fi
   echo
   echo "===== Lần $n · dòng nhật ký cuối: $last · kết thúc: $kieu"
   echo "-- Lỗi nhân / phần cứng trong lần này (tối đa 25 dòng cuối):"
@@ -37,5 +39,14 @@ for n in $(echo "$BOOTS" | awk '{print $1}' | grep -E '^-[0-9]+$'); do
 done
 echo
 echo "== Hộp đen hiện tại (5 dòng cuối):"; tail -5 /var/lib/agentos/hop-den.log 2>/dev/null || echo "(chưa có)"
-command -v smartctl >/dev/null && for d in /dev/sd? /dev/nvme?n1; do [ -e "$d" ] && echo "== Ổ $d: $(smartctl -H "$d" 2>/dev/null | grep -iE 'result|status' | head -1)"; done
+echo "== Ổ đĩa:"; lsblk -o NAME,SIZE,ROTA,MODEL,MOUNTPOINT 2>/dev/null
+if command -v smartctl >/dev/null; then
+  for d in /dev/sd? /dev/nvme?n1; do
+    [ -e "$d" ] || continue
+    echo "-- $d: $(smartctl -H "$d" 2>/dev/null | grep -iE 'result|status' | head -1)"
+    smartctl -A "$d" 2>/dev/null | grep -E 'Reallocated_Sector|Current_Pending|Offline_Uncorrectable|Reported_Uncorrect|UDMA_CRC|Command_Timeout|Power_On_Hours|Power_Cycle_Count|Unexpected_Power|Unsafe_Shutdown|Temperature_Cel|Media_Wearout|Wear_Leveling' | awk '{printf "   %s = %s\n", $2, $10}'
+    smartctl -l error "$d" 2>/dev/null | grep -iE 'error count|No Errors' | head -1 | sed 's/^/   /'
+  done
+fi
+echo "== Hộp đen: các lần máy KHỰNG (hộp đen trễ nhịp):"; grep -h KHUNG /var/lib/agentos/hop-den.log.1 /var/lib/agentos/hop-den.log 2>/dev/null | tail -20 || true
 exit 0

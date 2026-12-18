@@ -1,0 +1,10 @@
+#!/bin/sh
+# Canh thanh công cụ: đăng nhập xong mà xfce4-panel KHÔNG chạy (máy mới: hộp "lần đầu khởi động thanh" bị che/đóng, phiên lưu thiếu thanh...)
+# thì tự bật. agentos-panel-setup / agentos-panel-win chỉ CHỜ thanh có cấu hình rồi bỏ cuộc → trước đây không ai bật thanh, máy mới mất thanh công cụ.
+for t in 8 20 45; do
+  sleep "$t"
+  pgrep -u "$(id -u)" -x xfce4-panel >/dev/null 2>&1 && continue
+  command -v xfce4-panel >/dev/null 2>&1 || exit 0
+  (setsid xfce4-panel >/dev/null 2>&1 &)
+done
+exit 0

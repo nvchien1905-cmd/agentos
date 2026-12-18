@@ -308,13 +308,29 @@ function createWizard(options) {
       const eng = String(b.engine);
       if (!engines.BIN[eng]) throw new Error('AI không biết');
       if (eng === 'gemini') engines.prepareGemini();
-      const cmd = eng === 'claude' ? engines.BIN.claude : eng === 'gemini' ? 'NO_BROWSER=true ' + engines.BIN.gemini + ' --skip-trust' : engines.BIN.codex + ' login';
+      // Claude: 'auth login' (đăng nhập xong TỰ THOÁT) thay vì chạy 'claude' trơn — trước đây đăng nhập xong nó vào luôn màn hình chat, người dùng kẹt lại không biết thoát (18/12/2026).
+      const cmd = eng === 'claude' ? engines.BIN.claude + ' auth login --claudeai' : eng === 'gemini' ? 'NO_BROWSER=true ' + engines.BIN.gemini + ' --skip-trust' : engines.BIN.codex + ' login';
       const display = process.env.DISPLAY || ':0';
       const xenv = { DISPLAY: display };
       const xauth = findXauthority(o.homeDir);
       if (xauth) xenv.XAUTHORITY = xauth;
       await run('xhost', ['+si:localuser:agentos'], { timeoutMs: 5000, env: xenv });
-      const c = engines.asAgentos(['env', 'DISPLAY=' + display, 'xfce4-terminal', '--title', 'Đăng nhập ' + eng, '-x', 'bash', '-lc', cmd + '; echo; echo Xong - ban co the dong cua so nay.; sleep 600']);
+      const c = engines.asAgentos(['env', 'DISPLAY=' + display, 'xfce4-terminal', '--title', 'Đăng nhập ' + eng, '-x', 'bash', '-lc', (eng === 'gemini' ? 'echo "Dang nhap xong thi go /quit roi Enter de thoat."; ' : '') + 'if ' + cmd + '; then echo; echo "Dang nhap xong. Cua so tu dong sau 5 giay, quay lai trang cai dat."; sleep 5; else echo; echo "Chua dang nhap duoc. Doc thong bao o tren roi dong cua so nay."; sleep 600; fi']);
+      run(c.cmd, c.args, { timeoutMs: 3600000 });                 // chạy nền, không chờ
+      return { opened: true };
+    },
+    // Trang cài đặt trên màn hình máy chạy Chrome --kiosk (không tab, không nút quay lại): mở link đăng nhập trong đó thì trang hãng ĐÈ LÊN, đăng nhập xong
+    // không quay lại được (18/12/2026). Mở link ở một CỬA SỔ Chrome RIÊNG (có nút đóng), chỉ đúng link của lần đăng nhập đang chạy.
+    async loginOpenWindow() {
+      const v = login.get();
+      if (v.status !== 'running' || !v.url) throw new Error('Chưa có đường dẫn đăng nhập (bấm "Đăng nhập" trước).');
+      const display = process.env.DISPLAY || ':0';
+      const xenv = { DISPLAY: display };
+      const xauth = findXauthority(o.homeDir);
+      if (xauth) xenv.XAUTHORITY = xauth;
+      await run('xhost', ['+si:localuser:agentos'], { timeoutMs: 5000, env: xenv });
+      const c = engines.asAgentos(['env', 'DISPLAY=' + display, 'google-chrome-stable', '--user-data-dir=/tmp/agentos-dang-nhap-ai', '--no-first-run', '--no-default-browser-check',
+        '--disable-gpu', '--lang=vi', '--new-window', '--window-position=60,40', '--window-size=1100,800', v.url]);
       run(c.cmd, c.args, { timeoutMs: 3600000 });                 // chạy nền, không chờ
       return { opened: true };
     },
@@ -389,6 +405,7 @@ function createWizard(options) {
     'POST /api/engine/install': actions.engineInstall,
     'POST /api/engine/check': actions.engineCheck,
     'POST /api/engine/login': actions.engineLoginTerminal,
+    'POST /api/login/window': () => actions.loginOpenWindow(),
     'POST /api/login/start': actions.loginStart,
     'GET /api/login/state': () => actions.loginState(),
     'POST /api/login/input': actions.loginInput,

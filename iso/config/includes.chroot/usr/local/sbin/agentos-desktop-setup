@@ -128,6 +128,21 @@ Exec=/usr/local/bin/agentos-panel-setup
 Terminal=false
 X-GNOME-Autostart-enabled=true
 EOF2
+# Thanh công cụ trên máy mới (18/12/2026): cài sẵn cấu hình mặc định của thanh ở mức hệ thống để xfce4-panel KHÔNG hiện hộp
+# "lần đầu khởi động thanh" (bị cửa sổ khác che/đóng → không có thanh); kèm dịch vụ canh tự bật thanh nếu đăng nhập xong mà thanh không chạy.
+if [ -f /etc/xdg/xfce4/panel/default.xml ] && [ ! -f /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml ]; then
+  mkdir -p /etc/xdg/xfce4/xfconf/xfce-perchannel-xml
+  cp /etc/xdg/xfce4/panel/default.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfce4-panel.xml
+fi
+chmod 755 /usr/local/bin/agentos-panel-guard 2>/dev/null || true
+cat > /etc/xdg/autostart/agentos-panel-guard.desktop <<'EOF6'
+[Desktop Entry]
+Type=Application
+Name=AgentOS - canh thanh công cụ
+Exec=/usr/local/bin/agentos-panel-guard
+Terminal=false
+X-GNOME-Autostart-enabled=true
+EOF6
 # Thanh tác vụ kiểu Windows ở đáy màn hình (sau agentos-panel-setup; đánh dấu panel-win-v1)
 cat > /etc/xdg/autostart/agentos-panel-win.desktop <<'EOF5'
 [Desktop Entry]

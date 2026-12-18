@@ -291,7 +291,7 @@
   function onEngineBtn(ev) {
     var a = ev.target.getAttribute('data-a'), e = ev.target.getAttribute('data-e');
     if (a === 'install') { api('POST', 'engine/install', { engine: e }).then(function () { later(renderEngines, 500); }).catch(function (x) { msg('d-' + e, x.message, 'bad'); }); }
-    if (a === 'term') { api('POST', 'engine/login', { engine: e }).then(function () { msg('d-' + e, 'Đã mở cửa sổ đăng nhập trên màn hình máy. Xong rồi bấm "Kiểm tra".', 'mute'); }).catch(function (x) { msg('d-' + e, x.message, 'bad'); }); }
+    if (a === 'term') { api('POST', 'engine/login', { engine: e }).then(function () { msg('d-' + e, 'Đã mở cửa sổ đăng nhập trên màn hình máy. Làm theo hướng dẫn trong đó; đăng nhập xong cửa sổ tự đóng và trang này tự báo ✔.', 'mute'); watchLogin(e, 40); }).catch(function (x) { msg('d-' + e, x.message, 'bad'); }); }
     if (a === 'login') { loginEng = e; api('POST', 'login/start', { engine: e }).then(function () { pollLogin(e); }).catch(function (x) { msg('d-' + e, x.message, 'bad'); }); }
     if (a === 'savekey') {
       var inp = document.getElementById('k-' + e), val = inp ? inp.value.trim() : '';
@@ -304,6 +304,16 @@
     }
     if (a === 'clearkey') { api('POST', 'apikey/clear', { engine: e }).then(function () { later(renderEngines, 300); }).catch(function (x) { msg('d-' + e, x.message, 'bad'); }); }
     if (a === 'check') checkEngine(e);
+  }
+  // Sau khi mở cửa sổ đăng nhập trên màn hình máy: cứ 15 giây kiểm tra lặng lẽ, đăng nhập xong thì tự báo ✔ (không bắt người dùng bấm "Kiểm tra").
+  function watchLogin(e, left) {
+    if (left <= 0 || (S.engines[e] && S.engines[e].loggedIn)) return;
+    setTimeout(function () {
+      api('POST', 'engine/check', { engine: e }).then(function (r) {
+        if (r.loggedIn) { S.engines[e] = { installed: r.installed, loggedIn: true }; updateEngine(e); msg('d-' + e, '✔ Đăng nhập xong, dùng được.', 'ok'); }
+        else watchLogin(e, left - 1);
+      }).catch(function () { watchLogin(e, left - 1); });
+    }, 15000);
   }
   function checkEngine(e) {
     msg('d-' + e, 'Đang kiểm tra (có thể mất ~1 phút)...', 'mute spin');
@@ -318,7 +328,9 @@
       var box = document.getElementById('l-' + e); if (!box || v.engine !== e) return;
       var h = '';
       if (v.status === 'running') {
-        if (v.url) h += '<p><a class="btn primary" href="' + esc(v.url) + '" target="_blank" rel="noopener">1. Mở trang đăng nhập</a></p>';
+        // Trên MÀN HÌNH máy (Chrome kiosk, không có tab/nút quay lại): mở trang hãng ở cửa sổ riêng có nút đóng, không mở đè lên trang cài đặt.
+        if (v.url && S.local) h += '<p><button class="primary" id="lw">1. Mở trang đăng nhập (cửa sổ riêng)</button></p><p class="mute">Trang đăng nhập mở ở một cửa sổ riêng. Đăng nhập xong, trang đó hiện một <b>mã</b>: bấm nút sao chép mã, rồi <b>đóng cửa sổ đó</b> (dấu ✕ góc trên bên phải) để quay lại đây.</p>';
+        else if (v.url) h += '<p><a class="btn primary" href="' + esc(v.url) + '" target="_blank" rel="noopener">1. Mở trang đăng nhập</a></p>';
         else h += '<p class="mute spin">Đang chuẩn bị đường dẫn đăng nhập</p>';
         if (v.needsInput && v.url) h += '<p class="mute">2. Đăng nhập xong, trang sẽ hiện một <b>mã</b>. Sao chép và dán vào đây:</p><div class="row"><input id="lc" type="text" autocomplete="off" placeholder="Dán mã" style="flex:1"><button class="primary" id="ls">Gửi</button></div>';
         if (!v.needsInput && v.url) h += '<p class="mute">2. Trên trang đó, nhập <b>mã thiết bị</b> dưới đây vào các ô rồi bấm Tiếp tục. Máy sẽ tự nhận ra.</p>' + (v.code ? '<div class="code" style="text-align:center;margin:10px 0">' + esc(v.code) + '</div><p class="mute" style="text-align:center">Mã có hiệu lực 15 phút. Hết hạn thì bấm Hủy rồi Đăng nhập lại.</p>' : '');
@@ -336,6 +348,7 @@
       var ls = document.getElementById('ls'); if (ls) ls.onclick = function () {
         api('POST', 'login/input', { text: document.getElementById('lc').value }).then(function () { msg('d-' + e, 'Đã gửi mã, đang chờ...', 'mute spin'); }).catch(function (x) { msg('d-' + e, x.message, 'bad'); });
       };
+      var lw = document.getElementById('lw'); if (lw) lw.onclick = function () { api('POST', 'login/window').then(function () { msg('d-' + e, 'Đã mở cửa sổ đăng nhập. Xong thì sao chép mã, đóng cửa sổ đó và dán mã vào ô bên dưới.', 'mute'); }).catch(function (x) { msg('d-' + e, x.message, 'bad'); }); };
       var lx = document.getElementById('lx'); if (lx) lx.onclick = function () { api('POST', 'login/cancel').then(function () { loginEng = null; box.setAttribute('data-h', ''); pollLogin(e); }); };
       if (v.status === 'running') later(function () { pollLogin(e); }, 2000);
     }).catch(function () { later(function () { pollLogin(e); }, 3000); });

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.67",
-  "file": "agentos-update-2026.11.29.67.tar.gz",
-  "size": 848907,
-  "sha256": "eba5a47bb58a6b041a0f61b22455ab5e34e2067f52ebf261a6e46efe33e707cb",
+  "version": "2026.11.29.68",
+  "file": "agentos-update-2026.11.29.68.tar.gz",
+  "size": 850340,
+  "sha256": "29e66e9838d500c4ddc334d101c3e19f8a20d8fd9cd7b36ad0a7975d0f036187",
   "date": "2026-12-18",
-  "notes": "Hộp đen ghi bộ đếm cấp điện của ổ mỗi lần khởi động: phân biệt mất điện thật với máy treo bị reset"
+  "notes": "Máy mới: thanh công cụ luôn hiện (cài sẵn cấu hình + tự bật); đăng nhập AI trên màn hình máy mở cửa sổ riêng có nút đóng, đăng nhập xong tự thoát và tự báo xong"
 }

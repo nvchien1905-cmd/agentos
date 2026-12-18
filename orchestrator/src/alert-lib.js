@@ -24,4 +24,19 @@ function idsFromEnv(env) {
   return String(raw || '').split(',').map((s) => s.trim()).filter((s) => /^\d+$/.test(s));
 }
 
-module.exports = { sendAlert, idsFromEnv };
+// OnFailure= chạy ở MỖI lần dịch vụ lỗi, kể cả khi systemd sẽ tự chạy lại sau RestartSec (VD lỡ watchdog 1 lần
+// do máy khựng). Chỉ báo "systemd đã bỏ cuộc" khi dịch vụ THẬT SỰ dừng hẳn (hết lượt tự chạy lại: failed/inactive).
+// state = kết quả systemctl show -p ActiveState,SubState.
+function gaveUp(state) {
+  const a = String((state && state.ActiveState) || "");
+  if (!a) return true;                                   // không đọc được trạng thái → báo cho chắc
+  return a === "failed" || a === "inactive";
+}
+
+function parseShow(text) {
+  const o = {};
+  for (const line of String(text || "").split("\n")) { const i = line.indexOf("="); if (i > 0) o[line.slice(0, i)] = line.slice(i + 1).trim(); }
+  return o;
+}
+
+module.exports = { sendAlert, idsFromEnv, gaveUp, parseShow };

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.63",
-  "file": "agentos-update-2026.11.29.63.tar.gz",
-  "size": 843649,
-  "sha256": "354f1efdd1f8cbc43742f7ee768d319dff879fd47e9aa3fd61988e19cdde1349",
-  "date": "2026-12-17",
-  "notes": "Việc sự kiện tự kích hoạt của chủ máy (toàn quyền): tự xem/bấm trình duyệt trên Zalo/Facebook/KiotViet không hỏi duyệt; gõ/gửi, chạy mã, lệnh máy vẫn hỏi"
+  "version": "2026.11.29.64",
+  "file": "agentos-update-2026.11.29.64.tar.gz",
+  "size": 844879,
+  "sha256": "1cef50bac94dd593dcf312d6ecc50e92b4234b54795b39906c8e94e4e0b0eadf",
+  "date": "2026-12-18",
+  "notes": "Cảnh báo 'dịch vụ lỗi liên tục, systemd đã bỏ cuộc' chỉ gửi khi dịch vụ dừng hẳn; lỡ watchdog 1 lần rồi tự chạy lại thì không báo nữa"
 }

@@ -102,6 +102,11 @@ printf '{"action":"sched.removeMatching","text":"[HOC-FACEBOOK-HUYEN-ANH]"}' > /
 chown agentos:agentos /var/lib/agentos/data/control/000-huy-hoc-facebook.json 2>/dev/null || true; chmod 600 /var/lib/agentos/data/control/000-huy-hoc-facebook.json
 chmod 755 /usr/local/sbin/agentos-desktop-setup
 /usr/local/sbin/agentos-desktop-setup
+# Cảnh báo "dịch vụ lỗi liên tục, systemd đã bỏ cuộc" (18/12/2026): OnFailure chạy ở MỌI lần lỗi kể cả khi systemd tự chạy lại được (máy khựng → mọi bot lỡ watchdog 1 lần, 20 giây sau lên lại) → báo động giả.
+# Tên tệp agentos-alert@.service có "@" nên gói cập nhật không mang theo được → sửa dòng ExecStart tại chỗ: gọi src/alert-cli.js --unit (chỉ báo khi dịch vụ dừng hẳn).
+if [ -f /etc/systemd/system/agentos-alert@.service ] && ! grep -q "alert-cli.js --unit" /etc/systemd/system/agentos-alert@.service; then
+  sed -i "s#/opt/agentos/orchestrator/scripts/alert.js \"#/opt/agentos/orchestrator/src/alert-cli.js --unit %i \"#" /etc/systemd/system/agentos-alert@.service || true
+fi
 # Nạp lại định nghĩa dịch vụ: gói cập nhật có thể đổi file .service (VD bỏ RestrictSUIDSGID để hộp cô lập AI hoạt động); trình cập nhật khởi động lại bộ điều phối SAU bước này.
 systemctl daemon-reload >/dev/null 2>&1 || true
 # Cài đặt AgentOS và trình hướng dẫn lần đầu (nếu đang chạy) không nằm trong danh sách dịch vụ mà trình cập nhật tự khởi động lại, nên cứ chạy mã cũ tới khi khởi động lại máy.

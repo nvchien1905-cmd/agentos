@@ -20,5 +20,6 @@ npm install --omit=dev @playwright/mcp@0.0.83
 
 # Chỉ khởi động bộ điều phối khi đã có /etc/agentos/orchestrator.env
 systemctl enable agentos-xvfb.service agentos-orchestrator.service agentos-deskd.service || true
+systemctl enable agentos-hop-den.service || true   # hộp đen: chẩn đoán máy tự tắt/sập nguồn
 # Trình hướng dẫn lần đầu (chạy ở bản đã cài khi chưa có orchestrator.env; mã nguồn do CI chép vào /opt/agentos/wizard)
 systemctl enable agentos-wizard.service || true

@@ -109,6 +109,9 @@ if [ -f /etc/systemd/system/agentos-alert@.service ] && ! grep -q "alert-cli.js 
 fi
 # Nạp lại định nghĩa dịch vụ: gói cập nhật có thể đổi file .service (VD bỏ RestrictSUIDSGID để hộp cô lập AI hoạt động); trình cập nhật khởi động lại bộ điều phối SAU bước này.
 systemctl daemon-reload >/dev/null 2>&1 || true
+# Hộp đen (18/12/2026): ghi tình trạng máy mỗi 15 giây để chẩn đoán máy tự tắt/sập nguồn (agentos-chan-doan-sap đọc lại).
+systemctl enable agentos-hop-den.service >/dev/null 2>&1 || true
+systemctl restart agentos-hop-den.service >/dev/null 2>&1 || true
 # Cài đặt AgentOS và trình hướng dẫn lần đầu (nếu đang chạy) không nằm trong danh sách dịch vụ mà trình cập nhật tự khởi động lại, nên cứ chạy mã cũ tới khi khởi động lại máy.
 # (agentos-deskd: trợ lý màn hình của root có danh sách ứng dụng mới sau mỗi bản cập nhật, ví dụ fbbot/webbot cho trợ lý Facebook và đăng nhập trang web.)
 # Khởi động lại sau 45 giây: trì hoãn quá cửa sổ kiểm tra sức khỏe (10s + 15s) của trình cập nhật — restart lúc đang kiểm làm dịch vụ tạm "không chạy" và bản cập nhật bị khôi phục nhầm (đã gặp khi thử trên máy ảo) — và để không cắt ngang chính phiên cập nhật nếu được bấm từ cửa sổ Cài đặt.

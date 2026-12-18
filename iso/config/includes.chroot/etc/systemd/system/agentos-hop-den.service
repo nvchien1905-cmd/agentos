@@ -1,0 +1,12 @@
+[Unit]
+Description=AgentOS - hộp đen ghi tình trạng máy mỗi 15 giây (chẩn đoán máy tự tắt/sập nguồn)
+
+[Service]
+ExecStart=/usr/local/sbin/agentos-hop-den
+Restart=always
+RestartSec=10
+Nice=10
+IOSchedulingClass=idle
+
+[Install]
+WantedBy=multi-user.target

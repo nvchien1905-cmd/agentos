@@ -1,0 +1,21 @@
+#!/bin/bash
+# "Hộp đen" AgentOS: cứ 15 giây ghi 1 dòng tình trạng máy (tải CPU, nhiệt độ, RAM, tiến trình nặng nhất) xuống đĩa và ép ghi ngay (sync).
+# Máy sập/tắt đột ngột → các dòng cuối cho biết NGAY TRƯỚC khi sập máy đang nóng/tải nặng/hết RAM hay bình thường.
+# Đọc bằng agentos-chan-doan-sap (trang Cài đặt → nhật ký "lan-sap"). Giữ ~2 tệp × 3 MB (khoảng 2 ngày).
+LOG=/var/lib/agentos/hop-den.log
+mkdir -p /var/lib/agentos
+maxtemp() { local m=0 v; for f in "$@"; do [ -r "$f" ] || continue; v=$(cat "$f" 2>/dev/null); [ -n "$v" ] && [ "$v" -gt "$m" ] && m=$v; done; echo $((m / 1000)); }
+cpu_files=(); gpu_files=()
+for h in /sys/class/hwmon/hwmon*; do
+  n=$(cat "$h/name" 2>/dev/null)
+  case "$n" in coretemp|k10temp|zenpower) cpu_files+=("$h"/temp*_input);; nouveau|amdgpu|radeon|nvidia) gpu_files+=("$h"/temp*_input);; esac
+done
+while true; do
+  [ -f "$LOG" ] && [ "$(stat -c %s "$LOG" 2>/dev/null || echo 0)" -gt 3000000 ] && mv -f "$LOG" "$LOG.1"
+  load=$(cut -d' ' -f1-3 /proc/loadavg)
+  mem=$(awk '/MemAvailable/{a=$2}/MemTotal/{t=$2}END{printf "%d/%dMB", a/1024, t/1024}' /proc/meminfo)
+  top=$(ps -eo pcpu,comm --sort=-pcpu --no-headers 2>/dev/null | awk '$2 != "ps"' | head -2 | awk '{printf "%s:%s%% ", $2, $1}')
+  printf '%s tai=%s cpu=%sC gpu=%sC ramtrong=%s nang=%s\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$load" "$(maxtemp "${cpu_files[@]}")" "$(maxtemp "${gpu_files[@]}")" "$mem" "$top" >> "$LOG"
+  sync "$LOG" 2>/dev/null
+  sleep 15
+done

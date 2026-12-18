@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.64",
-  "file": "agentos-update-2026.11.29.64.tar.gz",
-  "size": 844879,
-  "sha256": "1cef50bac94dd593dcf312d6ecc50e92b4234b54795b39906c8e94e4e0b0eadf",
+  "version": "2026.11.29.65",
+  "file": "agentos-update-2026.11.29.65.tar.gz",
+  "size": 847671,
+  "sha256": "2d5d3439c3a727b8747250d3920af4728c40ce8d10a8d124f1c83f0b16820beb",
   "date": "2026-12-18",
-  "notes": "Cảnh báo 'dịch vụ lỗi liên tục, systemd đã bỏ cuộc' chỉ gửi khi dịch vụ dừng hẳn; lỡ watchdog 1 lần rồi tự chạy lại thì không báo nữa"
+  "notes": "Chẩn đoán máy tự tắt/sập nguồn: hộp đen ghi tình trạng máy mỗi 15 giây + công cụ xem từng lần khởi động kết thúc êm hay đột ngột"
 }

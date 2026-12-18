@@ -1,0 +1,41 @@
+#!/bin/bash
+# Chẩn đoán máy tự tắt / khởi động lại: với mỗi lần khởi động gần đây, lần đó kết thúc ÊM (lệnh tắt/khởi động lại, bấm nút nguồn)
+# hay SẬP ĐỘT NGỘT (mất điện, treo phần cứng, kernel panic → tự khởi động lại sau 10 giây), kèm lỗi nhân/phần cứng và số liệu hộp đen trước lúc sập.
+# Chạy bằng root (trang Cài đặt gọi: /api/logs?unit=lan-sap).
+set -u
+N=${1:-10}
+echo "== Máy: $(cat /sys/class/dmi/id/board_vendor /sys/class/dmi/id/board_name 2>/dev/null | tr '\n' ' ')· BIOS $(cat /sys/class/dmi/id/bios_version 2>/dev/null) · $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2)"
+echo "== Khởi động kiểu: $([ -d /sys/firmware/efi ] && echo UEFI || echo BIOS cũ) · kernel.panic=$(cat /proc/sys/kernel/panic) panic_on_oops=$(cat /proc/sys/kernel/panic_on_oops)"
+echo "== Lỗi RAM (EDAC): $(for m in /sys/devices/system/edac/mc/mc*; do [ -d "$m" ] && printf '%s sửa được=%s không sửa được=%s; ' "$(basename "$m")" "$(cat "$m/ce_count")" "$(cat "$m/ue_count")"; done)"
+echo "== Bản ghi kernel panic lưu trong firmware (pstore):"
+ls -la /sys/fs/pstore /var/lib/systemd/pstore 2>/dev/null | grep -v '^total' | grep -v ' \.\.\?$' || echo "(không có)"
+for f in /sys/fs/pstore/* /var/lib/systemd/pstore/*/*; do [ -f "$f" ] && { echo "--- $f"; tail -40 "$f"; }; done 2>/dev/null
+echo
+echo "== Các lần khởi động gần đây:"
+BOOTS=$(journalctl --list-boots --no-pager 2>/dev/null | tail -n $((N + 1)))
+echo "$BOOTS"
+KERN='oops|BUG:|panic|Call Trace|RIP:|mce:|Machine check|Hardware Error|soft lockup|hard LOCKUP|hung_task|blocked for more than|critical temperature|thermal|throttl|EDAC|I/O error|ata[0-9.]+: .*(error|failed|reset)|nvme.*(timeout|error)|nouveau.*(fail|error|timeout|fault)|NMI|Power key|watchdog: |Out of memory|oom-kill'
+for n in $(echo "$BOOTS" | awk '{print $1}' | grep -E '^-[0-9]+$'); do
+  tail_txt=$(journalctl -b "$n" -n 300 --no-pager -o cat 2>/dev/null)
+  last=$(journalctl -b "$n" -n 1 --no-pager -o short-iso 2>/dev/null | tail -1 | cut -d' ' -f1)
+  if echo "$tail_txt" | grep -q 'Power key pressed'; then kieu='TẮT BẰNG NÚT NGUỒN'
+  elif echo "$tail_txt" | grep -qE 'Reached target.*(Reboot|System Reboot)|systemd-reboot|Rebooting\.'; then kieu='khởi động lại bằng lệnh (êm)'
+  elif echo "$tail_txt" | grep -qE 'Reached target.*(Power-Off|Power Off|Halt)|systemd-poweroff|Powering off'; then kieu='tắt máy bằng lệnh (êm)'
+  elif echo "$tail_txt" | grep -qE 'Stopping|Stopped target|systemd-shutdown'; then kieu='đang tắt máy thì mất (tắt dở)'
+  else kieu='SẬP ĐỘT NGỘT (mất điện / treo phần cứng / kernel panic)'; fi
+  echo
+  echo "===== Lần $n · dòng nhật ký cuối: $last · kết thúc: $kieu"
+  echo "-- Lỗi nhân / phần cứng trong lần này (tối đa 25 dòng cuối):"
+  journalctl -b "$n" -k --no-pager -o short-iso 2>/dev/null | grep -iE "$KERN" | grep -vE 'perf: interrupt took too long|Registered thermal governor|EDAC MC: Ver|Perf NMI watchdog permanently|thermal_sys: |NMI watchdog: (Enabled|Disabled)' | tail -25
+  echo "-- 8 dòng nhật ký cuối:"
+  journalctl -b "$n" -n 8 --no-pager -o short-iso 2>/dev/null | cut -c1-220
+  if [ -n "$last" ]; then
+    from=$(date -d "$last - 3 min" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null); to=$(date -d "$last + 3 min" '+%Y-%m-%dT%H:%M:%S' 2>/dev/null)
+    hd=$(cat /var/lib/agentos/hop-den.log.1 /var/lib/agentos/hop-den.log 2>/dev/null | awk -v a="$from" -v b="$to" '$1>=a && $1<=b')
+    [ -n "$hd" ] && { echo "-- Hộp đen quanh lúc kết thúc:"; echo "$hd" | tail -14; }
+  fi
+done
+echo
+echo "== Hộp đen hiện tại (5 dòng cuối):"; tail -5 /var/lib/agentos/hop-den.log 2>/dev/null || echo "(chưa có)"
+command -v smartctl >/dev/null && for d in /dev/sd? /dev/nvme?n1; do [ -e "$d" ] && echo "== Ổ $d: $(smartctl -H "$d" 2>/dev/null | grep -iE 'result|status' | head -1)"; done
+exit 0

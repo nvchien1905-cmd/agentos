@@ -48,5 +48,7 @@ if command -v smartctl >/dev/null; then
     smartctl -l error "$d" 2>/dev/null | grep -iE 'error count|No Errors' | head -1 | sed 's/^/   /'
   done
 fi
+echo "== Bộ đếm cấp điện của ổ ở mỗi lần khởi động (capdien TĂNG giữa 2 lần = mất điện thật; KHÔNG đổi = máy bị reset khi vẫn có điện, tức treo):"
+grep -h KHOIDONG /var/lib/agentos/hop-den.log.1 /var/lib/agentos/hop-den.log 2>/dev/null | tail -12 || true
 echo "== Hộp đen: các lần máy KHỰNG (hộp đen trễ nhịp):"; grep -h KHUNG /var/lib/agentos/hop-den.log.1 /var/lib/agentos/hop-den.log 2>/dev/null | tail -20 || true
 exit 0

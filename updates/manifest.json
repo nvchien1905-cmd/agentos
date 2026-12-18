@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.66",
-  "file": "agentos-update-2026.11.29.66.tar.gz",
-  "size": 848384,
-  "sha256": "66a86d6f990c7aad20ed5ee1703c19fa207e44e559030a588254a71e23c60629",
+  "version": "2026.11.29.67",
+  "file": "agentos-update-2026.11.29.67.tar.gz",
+  "size": 848907,
+  "sha256": "eba5a47bb58a6b041a0f61b22455ab5e34e2067f52ebf261a6e46efe33e707cb",
   "date": "2026-12-18",
-  "notes": "Chẩn đoán sập nguồn: phân loại đúng sập ngang, sức khỏe ổ đĩa chi tiết, hộp đen ghi lần máy khựng + mức nghẽn đĩa, nhật ký ghi xuống đĩa mỗi 15 giây"
+  "notes": "Hộp đen ghi bộ đếm cấp điện của ổ mỗi lần khởi động: phân biệt mất điện thật với máy treo bị reset"
 }

@@ -10,6 +10,17 @@ for h in /sys/class/hwmon/hwmon*; do
   n=$(cat "$h/name" 2>/dev/null)
   case "$n" in coretemp|k10temp|zenpower) cpu_files+=("$h"/temp*_input);; nouveau|amdgpu|radeon|nvidia) gpu_files+=("$h"/temp*_input);; esac
 done
+# Mỗi lần khởi động: ghi bộ đếm "số lần cấp điện" của từng ổ (SMART). Tăng so với lần trước = máy MẤT ĐIỆN thật (hoặc tắt hẳn);
+# không đổi = máy chỉ bị RESET khi vẫn có điện (treo → chó canh phần cứng reset, hoặc bấm nút reset).
+if command -v smartctl >/dev/null; then
+  dem=""
+  for d in /dev/sd? /dev/nvme?n1; do
+    [ -e "$d" ] || continue
+    v=$(smartctl -A "$d" 2>/dev/null | awk '$2=="Power_Cycle_Count"{p=$10} $2=="Power-Off_Retract_Count"{r=$10} $2=="Unexpected_Power_Loss_Ct"||$2=="Unsafe_Shutdown_Count"{u=$10} /Power Cycles:/{p=$NF} /Unsafe Shutdowns:/{u=$NF} END{printf "capdien=%s", p; if(r!="")printf ",tatkhancap=%s", r; if(u!="")printf ",matdienbatngo=%s", u}')
+    dem="$dem $(basename "$d"):$v"
+  done
+  printf '%s KHOIDONG:%s (máy bật từ %s)\n' "$(date '+%Y-%m-%dT%H:%M:%S')" "$dem" "$(uptime -s 2>/dev/null)" >> "$LOG"; sync "$LOG" 2>/dev/null
+fi
 prev=$(date +%s)
 while true; do
   now=$(date +%s); gap=$((now - prev)); prev=$now

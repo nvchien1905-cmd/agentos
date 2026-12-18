@@ -529,7 +529,7 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
     api('POST', 'phone-token/start', { bot: bot }).then(function (j) {
       box.innerHTML = '<div class="keybox" style="display:flex;gap:16px;flex-wrap:wrap;align-items:center;margin-top:8px">' +
         (j.qr ? '<div style="width:190px;height:190px;background:#fff;border:1.5px solid #8fa3b6;border-radius:8px;padding:6px">' + j.qr.replace(/<svg /, '<svg style="width:100%;height:100%" ') + '</div>' : '') +
-        '<div class="grow" style="min-width:220px"><b>📱 Quét mã bằng camera điện thoại</b><br><span class="mute">Điện thoại phải dùng <b>cùng Wi-Fi</b> với máy này (hoặc có Tailscale). Trang mở ra có ô dán token: dán rồi bấm "Kiểm tra và đổi token". Mã dùng một lần, hết hạn sau 10 phút.</span>' +
+        '<div class="grow" style="min-width:220px"><b>📱 Quét mã bằng camera điện thoại</b><br><span class="mute">Điện thoại phải dùng <b>cùng Wi-Fi</b> với máy này (hoặc có Tailscale). ' + (bot === 'kv' ? 'Trang mở ra có ô nhập Retailer, Client ID, Client Secret: điền rồi bấm "Kiểm tra và lưu".' : 'Trang mở ra có ô dán token: dán rồi bấm "Kiểm tra và đổi token".') + ' Mã dùng một lần, hết hạn sau 10 phút.</span>' +
         '<div style="margin-top:6px;font:12.5px ui-monospace,monospace;word-break:break-all">' + j.urls.map(esc).join('<br>') + '</div>' +
         '<div id="' + box.id + '-st" class="mute" style="margin-top:6px">⏳ Đang chờ điện thoại…</div><button class="b" style="margin-top:6px" id="' + box.id + '-x">Hủy</button></div></div>';
       var stop = function () { clearInterval(ptPoll); api('POST', 'phone-token/cancel', {}).catch(function () {}); box.innerHTML = ''; };
@@ -537,7 +537,8 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
       ptPoll = setInterval(function () {
         api('GET', 'phone-token/status').then(function (s) {
           var st = document.getElementById(box.id + '-st'); if (!st) { clearInterval(ptPoll); return; }
-          if (s.status === 'done') { clearInterval(ptPoll); toast('Đã đổi token bằng điện thoại: bot @' + (s.username || '') + ', đang khởi động lại.'); setTimeout(renderAgents, 1500); }
+          if (s.status === 'done' && bot === 'kv') { clearInterval(ptPoll); toast('✔ Đã lưu KiotViet từ điện thoại: ' + (s.username || '')); setTimeout(render, 1200); }
+          else if (s.status === 'done') { clearInterval(ptPoll); toast('Đã đổi token bằng điện thoại: bot @' + (s.username || '') + ', đang khởi động lại.'); setTimeout(renderAgents, 1500); }
           else if (s.status === 'expired' || s.status === 'none') { clearInterval(ptPoll); st.innerHTML = '<span class="bad">Mã đã hết hạn.</span> Bấm lại "📱 Dán bằng điện thoại" để lấy mã mới.'; }
           else if (s.status === 'error') { clearInterval(ptPoll); st.innerHTML = '<span class="bad">⚠️ ' + esc(s.error || 'Lỗi') + '</span>'; }
           else if (s.status === 'working') st.textContent = '⏳ Điện thoại đã gửi token, đang kiểm tra…';
@@ -753,8 +754,10 @@ mark{background:#fde68a;color:inherit;border-radius:2px;padding:0 1px}.wi{paddin
         if (!r.shops.length) h += '<div class="card"><p class="mute">Chưa có gian hàng nào. Thêm bên dưới.</p></div>';
         h += '<div class="card"><h3>Thêm hoặc sửa gian hàng</h3><p class="mute">Lấy ở KiotViet: <b>Thiết lập cửa hàng → Thiết lập kết nối API</b> (Client ID, Client Secret). Retailer là tên cửa hàng ở đầu địa chỉ KiotViet (ví dụ <b>tongkhohuyenanh01</b>). Nhập lại Retailer đã có để đổi khóa (để trống khóa = giữ khóa cũ).</p>' +
           '<div class="row"><input type="text" id="kn" placeholder="Tên gọi, ví dụ: Tulibaby"><input type="text" id="kr" placeholder="Retailer, ví dụ: tulibaby"></div>' +
-          '<div class="row" style="margin-top:8px"><input type="text" id="ki" placeholder="Client ID" autocomplete="off"><input type="password" id="ks" placeholder="Client Secret" autocomplete="off"><button class="b p" id="kadd">Kiểm tra và lưu</button></div></div>';
+          '<div class="row" style="margin-top:8px"><input type="text" id="ki" placeholder="Client ID" autocomplete="off"><input type="password" id="ks" placeholder="Client Secret" autocomplete="off"><button class="b p" id="kadd">Kiểm tra và lưu</button></div>' +
+          '<div class="row" style="margin-top:8px"><button class="b" id="kphone">📱 Nhập bằng điện thoại (quét mã)</button></div><div id="kvpt"></div></div>';
         set(h);
+        on('kphone', function () { phoneToken('kv', document.getElementById('kvpt')); });
         on('kadd', function () {
           var v = function (id) { return document.getElementById(id).value.trim(); };
           if (!v('kr')) return toast('Chưa nhập Retailer', true);

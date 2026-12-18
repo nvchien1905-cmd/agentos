@@ -369,6 +369,7 @@ function createSettings(o) {
   async function ptHandle(req, res) {
     const s = pt; let u; try { u = new URL(req.url, 'http://x'); } catch (e) { res.writeHead(400); return res.end(); }
     if (!s || u.pathname !== '/t/' + s.code || Date.now() > s.exp) return ptPage(res, '⚠️ Mã đã hết hạn', '<p>Bấm lại nút "📱 Dán bằng điện thoại" trên máy để lấy mã mới.</p>', 404);
+    if (s.bot === 'kv') return ptKiotViet(req, res, s);
     const who = s.bot === 'main' ? 'Bot quản lý' : 'bot ' + s.bot;
     if (s.status === 'done') return ptPage(res, '✅ Đã đổi xong', '<p>' + who + ' đang chạy với @' + String(s.username || '').replace(/[<>&"]/g, '') + '. Có thể đóng trang này.</p>');
     const form = (msg) => ptPage(res, '🔑 Dán token mới cho ' + who, (msg ? '<p style="color:#b3261e">⚠️ ' + msg.replace(/[<>&]/g, '') + '</p>' : '') +
@@ -390,8 +391,33 @@ function createSettings(o) {
       form(e.message);
     }
   }
+  // KiotViet: cùng cơ chế quét mã, trang trên điện thoại có 4 ô (tên gọi, retailer, Client ID, Client Secret) → kiểm với KiotViet rồi lưu như nút "Kiểm tra và lưu".
+  async function ptKiotViet(req, res, s) {
+    const e = (x) => String(x || '').replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
+    if (s.status === 'done') return ptPage(res, '✅ Đã lưu KiotViet', '<p>Gian hàng <b>' + e(s.username) + '</b> đã lưu. Có thể đóng trang này.</p>');
+    const inp = (n, ph, v, t) => '<input name="' + n + '" type="' + (t || 'text') + '" value="' + e(v) + '" placeholder="' + ph + '" autocomplete="off" autocapitalize="off" spellcheck="false" style="width:100%;box-sizing:border-box;margin-top:10px;font:16px system-ui;padding:12px;border:2px solid #8fa3b6;border-radius:10px">';
+    const form = (msg, f) => { f = f || {}; return ptPage(res, '🏬 Lưu khóa API KiotViet', (msg ? '<p style="color:#b3261e">⚠️ ' + e(msg) + '</p>' : '') +
+      '<p>Lấy ở KiotViet: <b>Thiết lập cửa hàng → Thiết lập kết nối API</b>. Retailer là tên cửa hàng ở đầu địa chỉ KiotViet (ví dụ <b>tongkhohuyenanh01</b>).</p><form method="post">' +
+      inp('name', 'Tên gọi, ví dụ: Tulibaby', f.name) + inp('retailer', 'Retailer, ví dụ: tulibaby', f.retailer) + inp('clientId', 'Client ID', f.clientId) + inp('clientSecret', 'Client Secret', '', 'password') +
+      '<button style="margin-top:14px;width:100%;padding:14px;font-size:18px;background:#0b5c8f;color:#fff;border:0;border-radius:10px">Kiểm tra và lưu</button></form><p style="color:#5b6b7c;font-size:14px">Sửa gian đã có: nhập lại Retailer, để trống khóa = giữ khóa cũ. Mã này dùng một lần, hết hạn sau 10 phút.</p>'); };
+    if (req.method !== 'POST') return form('');
+    if (s.status === 'working') return ptPage(res, '⏳ Đang kiểm tra…', '<p>Chờ vài giây rồi tải lại trang.</p>');
+    let body = ''; for await (const c of req) { body += c; if (body.length > 8000) break; }
+    const q = new URLSearchParams(body), f = { name: (q.get('name') || '').trim(), retailer: (q.get('retailer') || '').trim(), clientId: (q.get('clientId') || '').trim(), clientSecret: (q.get('clientSecret') || '').trim() };
+    if (!f.retailer) return form('Chưa nhập Retailer.', f);
+    s.status = 'working';
+    try {
+      const r = await A['POST /api/kiotviet/save'](f);
+      s.username = r.shop.name; s.status = 'done';
+      ptPage(res, '✅ Đã lưu KiotViet', '<p>' + e(r.detail) + '</p><p>Gian hàng <b>' + e(r.shop.name) + '</b> đã lưu. Có thể đóng trang này.</p>');
+      setTimeout(ptClose, 2000);
+    } catch (x) {
+      s.fails++; s.status = s.fails >= 5 ? 'error' : 'waiting'; s.error = x.message; if (s.fails >= 5) ptClose();
+      form(x.message, f);
+    }
+  }
   async function ptStart(bot) {
-    bot = String(bot || ''); if (bot !== 'main' && !/^a\d{1,2}$/.test(bot)) throw new Error('Bot không hợp lệ.');
+    bot = String(bot || ''); if (bot !== 'main' && bot !== 'kv' && !/^a\d{1,2}$/.test(bot)) throw new Error('Bot không hợp lệ.');
     ptClose();
     const ips = ptIps(); if (!ips.length) throw new Error('Máy chưa có mạng nội bộ (Wi-Fi/dây) để điện thoại kết nối.');
     const srv = http.createServer((q, r) => { ptHandle(q, r).catch(() => { try { r.writeHead(500); r.end(); } catch (e) { /* */ } }); });

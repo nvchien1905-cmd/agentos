@@ -67,7 +67,7 @@ async function boot() {
   const run = async (cmd, args) => { calls.push([cmd].concat(args).join(' ')); return { code: 0, out: 'active\n', err: '' }; };
   const spawn = () => { const c = new EventEmitter(); c.stdout = new EventEmitter(); c.stderr = new EventEmitter(); c.kill = () => {}; setImmediate(() => c.emit('close', 0)); return c; };
   const vpsCalls = []; const vpsRun = async (bin, args, opts) => { vpsCalls.push({ bin, args, opts }); if (bin === 'ssh-keygen') { const kf = args[args.indexOf('-f') + 1]; fs.writeFileSync(kf, 'PRIV'); fs.writeFileSync(kf + '.pub', 'ssh-ed25519 PUB-' + path.basename(kf) + ' x'); } return { code: 0, out: 'OK', err: '' }; };
-  const s = createSettings({ vpsFile: path.join(dir, 'vps', 'vps.json'), vpsKeyFull: path.join(dir, 'vps', 'f.key'), vpsKeyRo: path.join(dir, 'vps', 'r.key'), vpsKnown: path.join(dir, 'vps', 'kh'), vpsRun, vpsTmp: dir, port: 0, host: '127.0.0.1', envFile, versionFile: path.join(dir, 'VERSION'), backupDir: path.join(dir, 'bk'), onedriveConf: path.join(dir, 'od'), onedriveDir: path.join(dir, 'odir'), memFallback: path.join(dir, 'so-tay'),
+  const s = createSettings({ vpsFile: path.join(dir, 'vps', 'vps.json'), vpsKeyFull: path.join(dir, 'vps', 'f.key'), vpsKeyRo: path.join(dir, 'vps', 'r.key'), vpsKnown: path.join(dir, 'vps', 'kh'), vpsRun, vpsTmp: dir, port: 0, ptPort: 0, host: '127.0.0.1', envFile, versionFile: path.join(dir, 'VERSION'), backupDir: path.join(dir, 'bk'), onedriveConf: path.join(dir, 'od'), onedriveDir: path.join(dir, 'odir'), memFallback: path.join(dir, 'so-tay'),
     run, spawn, fetch: apiFetch, peerUid: () => 1000, allowedUids: () => new Set([1000, 0]), pageFile: path.join(__dirname, '..', 'settings', 'index.html'), exit: () => {}, sleep: () => new Promise((r) => setTimeout(r, 1)),
     agentCtl: { handle: async (req) => { reqs.push(req); if (req.action === 'update' && st.fail) return { ok: false, error: 'dịch vụ lỗi' }; return { ok: true, msg: 'ok' }; } }, agentsFile: path.join(dir, 'agents.json'), agentShow: async () => ({ ActiveState: 'active' }) });
   const port = await s.listen();
@@ -160,4 +160,21 @@ test('Cài đặt → VPS: thêm bằng mật khẩu (cài khóa), tích bot + q
   assert.ok(seg.length > 2500); assert.match(seg, /vps\/add/); assert.match(seg, /vps\/access/); assert.match(seg, /Đủ quyền \(sudo\)/); assert.match(seg, /type="password"|type=\?"password/);
   assert.ok(!/=>/.test(seg) && !/\b(let|const)\b/.test(seg) && !/`/.test(seg) && !/\?\./.test(seg), 'ES5');
   assert.match(html, /\['vps', '🌐', 'VPS'\]/);
+});
+
+test('KiotViet nhập bằng điện thoại: quét mã → trang 4 ô → kiểm với KiotViet rồi lưu; thiếu Retailer báo lỗi, giữ lại chữ đã nhập', async () => {
+  const S = await boot();
+  try {
+    const r = await S.call('POST', 'phone-token/start', { bot: 'kv' });
+    assert.equal(r.status, 200, r.text);
+    const u = new URL(r.body.urls[0]), url = 'http://127.0.0.1:' + u.port + u.pathname;
+    assert.match(await (await fetch(url)).text(), /Lưu khóa API KiotViet[\s\S]*name="clientSecret"/);
+    const post = (o) => fetch(url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(o).toString() }).then((x) => x.text());
+    const bad = await post({ name: 'Tuli', retailer: '', clientId: 'cid-9' });
+    assert.match(bad, /Chưa nhập Retailer/); assert.match(bad, /value="cid-9"/);
+    assert.match(await post({ name: 'Tulibaby', retailer: 'tulibaby', clientId: 'cid-0123456789', clientSecret: 'csec-0123456789' }), /Đã lưu KiotViet[\s\S]*Tulibaby/);
+    assert.match(S.env(), /tulibaby/);
+    const st = (await S.call('GET', 'phone-token/status')).body;
+    assert.equal(st.status, 'done'); assert.equal(st.bot, 'kv'); assert.equal(st.username, 'Tulibaby');
+  } finally { await S.call('POST', 'phone-token/cancel'); S.s.close && S.s.close(); }
 });

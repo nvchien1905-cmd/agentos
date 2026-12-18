@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.68",
-  "file": "agentos-update-2026.11.29.68.tar.gz",
-  "size": 850340,
-  "sha256": "29e66e9838d500c4ddc334d101c3e19f8a20d8fd9cd7b36ad0a7975d0f036187",
+  "version": "2026.11.29.69",
+  "file": "agentos-update-2026.11.29.69.tar.gz",
+  "size": 851258,
+  "sha256": "5c5e728d7fb0d06ff5238f8424aa400cf7fb9f48668e11856fcb08cdda4a43e1",
   "date": "2026-12-18",
-  "notes": "Máy mới: thanh công cụ luôn hiện (cài sẵn cấu hình + tự bật); đăng nhập AI trên màn hình máy mở cửa sổ riêng có nút đóng, đăng nhập xong tự thoát và tự báo xong"
+  "notes": "Nhập khóa API KiotViet bằng điện thoại (quét mã QR) ở trang Cài đặt → KiotViet"
 }

@@ -186,6 +186,8 @@ function createBot({ groups, zaloBot, vps, weblogin, db, worker, allowed, profil
     if (projects && projects.noteName && !(groups && groups.isGroupChat(msg.chat))) { try { projects.noteName(chatId, [msg.from.first_name, msg.from.last_name].filter(Boolean).join(' ') || msg.from.username); } catch (e) { /* tên chỉ để dễ nhìn */ } }
     // Chat riêng, hoặc nhóm đã duyệt (đã qua khối NHÓM ở trên). Kênh / nhóm lạ: bỏ qua.
     if (msg.chat.type && msg.chat.type !== 'private' && !msg._grpOk) return null;
+    // Việc đang chờ chủ máy GÕ MÃ OTP (ask_human code=true): tin chỉ gồm chữ số = mã trả lời, đưa cho việc đó tự nhập, không thành việc mới
+    if (approvals && approvals.answerText && msg.text !== undefined) { const ar = approvals.answerText(chatId, uid, text); if (ar) return ar.text; }
     // Mốc lần nhắn trước (giữ trên bản sao tin khi xử lý đệ quy: tin thoại/ảnh được chuyển thành chữ rồi gọi lại handle)
     const prevAt = flow ? (msg._prevAt !== undefined ? msg._prevAt : (msg._prevAt = flow.touch(chatId))) : 0;
     // Ảnh, video, album, tài liệu: tải về, trích khung hình + lời nói (video), gắn đường dẫn vào câu lệnh rồi xử lý như tin chữ (chú thích = yêu cầu).

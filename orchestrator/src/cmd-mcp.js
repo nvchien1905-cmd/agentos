@@ -8,7 +8,7 @@ const { TOOLS_HELP } = require('./cmdTool');
 
 const TOOLS = [
   { name: 'bot_command', description: TOOLS_HELP, inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'Lệnh đầy đủ bắt đầu bằng "/", ví dụ "/doanhso hôm nay"' } }, required: ['command'] } },
-  { name: 'ask_human', description: 'Gặp CAPTCHA, mã OTP, xác minh "không phải robot", đăng nhập cần người: KHÔNG tìm cách vượt. Gọi công cụ này với `reason` nói rõ chủ máy cần làm gì (trang nào, bước nào); công cụ chờ tới 12 phút để chủ máy tự làm rồi bấm "Em xong rồi". Trả về done=true thì kiểm tra lại trang và làm tiếp trong cùng việc; done=false thì dừng việc và báo lại.', inputSchema: { type: 'object', properties: { reason: { type: 'string', description: 'Việc chủ máy cần làm, ví dụ "Giải CAPTCHA ở trang đăng nhập KiotViet (tab đang mở) rồi báo em"' } }, required: ['reason'] } },
+  { name: 'ask_human', description: 'Gặp CAPTCHA, mã OTP, xác minh "không phải robot", đăng nhập cần người: KHÔNG tìm cách vượt. Gọi công cụ này với `reason` nói rõ chủ máy cần làm gì (trang nào, bước nào); công cụ chờ tới 12 phút để chủ máy tự làm rồi bấm "Em xong rồi". Trả về done=true thì kiểm tra lại trang và làm tiếp trong cùng việc; done=false thì dừng việc và báo lại. TRANG ĐÒI MÃ OTP / MÃ XÁC THỰC gửi qua SMS, Zalo hay email: gọi với code=true — chủ máy gõ mã trả lời trong Telegram, công cụ trả mã về (trường code) để BẠN tự nhập vào trang rồi làm tiếp; KHÔNG bắt chủ máy ra máy tính.', inputSchema: { type: 'object', properties: { reason: { type: 'string', description: 'Chủ máy cần làm gì, ở trang nào (với code=true: mã gửi tới đâu, VD "số đuôi ...158 qua Zalo/SMS")' }, code: { type: 'boolean', description: 'true khi trang đòi nhập mã OTP/mã xác thực: chờ chủ máy gõ mã trả lời rồi trả mã về cho bạn nhập' } }, required: ['reason'] } },
   { name: 'bot_help', description: 'Xem danh sách mọi lệnh của bot và cách dùng (để biết cú pháp trước khi gọi bot_command).', inputSchema: { type: 'object', properties: {} } },
 ];
 
@@ -21,7 +21,7 @@ function createHandler(deps) {
     if (!deps.url || !deps.token || !deps.jobId) return text('Cổng lệnh chưa được cấu hình.', true);
     if (name === 'ask_human') {
       try {
-        const r = await doFetch(deps.url + '/human', { method: 'POST', headers: { 'content-type': 'application/json', 'x-gate-token': deps.token }, body: JSON.stringify({ jobId: deps.jobId, reason: String((args && args.reason) || '') }) });
+        const r = await doFetch(deps.url + '/human', { method: 'POST', headers: { 'content-type': 'application/json', 'x-gate-token': deps.token }, body: JSON.stringify({ jobId: deps.jobId, reason: String((args && args.reason) || ''), code: !!(args && (args.code === true || args.code === 'true')) }) });
         if (!r.ok) return text('Cổng trả lỗi ' + r.status + '.', true);
         const j = await r.json();
         if (!j || !j.ok) return text((j && j.error) || 'Không nhờ được chủ máy.', true);

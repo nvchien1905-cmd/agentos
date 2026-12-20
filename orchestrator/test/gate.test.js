@@ -536,6 +536,30 @@ test('bot_command: việc của chủ máy ở chế độ toàn quyền (noAsk)
   } finally { await G.gate.close(); }
 });
 
+test('ask_human code=true: chủ máy GÕ mã trả lời trong chat → AI nhận mã tự nhập; tin thường/không phải chủ máy không bị nuốt; vẫn bấm nút được', async () => {
+  const ran = []; const G = await gateSetup({}, { cmd: cmdOf(ran) });
+  try {
+    const call = (body) => fetch('http://127.0.0.1:' + G.port + '/human', { method: 'POST', headers: { 'x-gate-token': G.gate.token, 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ jobId: 9 }, body)) }).then((r) => r.json());
+    assert.equal(G.approvals.answerText('1', 1, '594123'), null, 'không có câu hỏi mã nào đang chờ → tin đi đường thường');
+    let p = call({ reason: 'KiotViet gửi mã 6 số tới số đuôi 158', code: true }); await tick();
+    assert.match(G.asked[0].text, /GÕ MÃ trả lời/); assert.doesNotMatch(G.asked[0].text, /\/manhinh/);
+    assert.equal(G.asked[0].buttons[0][0].text, '✅ Anh tự nhập rồi, làm tiếp');
+    assert.equal(G.approvals.answerText('1', 1, 'xong rồi em'), null, 'tin chữ thường không bị nhận làm mã');
+    assert.equal(G.approvals.answerText('1', 1, '12'), null, 'quá ngắn');
+    assert.equal(G.approvals.answerText('99', 1, '594123'), null, 'chat khác');
+    const ar = G.approvals.answerText('1', 1, ' 594 123 ');
+    assert.equal(ar.ok, true); let r = await p;
+    assert.equal(r.ok, true); assert.equal(r.done, true); assert.equal(r.code, '594123'); assert.match(r.text, /594123/);
+    assert.match(G.edited[0][2], /Đã nhận mã/); assert.doesNotMatch(G.edited[0][2], /594123/, 'không lặp lại mã trong tin');
+    p = call({ reason: 'mã lần 2', code: true }); await tick();
+    await G.approvals.answer(G.asked[1].buttons[0][0].data, 1); r = await p;
+    assert.equal(r.done, true); assert.equal(r.code, undefined); assert.match(r.text, /ĐÃ LÀM XONG/);
+    p = call({ reason: 'không hỏi mã' }); await tick();
+    assert.equal(G.approvals.answerText('1', 1, '594123'), null, 'câu hỏi thường không nhận mã gõ');
+    await G.approvals.answer(G.asked[2].buttons[0][1].data, 1); await p;
+  } finally { await G.gate.close(); }
+});
+
 test('ask_human: gặp CAPTCHA/OTP AI dừng, nhắn chủ máy kèm nút "Em xong rồi"; bấm xong → làm tiếp cùng việc; bỏ qua → dừng; việc người thường và thiếu nội dung bị chặn', async () => {
   const ran = []; const G = await gateSetup({}, { cmd: cmdOf(ran) });
   try {

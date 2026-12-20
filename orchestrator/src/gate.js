@@ -112,9 +112,11 @@ function createGate({ db, approvals, workdir, log, extraDirs, dirsFor, autoAllow
     if (!cmd || !cmd.isAdmin || !cmd.isAdmin(String(entry.job.chat_id), entry.job)) return { ok: false, error: 'Chỉ việc của chủ máy mới nhờ được.' };
     const reason = String(body.reason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
     if (!reason) return { ok: false, error: 'Thiếu nội dung: nói rõ anh cần làm gì.' };
-    const d = { action: 'ask', cls: 'other', label: 'Cần anh làm một bước', summary: reason + '\n\nGõ /manhinh để xem màn hình máy. Làm xong bấm nút bên dưới, em sẽ làm tiếp ngay.', warn: '', taint: false, canRemember: false,
-      human: { yes: '✅ Em xong rồi, làm tiếp', no: '❌ Bỏ qua, dừng việc này', timeoutMs: HUMAN_WAIT_MS } };
+    const wantCode = body.code === true || body.code === 'true';             // trang đòi mã OTP/mã xác thực: chủ máy gõ mã trả lời trong Telegram, AI tự nhập
+    const d = { action: 'ask', cls: 'other', label: 'Cần anh làm một bước', summary: reason + (wantCode ? '' : '\n\nGõ /manhinh để xem màn hình máy. Làm xong bấm nút bên dưới, em sẽ làm tiếp ngay.'), warn: '', taint: false, canRemember: false,
+      human: { yes: wantCode ? '✅ Anh tự nhập rồi, làm tiếp' : '✅ Em xong rồi, làm tiếp', no: '❌ Bỏ qua, dừng việc này', timeoutMs: HUMAN_WAIT_MS, code: wantCode } };
     const r = await approvals.request(entry.job, 'ask_human', d);
+    if (r.allowed && r.code) return { ok: true, done: true, code: r.code, text: 'Chủ máy gửi MÃ: ' + r.code + '. Hãy nhập ĐÚNG mã này vào ô mã trên trang (nhiều ô thì bấm ô đầu rồi gõ liền các số), bấm Xác nhận/Tiếp tục, rồi chụp/đọc lại trang để kiểm tra và làm tiếp. Mã sai/hết hạn thì bấm "Gửi lại mã" và gọi lại ask_human với code=true.' };
     if (r.allowed) return { ok: true, done: true, text: 'Chủ máy báo ĐÃ LÀM XONG bước đó. Hãy chụp/đọc lại trang để kiểm tra rồi làm tiếp.' };
     return { ok: true, done: false, text: r.source === 'timeout' ? 'Chủ máy chưa trả lời kịp (' + Math.round(HUMAN_WAIT_MS / 60000) + ' phút). Hãy DỪNG việc này và báo rõ bước cần làm; đừng thử vượt.' : 'Chủ máy chọn bỏ qua bước này. Hãy dừng việc và báo lại ngắn gọn.' };
   }

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.70",
-  "file": "agentos-update-2026.11.29.70.tar.gz",
-  "size": 852122,
-  "sha256": "6d925e16db31bae3d8d05cbf2d81eadf718efbad41b8ec1cd087a92ecd3d6ca9",
+  "version": "2026.11.29.71",
+  "file": "agentos-update-2026.11.29.71.tar.gz",
+  "size": 853304,
+  "sha256": "24b7b67ad42e29385cb50acbf63a3f9b47089a0d20648460f557c965b4074983",
   "date": "2026-12-20",
-  "notes": "Bộ gõ tiếng Việt mới: Fcitx5 Unikey thay IBus Unikey cũ (hết gõ đơ/chậm trong Chrome). Vẫn Telex, Ctrl+Space để chuyển Anh/Việt."
+  "notes": "Trang đòi mã xác thực (OTP): bot hỏi mã qua Telegram, anh gõ mã trả lời, bot tự nhập và làm tiếp"
 }

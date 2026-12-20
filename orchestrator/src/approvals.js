@@ -5,7 +5,7 @@ const { LABEL } = require('./policy');
 //   ask(chatId, text, buttons) -> Promise<messageId>     buttons: [[{text, data}]]
 //   edit(chatId, messageId, text) -> Promise
 //   isAdmin(userId) -> bool        người không phải admin không duyệt được lệnh/ghi file/công cụ lạ
-function createApprovals({ db, ask, edit, isAdmin, timeoutMs, log, now, askChat, snapshotFile }) {
+function createApprovals({ db, ask, edit, isAdmin, timeoutMs, log, now, askChat, snapshotFile, askInput, editText }) {
   log = log || (() => {});
   now = now || Date.now;
   isAdmin = isAdmin || (() => true);
@@ -16,9 +16,11 @@ function createApprovals({ db, ask, edit, isAdmin, timeoutMs, log, now, askChat,
   const list = () => [...pending.entries()].map(([id, p]) => ({ id, jobId: p.job.id, cls: p.d.cls, label: p.d.label || LABEL[p.d.cls] || 'Dùng công cụ', summary: String(p.d.summary || '').slice(0, 600), warn: p.d.warn || '', canRemember: !!p.d.canRemember, since: p.since }));
   const persist = () => { if (!snapshotFile) return; try { const f = require('fs'); const t = snapshotFile + '.tmp'; f.writeFileSync(t, JSON.stringify(list())); f.renameSync(t, snapshotFile); } catch (e) { /* bỏ qua */ } };
 
-  const header = (job, d) => d.human ? '🙋 Việc #' + job.id + ' cần anh giúp một bước:\n' + d.summary + (d.human.code ? '\n\n👉 Anh GÕ MÃ trả lời ngay trong khung chat này (chỉ các chữ số), em tự nhập mã và làm tiếp. Tự nhập trên máy rồi thì bấm nút bên dưới.' : '') + (d.warn ? '\n\n' + d.warn : '') : '🔐 Việc #' + job.id + (job.lane === 'hook' ? ' (từ webhook)' : '') + ' xin quyền: ' + (d.label || LABEL[d.cls] || 'Dùng công cụ') + '\n' + d.summary +
+  const header = (job, d) => d.human ? '🙋 Việc #' + job.id + ' cần anh giúp một bước:\n' + d.summary + (wantsInput(d) ? '\n\n👉 Anh điền mã vào Ô NHẬP hiện ngay bên dưới rồi bấm gửi, em tự nhập và làm tiếp. Tự nhập trên máy rồi thì bấm nút.' : '\n\n(Nếu cần mã OTP: anh chỉ cần gõ mã số trả lời vào đây, em tự nhập.)') + (d.warn ? '\n\n' + d.warn : '') : '🔐 Việc #' + job.id + (job.lane === 'hook' ? ' (từ webhook)' : '') + ' xin quyền: ' + (d.label || LABEL[d.cls] || 'Dùng công cụ') + '\n' + d.summary +
     (d.warn ? '\n\n⚠️ ' + d.warn : '');
 
+  // Câu nhờ người cần chủ máy ĐIỀN gì đó (mã OTP/mã xác thực...): AI bật code=true, hoặc nội dung nhắc tới mã/OTP → gửi kèm ô nhập Telegram
+  const wantsInput = (d) => !!(d && d.human && (d.human.code || /\b(otp|m[ãa]\s*(x[áa]c\s*(th[ựu]c|minh)|otp|\d|s[ốo]|g[ửu]i|code)|verification|code)\b/i.test(String(d.summary || ''))));
   async function finish(id, allowed, remember, source, by, label, code) {
     const p = pending.get(id);
     if (!p) return false;
@@ -26,6 +28,7 @@ function createApprovals({ db, ask, edit, isAdmin, timeoutMs, log, now, askChat,
     clearTimeout(p.timer);
     try { db.addAudit({ jobId: p.job.id, tool: p.tool, cls: p.d.cls, decision: allowed ? 'allow' : 'deny', source, summary: p.d.summary }); } catch (e) { log('ghi nhật ký lỗi: ' + e.message); }
     if (p.msgId) edit(p.target, p.msgId, header(p.job, p.d) + '\n\n' + label).catch(() => {});
+    if (p.inputMsgId && editText) Promise.resolve().then(() => editText(p.target, p.inputMsgId, code ? '🔢 Đã nhận mã.' : '🔢 Ô nhập mã đã đóng.')).catch(() => {});
     p.resolve(code ? { allowed, remember: !!remember, source, by, code } : { allowed, remember: !!remember, source, by });
     return true;
   }
@@ -41,7 +44,10 @@ function createApprovals({ db, ask, edit, isAdmin, timeoutMs, log, now, askChat,
         const row = [{ text: d.human ? d.human.yes : '✅ Cho phép', data: 'ap:' + id + ':y' }];
         if (d.canRemember) row.push({ text: '✅ Cho phép cả việc này', data: 'ap:' + id + ':r' });
         row.push({ text: d.human ? d.human.no : '❌ Từ chối', data: 'ap:' + id + ':n' });
-        Promise.resolve().then(() => ask(p.target, header(job, d) + (String(p.target) !== String(job.chat_id) ? '\n(việc của người dùng ' + job.chat_id + ')' : ''), [row])).then((mid) => { p.msgId = mid; }).catch((e) => {
+        Promise.resolve().then(() => ask(p.target, header(job, d) + (String(p.target) !== String(job.chat_id) ? '\n(việc của người dùng ' + job.chat_id + ')' : ''), [row])).then((mid) => {
+          p.msgId = mid;
+          if (askInput && wantsInput(d) && pending.has(id)) return Promise.resolve(askInput(p.target, '🔢 Việc #' + job.id + ': điền mã vào ô bên dưới rồi bấm gửi.', 'Nhập mã xác thực rồi bấm gửi')).then((im) => { if (pending.has(id)) p.inputMsgId = im; else if (editText) editText(p.target, im, '🔢 Ô nhập mã đã đóng.').catch(() => {}); }).catch((e) => log('không gửi được ô nhập mã: ' + e.message));
+        }).catch((e) => {
           log('không gửi được câu hỏi duyệt: ' + e.message);
           finish(id, false, false, 'error', null, '⚠️ Không gửi được câu hỏi, đã tự từ chối.');
         });
@@ -60,21 +66,30 @@ function createApprovals({ db, ask, edit, isAdmin, timeoutMs, log, now, askChat,
       await finish(m[1], true, remember, 'user', userId, p.d.human ? '✅ Anh đã làm xong, em làm tiếp.' : remember ? '✅ Đã cho phép (cả việc này).' : '✅ Đã cho phép.');
       return { ok: true, text: p.d.human ? 'Đã báo em làm tiếp.' : 'Đã cho phép.' };
     },
-    // HỎI MÃ (OTP/mã xác thực): câu hỏi có d.human.code chờ chủ máy GÕ mã trả lời trong chat. Tin chữ của chủ máy chỉ gồm chữ số (3–10 số, cho phép cách/gạch)
+    // HỎI MÃ (OTP/mã xác thực): MỌI câu nhờ người (d.human, kể cả khi AI quên code=true) nhận mã chủ máy GÕ trả lời trong chat. Tin chữ của chủ máy chỉ gồm chữ số (3–10 số, cho phép cách/gạch)
     // → nhận làm mã cho câu hỏi đang chờ mới nhất của đúng chat đó, KHÔNG thành việc mới. Không có câu hỏi mã nào đang chờ → null (tin đi đường thường).
-    answerText(chatId, userId, text) {
+    answerText(chatId, userId, text, replyTo) {
       const t = String(text || '').trim();
+      if (replyTo) {                                            // trả lời đúng ô nhập mã của một câu đang chờ → nhận nguyên văn (mã có thể có chữ)
+        for (const [id, p] of pending) if (p.inputMsgId && String(p.inputMsgId) === String(replyTo) && String(p.target) === String(chatId)) {
+          if (!isAdmin(String(userId))) return { ok: false, text: 'Chỉ chủ máy được gửi mã.' };
+          const v = t.replace(/\s+/g, '').slice(0, 64);
+          if (!v || v.startsWith('/')) return { ok: false, text: 'Anh gõ mã vào ô rồi gửi lại giúp em.' };
+          finish(id, true, false, 'user', userId, '✅ Đã nhận mã, em đang nhập và làm tiếp.', v);
+          return { ok: true, text: '✅ Em nhận mã rồi, đang nhập vào trang và làm tiếp.' };
+        }
+      }
       if (!/^[0-9][0-9 .-]{1,14}[0-9]$/.test(t)) return null;
       const code = t.replace(/[^0-9]/g, '');
       if (code.length < 3 || code.length > 10) return null;
       let hit = null;
-      for (const [id, p] of pending) if (p.d.human && p.d.human.code && String(p.target) === String(chatId)) hit = id;
+      for (const [id, p] of pending) if (p.d.human && String(p.target) === String(chatId)) hit = id;
       if (!hit) return null;
       if (!isAdmin(String(userId))) return { ok: false, text: 'Chỉ chủ máy được gửi mã.' };
       finish(hit, true, false, 'user', userId, '✅ Đã nhận mã, em đang nhập và làm tiếp.', code);
       return { ok: true, text: '✅ Em nhận mã rồi, đang nhập vào trang và làm tiếp.' };
     },
-    hasCodeWait(chatId) { for (const p of pending.values()) if (p.d.human && p.d.human.code && String(p.target) === String(chatId)) return true; return false; },
+    hasCodeWait(chatId) { for (const p of pending.values()) if (p.d.human && String(p.target) === String(chatId)) return true; return false; },
     // Việc kết thúc/bị hủy: từ chối mọi câu hỏi còn treo của việc đó.
     cancelJob(jobId) {
       for (const [id, p] of [...pending]) if (p.job.id === jobId) finish(id, false, false, 'cancel', null, '🚫 Việc đã dừng.');

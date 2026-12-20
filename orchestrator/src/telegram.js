@@ -121,6 +121,13 @@ function createTelegram(token, fetchImpl, opts) {
       });
       return m.message_id;
     },
+    // Ô NHẬP NGAY TRONG TELEGRAM (force_reply): Telegram tự mở khung trả lời có dòng gợi ý; người dùng gõ rồi gửi = tin trả lời (reply_to_message) cho tin này.
+    async askInput(chatId, text, placeholder) {
+      const m = await call('sendMessage', { chat_id: chatId, text, disable_web_page_preview: true, reply_markup: { force_reply: true, selective: true, input_field_placeholder: String(placeholder || '').slice(0, 64) } });
+      return m.message_id;
+    },
+    // Sửa chữ của tin (không đụng nút) — dùng cho tin ô nhập sau khi đã nhận câu trả lời.
+    editText: (chatId, messageId, text) => call('editMessageText', { chat_id: chatId, message_id: messageId, text }),
     // Sửa nội dung tin và gỡ nút.
     editMessage: (chatId, messageId, text) =>
       call('editMessageText', { chat_id: chatId, message_id: messageId, text, reply_markup: { inline_keyboard: [] } }),

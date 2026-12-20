@@ -320,6 +320,8 @@ async function main() {
     askChat: (job) => (cfg.adminUserIds.has(String(job.chat_id)) ? job.chat_id : (db.kvGet('jobuid:' + job.id) && cfg.adminUserIds.has(String(db.kvGet('jobuid:' + job.id))) ? db.kvGet('jobuid:' + job.id) : [...cfg.adminUserIds][0])),   // việc trong nhóm: nút duyệt gửi riêng cho chủ máy, không bày ra nhóm
     ask: (chatId, text, buttons) => tg.sendButtons(chatId, text, buttons),
     edit: (chatId, msgId, text) => tg.editMessage(chatId, msgId, text),
+    askInput: (chatId, text, ph) => tg.askInput(chatId, text, ph),            // ô nhập mã ngay trong Telegram
+    editText: (chatId, msgId, text) => tg.editText(chatId, msgId, text),
   });
   // DỰ ÁN: mỗi dự án có thư mục, chỉ dẫn, sổ tay, phiên riêng (projects.js). Dữ liệu do AgentOS giữ nên mọi AI dùng chung được.
   const layersRef = { v: null };             // hai lớp kỹ năng gốc / của chủ máy (skillLayers.js)

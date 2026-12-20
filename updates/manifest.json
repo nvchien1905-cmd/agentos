@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.71",
-  "file": "agentos-update-2026.11.29.71.tar.gz",
-  "size": 853304,
-  "sha256": "24b7b67ad42e29385cb50acbf63a3f9b47089a0d20648460f557c965b4074983",
+  "version": "2026.11.29.73",
+  "file": "agentos-update-2026.11.29.73.tar.gz",
+  "size": 854116,
+  "sha256": "b31ff0d2f93612759203f972315377478449c9d10b3e4308cff667102b4ab43a",
   "date": "2026-12-20",
-  "notes": "Trang đòi mã xác thực (OTP): bot hỏi mã qua Telegram, anh gõ mã trả lời, bot tự nhập và làm tiếp"
+  "notes": "Cần mã xác thực (OTP): Telegram hiện ô nhập để anh điền mã, bot tự nhập vào trang và làm tiếp"
 }

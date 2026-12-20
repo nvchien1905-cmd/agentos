@@ -536,13 +536,34 @@ test('bot_command: việc của chủ máy ở chế độ toàn quyền (noAsk)
   } finally { await G.gate.close(); }
 });
 
+test('ô nhập mã Telegram: câu nhờ cần mã gửi kèm ô nhập (force_reply); trả lời đúng ô → AI nhận nguyên văn mã; câu nhờ CAPTCHA không có ô', async () => {
+  const inputs = [], texts = [];
+  const ran = []; const A = approvalsSetup({ timeoutMs: 2000, askInput: async (chat, text, ph) => { inputs.push({ chat, text, ph }); return 500 + inputs.length; }, editText: async (chat, mid, text) => { texts.push([chat, mid, text]); } });
+  const gate = createGate({ db: A.db, approvals: A.approvals, workdir: WD, log: () => {}, cmd: cmdOf(ran) });
+  const port = await gate.listen(0); gate.begin({ id: 9, chat_id: '1' }, { policy: {} });
+  try {
+    const call = (body) => fetch('http://127.0.0.1:' + port + '/human', { method: 'POST', headers: { 'x-gate-token': gate.token, 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ jobId: 9 }, body)) }).then((r) => r.json());
+    let p = call({ reason: 'Giải CAPTCHA trang KiotViet' }); await tick(); await tick();
+    assert.equal(inputs.length, 0, 'CAPTCHA: không có ô nhập');
+    await A.approvals.answer(A.asked[0].buttons[0][0].data, 1); await p;
+    p = call({ reason: 'KiotViet vừa gửi mã xác thực 6 số tới số đuôi 158' }); await tick(); await tick();
+    assert.equal(inputs.length, 1, 'nhắc tới mã → có ô nhập dù AI quên code=true'); assert.equal(inputs[0].chat, '1'); assert.match(inputs[0].ph, /mã/);
+    assert.match(A.asked[1].text, /Ô NHẬP/);
+    assert.equal(A.approvals.answerText('1', 2, 'AB12', 501).ok, false, 'người khác không gửi mã được');
+    assert.equal(A.approvals.answerText('1', 1, 'AB-12 cd', 501).ok, true); const r = await p;
+    assert.equal(r.code, 'AB-12cd'); assert.match(r.text, /AB-12cd/);
+    await tick(); assert.deepEqual(texts[0], ['1', 501, '🔢 Đã nhận mã.']);
+    assert.equal(A.approvals.answerText('1', 1, 'hello', 501), null, 'ô đã đóng → tin thường');
+  } finally { await gate.close(); }
+});
+
 test('ask_human code=true: chủ máy GÕ mã trả lời trong chat → AI nhận mã tự nhập; tin thường/không phải chủ máy không bị nuốt; vẫn bấm nút được', async () => {
   const ran = []; const G = await gateSetup({}, { cmd: cmdOf(ran) });
   try {
     const call = (body) => fetch('http://127.0.0.1:' + G.port + '/human', { method: 'POST', headers: { 'x-gate-token': G.gate.token, 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ jobId: 9 }, body)) }).then((r) => r.json());
     assert.equal(G.approvals.answerText('1', 1, '594123'), null, 'không có câu hỏi mã nào đang chờ → tin đi đường thường');
     let p = call({ reason: 'KiotViet gửi mã 6 số tới số đuôi 158', code: true }); await tick();
-    assert.match(G.asked[0].text, /GÕ MÃ trả lời/); assert.doesNotMatch(G.asked[0].text, /\/manhinh/);
+    assert.match(G.asked[0].text, /Ô NHẬP/); assert.doesNotMatch(G.asked[0].text, /\/manhinh/);
     assert.equal(G.asked[0].buttons[0][0].text, '✅ Anh tự nhập rồi, làm tiếp');
     assert.equal(G.approvals.answerText('1', 1, 'xong rồi em'), null, 'tin chữ thường không bị nhận làm mã');
     assert.equal(G.approvals.answerText('1', 1, '12'), null, 'quá ngắn');
@@ -554,9 +575,10 @@ test('ask_human code=true: chủ máy GÕ mã trả lời trong chat → AI nh�
     p = call({ reason: 'mã lần 2', code: true }); await tick();
     await G.approvals.answer(G.asked[1].buttons[0][0].data, 1); r = await p;
     assert.equal(r.done, true); assert.equal(r.code, undefined); assert.match(r.text, /ĐÃ LÀM XONG/);
-    p = call({ reason: 'không hỏi mã' }); await tick();
-    assert.equal(G.approvals.answerText('1', 1, '594123'), null, 'câu hỏi thường không nhận mã gõ');
-    await G.approvals.answer(G.asked[2].buttons[0][1].data, 1); await p;
+    p = call({ reason: 'Bấm nút xác nhận trên trang giúp em' }); await tick();
+    assert.match(G.asked[2].text, /gõ mã số trả lời/);
+    assert.equal(G.approvals.answerText('1', 1, '654321').ok, true, 'câu nhờ thường vẫn nhận mã gõ'); r = await p;
+    assert.equal(r.code, '654321'); assert.match(r.text, /654321/);
   } finally { await G.gate.close(); }
 });
 

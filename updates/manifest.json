@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.69",
-  "file": "agentos-update-2026.11.29.69.tar.gz",
-  "size": 851258,
-  "sha256": "5c5e728d7fb0d06ff5238f8424aa400cf7fb9f48668e11856fcb08cdda4a43e1",
-  "date": "2026-12-18",
-  "notes": "Nhập khóa API KiotViet bằng điện thoại (quét mã QR) ở trang Cài đặt → KiotViet"
+  "version": "2026.11.29.70",
+  "file": "agentos-update-2026.11.29.70.tar.gz",
+  "size": 852122,
+  "sha256": "6d925e16db31bae3d8d05cbf2d81eadf718efbad41b8ec1cd087a92ecd3d6ca9",
+  "date": "2026-12-20",
+  "notes": "Bộ gõ tiếng Việt mới: Fcitx5 Unikey thay IBus Unikey cũ (hết gõ đơ/chậm trong Chrome). Vẫn Telex, Ctrl+Space để chuyển Anh/Việt."
 }

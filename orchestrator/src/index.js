@@ -149,7 +149,8 @@ async function main() {
   const projectFull = (job) => { try { if (!job.project) return false; const p = projects.get(job.project); return !!p && (p.mode || 'chay') === 'chay'; } catch (e) { return false; } };
   // Việc của CHỦ MÁY: chat riêng của chủ máy, hoặc việc chủ máy giao trong NHÓM Telegram (groups.js; bot.js đánh dấu ojob:<id>)
   const ownerJob = (job) => !!job && (cfg.adminUserIds.has(String(job.chat_id)) || (/^-\d+$/.test(String(job.chat_id)) && db.kvGet('ojob:' + job.id) === '1'));
-  const jobFull = (job) => (isFull() || projectFull(job)) && ownerJob(job) && job.lane !== 'hook' && job.lane !== 'event';
+  // Việc TỰ KÍCH HOẠT (lane 'event': canh Zalo/Facebook, sự kiện) mặc định luôn bảo vệ; chủ máy bật EVENT_FULL_ACCESS (Cài đặt → bot → "Việc tự kích hoạt cũng toàn quyền") thì cũng không hỏi duyệt. Webhook (lane 'hook') luôn bảo vệ.
+  const jobFull = (job) => (isFull() || projectFull(job)) && ownerJob(job) && job.lane !== 'hook' && (job.lane !== 'event' || (cfg.eventFullAccess && isFull()));
   const eventBrowse = createEventBrowse({ isFull, ownerJob });      // sự kiện của chủ máy + toàn quyền: tự cho đọc/xem/bấm trình duyệt trên trang quen (eventBrowse.js)
   // Hàng rào trong chế độ toàn quyền (mặc định BẬT): cấm đọc khóa/biến môi trường, hỏi chủ máy khi gửi dữ liệu ra ngoài hoặc dính tiền (policy.decideGuard)
   // Chủ máy chốt (19/11): nhắn tin với AI KHÔNG bị hỏi quyền bất cứ thứ gì → hàng rào MẶC ĐỊNH TẮT (chỉ còn nhật ký trước-khi-sửa để hoàn tác). Bật lại: /baove hoặc Cài đặt. Một lần: bỏ cờ bật cũ.

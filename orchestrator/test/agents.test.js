@@ -411,6 +411,7 @@ test('các mục cài đặt bot mới: đúng đơn vị khi ghi vào tệp c�
   assert.throws(() => validateSettings({ subPerJob: 99 }), /từ 1 đến 8/);
   assert.deepEqual(validateSettings({ backupKeep: 10, minFreeMb: 0 }), { backupKeep: 10, minFreeMb: 0 });
   assert.ok(Object.keys(SETTINGS).length >= 24);
+  assert.equal(SETTINGS.eventFull.def, false, 'việc tự kích hoạt mặc định vẫn hỏi duyệt'); assert.equal(settingEnv('eventFull', true), 'EVENT_FULL_ACCESS=1');
 });
 
 test('tài nguyên chung: bot không có trần riêng, nằm trong nhóm chung; chia đều MemoryLow cho bot đang chạy; tắt thì về giới hạn riêng', async () => {

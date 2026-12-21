@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.73",
-  "file": "agentos-update-2026.11.29.73.tar.gz",
-  "size": 854116,
-  "sha256": "b31ff0d2f93612759203f972315377478449c9d10b3e4308cff667102b4ab43a",
-  "date": "2026-12-20",
-  "notes": "Cần mã xác thực (OTP): Telegram hiện ô nhập để anh điền mã, bot tự nhập vào trang và làm tiếp"
+  "version": "2026.11.29.74",
+  "file": "agentos-update-2026.11.29.74.tar.gz",
+  "size": 854415,
+  "sha256": "8f3523c2824eb9de6e5cd48103110b51ca8d9bbf8ccbb05ed06d54897357521e",
+  "date": "2026-12-21",
+  "notes": "Cài đặt bot có thêm công tắc: việc tự kích hoạt (canh tin Zalo/Facebook) cũng toàn quyền, không hỏi duyệt"
 }

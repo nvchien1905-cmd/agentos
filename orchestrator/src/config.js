@@ -64,6 +64,7 @@ function load(env) {
     // Độ bền (GĐ 5)
     // Chế độ TOÀN QUYỀN (máy cá nhân của chủ): AI chạy không hỏi xin phép, không sandbox, có sudo. Chủ đổi lúc đang chạy bằng /toanquyen và /baove (lưu trong cơ sở dữ liệu, ưu tiên hơn giá trị này).
     fullAccess: ['1', 'true', 'yes', 'on'].includes(String(env.FULL_ACCESS || '').toLowerCase()),
+    eventFullAccess: ['1', 'true', 'yes', 'on'].includes(String(env.EVENT_FULL_ACCESS || '').toLowerCase()),   // việc tự kích hoạt (canh Zalo/Facebook, sự kiện) cũng toàn quyền — chủ máy tự bật
     // Giới hạn mạng của AI ID thường trong hộp cô lập (landlock-net.py): chỉ kết nối ra cổng web + cổng nội bộ cần thiết. NET_GUARD=0 để tắt; NET_EXTRA_PORTS=22,8080 thêm cổng được phép
     netGuard: env.NET_GUARD !== '0',
     aiAutoFix: env.AI_AUTOFIX !== '0',                          // lỗi máy mà bác sĩ máy không sửa được → giao AI tự điều tra và sửa (aifix.js)

@@ -18,6 +18,7 @@ const LIMITS = { ramMb: [256, 16384, 1536], cpuPct: [25, 1600, 100] };
 // QUYỀN HẠN / CHẾ ĐỘ từng agent (chỉnh ở Cài đặt → Bot Telegram hoặc /daily che-do). Mỗi mục ghi thẳng vào tệp cấu hình của agent; chỉ các khóa dưới đây được nhận.
 const SETTINGS = {
   full:        { env: 'FULL_ACCESS', kind: 'bool', def: false, label: 'Toàn quyền trong tài khoản riêng (AI chạy không hỏi duyệt, không hộp cô lập; vẫn KHÔNG có sudo, chỉ ghi được thư mục riêng)' },
+  eventFull:   { env: 'EVENT_FULL_ACCESS', kind: 'bool', def: false, label: 'Việc TỰ KÍCH HOẠT (canh tin Zalo/Facebook, sự kiện, hẹn giờ) cũng toàn quyền, không hỏi duyệt (cần bật Toàn quyền; rủi ro: tin của người lạ có thể chứa lệnh cài cắm)' },
   sandbox:     { env: 'SANDBOX', kind: 'enum', values: ['auto', 'off', 'bwrap'], def: 'auto', label: 'Hộp cô lập AI (bubblewrap): auto / off / bwrap' },
   tools:       { env: 'CLAUDE_ALLOWED_TOOLS', kind: 'text', re: /^[A-Za-z0-9_,*():. /-]{0,300}$/, def: 'Read,Glob,Grep', label: 'Công cụ AI được dùng không cần hỏi',
     options: [['Read,Glob,Grep', 'Chỉ xem (đọc tệp, tìm kiếm) — an toàn nhất'], ['Read,Glob,Grep,WebFetch,WebSearch', 'Xem + lên mạng tra cứu'], ['Read,Glob,Grep,Edit,Write', 'Xem + sửa/tạo tệp'], ['Read,Glob,Grep,Edit,Write,Bash', 'Xem + sửa tệp + chạy lệnh'], ['Read,Glob,Grep,Edit,Write,Bash,WebFetch,WebSearch', 'Tất cả công cụ thường dùng']] },

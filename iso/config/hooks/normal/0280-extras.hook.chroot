@@ -29,6 +29,7 @@ fi
 
 # --- Sao lưu hằng ngày
 systemctl enable agentos-sao-luu.timer || true
+systemctl enable agentos-hoisinh.timer || true
 
 # --- Gõ tiếng Việt (IBus + Unikey), giải nén tệp, ứng dụng Claude/ChatGPT: dùng chung script với bản cập nhật
 chmod 0755 /usr/local/sbin/agentos-desktop-setup

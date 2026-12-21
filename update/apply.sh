@@ -109,6 +109,9 @@ if [ -f /etc/systemd/system/agentos-alert@.service ] && ! grep -q "alert-cli.js 
 fi
 # Nạp lại định nghĩa dịch vụ: gói cập nhật có thể đổi file .service (VD bỏ RestrictSUIDSGID để hộp cô lập AI hoạt động); trình cập nhật khởi động lại bộ điều phối SAU bước này.
 systemctl daemon-reload >/dev/null 2>&1 || true
+# Hồi sinh (21/12/2026): bot/bộ điều phối systemd đã bỏ cuộc (lỗi liên tục lúc mất mạng) được tự chạy lại mỗi 10 phút, giãn dần tới 4 giờ.
+chmod 755 /usr/local/sbin/agentos-hoisinh 2>/dev/null || true
+systemctl enable --now agentos-hoisinh.timer >/dev/null 2>&1 || true
 # Hộp đen (18/12/2026): ghi tình trạng máy mỗi 15 giây để chẩn đoán máy tự tắt/sập nguồn (agentos-chan-doan-sap đọc lại).
 systemctl enable agentos-hop-den.service >/dev/null 2>&1 || true
 systemctl restart agentos-hop-den.service >/dev/null 2>&1 || true

@@ -140,4 +140,24 @@ function createTelegram(token, fetchImpl, opts) {
   };
 }
 
-module.exports = { createTelegram, splitMessage };
+
+// Khởi động: chờ tới khi gọi được Telegram (getMe) thay vì thoát. Mất mạng / mạng bị chặn, chuyển hướng (chứng chỉ lạ "self-signed")
+// / Telegram lỗi 5xx-429 → thử lại, giãn dần 10s → 5 phút, KHÔNG BAO GIỜ bỏ cuộc (12/2026: bot kế toán x79 thoát 158 lần lúc mạng hỏng rồi systemd dừng hẳn 11 tiếng).
+// Chỉ thoát khi Telegram trả lời dứt khoát là token sai (401/404) — chờ cũng không chữa được.
+// onWait(lần, giây chờ, lỗi): báo systemd gia hạn thời gian khởi động + ghi nhật ký.
+async function waitForTelegram(tg, o) {
+  const sleep = (o && o.sleep) || ((ms) => new Promise((r) => setTimeout(r, ms)));
+  const onWait = (o && o.onWait) || (() => {});
+  const maxMs = (o && o.maxDelayMs) || 300000;
+  for (let n = 1; ; n++) {
+    try { return await tg.getMe(); }
+    catch (e) {
+      if (e && (e.code === 401 || e.code === 404)) throw e;
+      const ms = Math.min(maxMs, 10000 * Math.pow(2, Math.min(n - 1, 10)));
+      onWait(n, Math.round(ms / 1000), e);
+      await sleep(ms);
+    }
+  }
+}
+
+module.exports = { createTelegram, splitMessage, waitForTelegram };

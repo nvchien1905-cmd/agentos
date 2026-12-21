@@ -1,0 +1,6 @@
+[Unit]
+Description=AgentOS - hồi sinh bot/bộ điều phối systemd đã bỏ cuộc (lỗi mạng tạm thời)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/agentos-hoisinh

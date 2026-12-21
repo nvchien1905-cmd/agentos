@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.75",
-  "file": "agentos-update-2026.11.29.75.tar.gz",
-  "size": 2397711,
-  "sha256": "46165b887eb50b0aead59b73c7422887a6dcbf5a6f554e06cc302c4f08b39a46",
+  "version": "2026.11.29.76",
+  "file": "agentos-update-2026.11.29.76.tar.gz",
+  "size": 2398869,
+  "sha256": "26a4ad9fe69bdc4ddae3fff457653819eeae1776cf5e1608b55d737a5cb916fb",
   "date": "2026-12-21",
-  "notes": "Bot thiết kế ảnh khôn hơn: công cụ agentos-design (dựng tem/poster bằng HTML chữ thật, 8 phông đẹp có dấu tiếng Việt, xuất PDF in đúng khổ, tự phát hiện chữ chồng/bị che/sát mép, cắt ô phóng to để soát) + quy trình thiết kế bắt buộc"
+  "notes": "Bot không còn dừng hẳn khi mất mạng: lúc khởi động chờ Telegram và thử lại (giãn dần tới 5 phút) thay vì thoát; thêm bộ tự hồi sinh mỗi 10 phút cho bot systemd đã bỏ cuộc"
 }

@@ -1,0 +1,9 @@
+[Unit]
+Description=AgentOS - kiểm tra bot dừng hẳn mỗi 10 phút để chạy lại
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=10min
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,26 @@
+#!/bin/sh
+# agentos-hoisinh: HỒI SINH bot/bộ điều phối mà systemd đã BỎ CUỘC (lỗi liên tục quá giới hạn StartLimit → trạng thái failed, nằm im tới khi có người bật).
+# Sự cố 21/12/2026: mạng bị chặn lúc 9h sáng → bot "kế toán HA" lỗi 158 lần rồi dừng hẳn 11 tiếng, dù 30 phút sau mạng đã bình thường.
+# Chạy mỗi 10 phút (agentos-hoisinh.timer): dịch vụ AgentOS nào đang BẬT (enabled) mà ở trạng thái failed thì reset-failed + start lại.
+# Giãn dần nếu vẫn hỏng: lần 1 ngay (≥10 phút), rồi 20, 40, 80 phút… tối đa 4 giờ/lần — lỗi thật (token sai, mã hỏng) không bị khởi động lại dồn dập.
+# Dịch vụ chạy lại được → xoá bộ đếm.
+ST=/var/lib/agentos-hoisinh
+mkdir -p "$ST"
+now=$(date +%s)
+units=$(systemctl list-units --all --plain --no-legend 'agentos-orchestrator.service' 'agentos-agent-a*.service' 2>/dev/null | awk '{print $1}')
+for u in $units; do
+  f="$ST/$u"
+  state=$(systemctl show -p ActiveState --value "$u" 2>/dev/null)
+  if [ "$state" != "failed" ]; then rm -f "$f"; continue; fi
+  [ "$(systemctl is-enabled "$u" 2>/dev/null)" = "enabled" ] || continue
+  n=0; last=0
+  [ -f "$f" ] && read n last < "$f"
+  wait=$((600 * (1 << (n > 5 ? 5 : n))))          # 10, 20, 40, 80, 160, 320 phút
+  [ $wait -gt 14400 ] && wait=14400                   # tối đa 4 giờ
+  [ $((now - last)) -lt $wait ] && continue
+  echo "$((n + 1)) $now" > "$f"
+  logger -t agentos-hoisinh "hồi sinh $u (lần $((n + 1))): systemd đã bỏ cuộc, thử chạy lại"
+  systemctl reset-failed "$u" >/dev/null 2>&1
+  systemctl start --no-block "$u" >/dev/null 2>&1
+done
+exit 0

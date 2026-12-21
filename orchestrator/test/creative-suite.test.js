@@ -427,6 +427,10 @@ dbTest('Telegram: /anh tạo ảnh, nhớ ảnh vừa tạo để /anh sua; gi�
   assert.equal(vj.profile, 've'); assert.match(vj.prompt, /^poster khuyến mại 20\/10 Khung ngang 16:9/);
   await sayK(mk({}), '/anh doc banner'); vj = db.recentJobs('111', 1)[0]; assert.equal(vj.profile, 've'); assert.match(vj.prompt, /Khung dọc 9:16/);          // máy chưa có bộ tạo ảnh vẫn vẽ được
   assert.match(await sayK(noKey, '/anh sua đổi nền sang xanh'), /Chưa có hình nào để sửa/);
+  // AI gọi /anh trong một việc (bot_command) khi chưa có khóa: trả lời ngay, KHÔNG tạo việc /ve (việc đó sẽ xếp hàng sau chính việc đang gọi → kẹt)
+  const nJobs = db.recentJobs('111', 100).length;
+  const viaAi = await noKey.handle({ from: { id: 111 }, chat: { id: 111, type: 'private' }, text: '/anh 3:4 vòi nước', _job: { id: 9, chat_id: '111' } });
+  assert.match(viaAi, /CHƯA có khóa tạo ảnh/); assert.equal(db.recentJobs('111', 100).length, nJobs);
   db.finishJob(vj.id, 'done', { result: 'Đây:\n```html\n<div id="cu">Poster cũ</div>\n```' });
   await sayK(noKey, '/anh sửa đổi nền sang xanh'); vj = db.recentJobs('111', 1)[0];
   assert.equal(vj.profile, 've'); assert.match(vj.prompt, /<div id="cu">Poster cũ<\/div>/); assert.match(vj.prompt, /SỬA hình này[\s\S]*đổi nền sang xanh/);

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.79",
-  "file": "agentos-update-2026.11.29.79.tar.gz",
-  "size": 2405008,
-  "sha256": "7aa843cf6a16b35fd51ef844e989e1e0733619660170b1b82762398fc5caff6b",
+  "version": "2026.11.29.80",
+  "file": "agentos-update-2026.11.29.80.tar.gz",
+  "size": 2405941,
+  "sha256": "eaa258e1208bba4adc2a26236b7464aa58769a92024fb5928772d84725978683",
   "date": "2026-12-21",
-  "notes": "Chủ máy xem được việc gần đây và ảnh/tệp bot phụ vừa tạo (Cài đặt → API bots/agent/jobs, file) để theo dõi và cải tiến bot"
+  "notes": "Bot thiết kế: /anh khi chưa có khóa ảnh không còn tạo việc chờ (hết kẹt 20 phút, hết tốn tiền chạy thừa); quy tắc 2 lần (vá không sạch thì dựng lại), vẽ lại logo vector, không vẽ tay người bằng SVG"
 }

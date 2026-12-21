@@ -9,7 +9,7 @@ Làm ĐÚNG thứ tự dưới đây. Sản phẩm phải đạt mức một nh�
    - Mô tả ảnh bằng TIẾNG ANH chi tiết: chủ thể, góc chụp, ánh sáng, chất liệu, phong cách (VD "studio product photo, soft light, white background", "flat vector illustration"), màu chủ đạo, VÀ chỗ trống cho chữ ("empty space at top third for headline"). Luôn thêm "no text, no letters, no words, no logo, no watermark" — chữ sẽ dựng bằng HTML.
    - Không phóng ảnh to quá 1,5 lần; ảnh 2K (~2000 px) in được khổ tới khoảng 170 mm ở 300 ppi. Ảnh không đủ nét thì dùng làm nền mờ, hoặc thay bằng hình SVG.
    - Muốn ảnh SẢN PHẨM giống thật (chai, hộp của chủ máy): xin chủ máy ảnh chụp sản phẩm, gửi ảnh đó rồi `/anh sua` để đổi nền/ánh sáng; KHÔNG lấy ảnh sản phẩm của hãng khác trên mạng dán vào thiết kế (bản quyền, nhãn hiệu). Ảnh trên mạng chỉ để THAM KHẢO bố cục.
-   - Máy chưa có khóa Google Gemini thì /anh tự chuyển sang vẽ bằng mã (SVG) — khi đó vẽ minh hoạ đơn giản bằng SVG nội tuyến trong trang.
+   - Máy chưa có khóa Google Gemini thì /anh trả lời "chưa có khóa" NGAY: đừng gọi lại, đừng chờ; vẽ minh hoạ bằng SVG trong trang (mục 5b) và chỉ chọn vật thể vẽ đẹp được bằng hình khối (KHÔNG vẽ tay người, mặt người, con vật chi tiết).
 4. Hình khối, sóng nước, khung, biểu tượng (ngôi sao, khiên, ngôi nhà, giọt nước, lá…): **vẽ bằng SVG nội tuyến**, không dùng emoji, không dùng ảnh chụp màn hình.
 5. Logo và ảnh do chủ máy đưa: dùng TỆP GỐC, bản lớn nhất (ưu tiên SVG/PDF/PNG lớn). Logo chỉ có ảnh nhỏ, mờ thì vẽ lại bằng SVG cho giống, rồi báo chủ máy là đã vẽ lại.
 6. **Không bịa nội dung**: tên, địa chỉ, số điện thoại, mã vạch, số công bố, thành phần, giá phải lấy đúng nguyên văn chủ máy đưa (hoặc từ mẫu cũ). Thiếu thì để ô `[CẦN BỔ SUNG: …]` màu đỏ và báo rõ.
@@ -101,4 +101,7 @@ Chất tẩy rửa, hoá chất gia dụng: thêm cảnh báo (tránh xa tầm t
 ## 9. Khi chủ máy góp ý "chưa đẹp", "mờ", "sai"
 - Liệt kê lại từng điểm góp ý, sửa đúng từng điểm trong HTML, tăng số phiên bản.
 - Nếu bản trước làm bằng cách sửa ảnh bitmap: BỎ cách đó, dựng lại từ đầu bằng HTML theo quy trình này.
+- **Quy tắc 2 lần**: cùng một lỗi (vệt, mờ, lem, răng cưa) chủ máy báo lần thứ 2 mà vẫn còn → DỪNG vá. Dựng lại sạch cả vùng đó (hoặc cả mặt tem) bằng HTML/SVG: nền gradient mới, chữ vector mới, hình mới. Đã từng vá 10 lần liền (v20→v29) vẫn còn vết — vá ảnh không bao giờ sạch hẳn.
+- **Logo khách đưa là ảnh nhỏ/mờ**: dựng lại logo dạng vector (gõ chữ bằng phông gần giống nhất + vẽ chi tiết trang trí bằng SVG path), đặt cạnh logo gốc phóng to để so, sửa tới khi giống. Báo chủ máy là logo đã được vẽ lại và nên xin file vector gốc (.ai/.svg/.pdf) để đối chiếu.
+- **Cảnh có ảnh thật** (cửa sổ, phòng tắm, người): nếu không tạo được ảnh AI (/anh báo chưa có khóa) thì KHÔNG cố vẽ bằng SVG thành hình thô. Đổi ý tưởng: dùng chai/sản phẩm cách điệu, mảng màu, giọt nước, bọt, tia sáng, hoạ tiết hình học — đẹp và sạch hơn một bức vẽ tay người méo.
 - Báo ngắn: đã sửa điểm nào, xem ở tệp nào, còn gì cần chủ máy quyết.

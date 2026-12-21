@@ -465,6 +465,8 @@ function createBot({ groups, zaloBot, vps, weblogin, db, worker, allowed, profil
           // Không có khóa API tạo ảnh (Gemini/OpenAI): CLAUDE (hoặc AI đang dùng) tự VẼ bằng mã SVG/HTML rồi máy chụp thành ảnh — dùng thuê bao sẵn có, không tốn thêm tiền.
           // Hợp với poster, banner, infographic, sơ đồ, biểu đồ, logo đơn giản; KHÔNG vẽ được ảnh chụp/ảnh thật. Sửa: đưa lại mã hình vừa vẽ cho AI sửa theo lời nhắn.
           if (!(images && images.ready().length)) {
+            // AI đang làm việc gọi /anh (bot_command): KHÔNG tạo việc /ve mới — việc đó xếp hàng sau chính việc đang gọi → kẹt, tốn tiền chạy thừa.
+            if (msg._job) return 'Máy CHƯA có khóa tạo ảnh (Google Gemini / OpenAI) nên /anh không tạo được ảnh AI. Đừng gọi lại /anh. Làm tiếp NGAY trong việc này: vẽ hình bằng SVG ngay trong trang HTML theo design-guide mục 5b — chọn vật thể dễ vẽ đẹp (chai sản phẩm, giọt nước, bọt, lá, tia lấp lánh, hình khối cách điệu); KHÔNG vẽ tay người, khuôn mặt, động vật phức tạp bằng SVG (sẽ thô). Báo chủ máy: muốn ảnh minh hoạ như ảnh chụp thì thêm khóa Gemini miễn phí ở Cài đặt → AI.';
             const sm0 = /^(sua|chinh|edit)\s+/i.exec(noAcc(a)); if (sm0) a = a.slice(sm0[0].length).trim();
             const zm0 = /^(ngang|doc|vuong)\s+/i.exec(noAcc(a)); let frame = '';
             if (zm0) { frame = zm0[1].toLowerCase() === 'ngang' ? ' Khung ngang 16:9 (rộng 1200px, cao 675px).' : zm0[1].toLowerCase() === 'doc' ? ' Khung dọc 9:16 (rộng 1200px, cao 2133px).' : ' Khung vuông (1200x1200px).'; a = a.slice(zm0[0].length).trim(); }

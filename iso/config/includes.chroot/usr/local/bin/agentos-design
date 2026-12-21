@@ -1,0 +1,342 @@
+#!/usr/bin/env node
+'use strict';
+// agentos-design: công cụ THIẾT KẾ cho AI (tem nhãn, bao bì, poster, banner, ảnh quảng cáo).
+// Ý tưởng: dựng trang bằng HTML/SVG (chữ thật, vector) → xuất PDF in ấn / PNG màn hình bằng Chrome → tự kiểm tra (khổ, phông, độ phân giải, cắt ô phóng to để soát).
+//
+//   agentos-design huongdan                      in quy trình thiết kế (BẮT BUỘC đọc trước khi làm)
+//   agentos-design fonts                         liệt kê phông chữ đẹp có sẵn (có dấu tiếng Việt)
+//   agentos-design pdf <trang.html> [--out x.pdf] [--wait ms] [--no-check]
+//                                                xuất PDF đúng khổ @page (chữ vector, in cả màu nền) + PNG xem trước 300 dpi, rồi tự kiểm tra
+//   agentos-design png <trang.html> [--out x.png] [--scale 2] [--selector .page] [--wait ms]
+//                                                chụp PNG cho màn hình (theo phần tử .page nếu có, không thì cả trang)
+//   agentos-design kiemtra <tệp.pdf|png|jpg> [--size 75x112mm] [--bleed 2] [--dpi 300]
+//                                                báo khổ, phông nhúng, ảnh thiếu ppi, chữ trích ra; cắt 6 ô phóng to vào _kiemtra/ để MỞ XEM từng ô
+//   agentos-design mau <ảnh> [--n 8]             lấy bảng màu chủ đạo (mã HEX) của ảnh mẫu
+//   agentos-design vidu [thư mục]                chép các trang MẪU chuẩn (tem in 75×112 mm có tràn lề, bài Facebook 1080×1350) để sửa tiếp
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const cp = require('child_process');
+const { pathToFileURL } = require('url');
+
+const ROOT = process.env.AGENTOS_DIR || '/opt/agentos';
+const GUIDE = [path.join(ROOT, 'orchestrator/src/design-guide.md'), path.join(__dirname, '../../../../../orchestrator/src/design-guide.md')];
+const EXAMPLE_DIRS = [path.join(ROOT, "orchestrator/src/design-examples"), path.join(__dirname, "../../../../../orchestrator/src/design-examples")];
+const FONT_DIRS = [path.join(ROOT, 'orchestrator/src/design-fonts'), path.join(__dirname, '../../../../../orchestrator/src/design-fonts')];
+const TOOLS = process.env.AGENTOS_TOOLS_DIR || path.join(ROOT, 'tools');
+const CHROME = ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
+
+const argv = process.argv.slice(2);
+const cmd = argv[0];
+// Tham số: --ten giá-trị (cờ không có giá trị liệt kê trong FLAGS); còn lại là tham số vị trí
+const FLAGS = new Set(['no-check']);
+const opts = {}, pos = [];
+for (let i = 1; i < argv.length; i++) {
+  const a = argv[i];
+  if (a.startsWith('--')) { const k = a.slice(2); if (FLAGS.has(k) || i + 1 >= argv.length) opts[k] = true; else opts[k] = argv[++i]; }
+  else pos.push(a);
+}
+const opt = (name, def) => (opts[name] !== undefined && opts[name] !== true ? opts[name] : def);
+const flag = (name) => opts[name] !== undefined;
+const die = (m) => { console.error('Lỗi: ' + m); process.exit(1); };
+const run = (bin, args, o) => cp.spawnSync(bin, args, Object.assign({ encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }, o || {}));
+const have = (bin) => run('sh', ['-c', 'command -v ' + bin]).status === 0;
+const firstExisting = (list) => list.find((p) => { try { return fs.statSync(p).isFile() || fs.statSync(p).isDirectory(); } catch (e) { return false; } });
+const mm = (pt) => pt * 25.4 / 72;
+const r1 = (x) => Math.round(x * 10) / 10;
+
+// Phông chữ đi kèm: không cần cài vào hệ thống — dựng tệp fontconfig riêng trỏ thêm vào thư mục phông của AgentOS, truyền cho Chrome qua FONTCONFIG_FILE
+function fontEnv() {
+  const dir = firstExisting(FONT_DIRS);
+  const base = path.join(os.tmpdir(), 'agentos-design-' + (process.getuid ? process.getuid() : 'u'));
+  fs.mkdirSync(path.join(base, 'fc-cache'), { recursive: true });
+  const conf = path.join(base, 'fonts.conf');
+  const xml = '<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>\n' +
+    (dir ? '  <dir>' + dir + '</dir>\n' : '') + '  <cachedir>' + path.join(base, 'fc-cache') + '</cachedir>\n</fontconfig>\n';
+  try { if (fs.readFileSync(conf, 'utf8') !== xml) fs.writeFileSync(conf, xml); } catch (e) { fs.writeFileSync(conf, xml); }
+  return Object.assign({}, process.env, { FONTCONFIG_FILE: conf });
+}
+
+function loadPlaywright() {
+  try { return require(require.resolve('playwright-core', { paths: [TOOLS, path.join(TOOLS, 'node_modules'), '/opt/agentos/tools'] })); } catch (e) { die('không tìm thấy playwright-core trong ' + TOOLS); }
+}
+async function withPage(htmlFile, fn, scale) {
+  const exe = firstExisting(CHROME); if (!exe) die('máy chưa có Google Chrome/Chromium');
+  const { chromium } = loadPlaywright();
+  const env = fontEnv();
+  const userDir = fs.mkdtempSync(path.join(os.tmpdir(), 'agentos-design-chrome-'));
+  let ctx;
+  try {
+    const launch = (sandbox) => chromium.launchPersistentContext(userDir, { executablePath: exe, headless: true, env, chromiumSandbox: sandbox, args: ['--disable-gpu', '--font-render-hinting=none', '--allow-file-access-from-files'], viewport: { width: 1200, height: 900 }, deviceScaleFactor: scale || 1 });
+    try { ctx = await launch(true); } catch (e) { ctx = await launch(false); }
+    const page = ctx.pages()[0] || await ctx.newPage();
+    // Chỉ cho đọc tệp cục bộ: chặn mạng (trang thiết kế phải tự đủ, không phụ thuộc phông/ảnh trên mạng)
+    await page.route('**/*', (route) => (/^(file|data|blob|about):/.test(route.request().url()) ? route.continue() : route.abort()));
+    await page.goto(pathToFileURL(path.resolve(htmlFile)).href, { waitUntil: 'load', timeout: 30000 });
+    await page.evaluate(() => (document.fonts && document.fonts.ready ? document.fonts.ready.then(() => true) : true));
+    await page.waitForTimeout(Number(opt('wait', 600)));
+    return await fn(page);
+  } finally {
+    try { if (ctx) await ctx.close(); } catch (e) { /* bỏ qua */ }
+    fs.rmSync(userDir, { recursive: true, force: true });
+  }
+}
+
+// Phông nào trong trang KHÔNG có trên máy (Chrome âm thầm thay bằng phông khác → chữ xấu, sai dấu)
+async function missingFonts(page) {
+  return page.evaluate(() => {
+    const fams = new Set();
+    for (const el of document.querySelectorAll('body *')) {
+      if (!el.childNodes || ![...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
+      const first = getComputedStyle(el).fontFamily.split(',')[0].trim().replace(/^["']|["']$/g, '');
+      if (first) fams.add(first);
+    }
+    const generic = ['serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui'];
+    return [...fams].filter((f) => !generic.includes(f.toLowerCase()) && !document.fonts.check('16px "' + f + '"', 'Ấ'));
+  }).catch(() => []);
+}
+
+// Lỗi bố cục đo được từ trang: chữ CHỒNG lên chữ khác, chữ ra ngoài trang / sát mép cắt (safeMm tính từ mép trang)
+async function layoutIssues(page, safeMm) {
+  return page.evaluate((safeMm) => {
+    const pg = document.querySelector('.page') || document.body;
+    const P = pg.getBoundingClientRect(), safe = safeMm * 96 / 25.4;
+    const items = [];
+    const tw = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    let n;
+    while ((n = tw.nextNode())) {
+      const t = n.textContent.replace(/\s+/g, ' ').trim(); if (!t) continue;
+      const el = n.parentElement, cs = getComputedStyle(el);
+      if (cs.visibility === 'hidden' || cs.display === 'none' || Number(cs.opacity) === 0 || el.closest('svg')) continue;
+      const rg = document.createRange(); rg.selectNodeContents(n);
+      for (const b of rg.getClientRects()) if (b.width >= 1 && b.height >= 1) { const pad = b.height * 0.22; items.push({ el, t: t.slice(0, 40), l: b.left, t0: b.top + pad, r: b.right, b: b.bottom - pad }); }   // bỏ 22% trên/dưới: khung dòng cao hơn nét chữ thật (nhất là chữ Thái)
+    }
+    const overlaps = [], seen = new Set();
+    for (let i = 0; i < items.length; i++) for (let j = i + 1; j < items.length; j++) {
+      const a = items[i], c = items[j]; if (a.el === c.el) continue;
+      const ix = Math.min(a.r, c.r) - Math.max(a.l, c.l), iy = Math.min(a.b, c.b) - Math.max(a.t0, c.t0);
+      if (ix <= 0 || iy <= 0) continue;
+      const minA = Math.min((a.r - a.l) * (a.b - a.t0), (c.r - c.l) * (c.b - c.t0));
+      if (ix * iy < 0.2 * minA) continue;                                   // chạm nhẹ giữa hai dòng sát nhau thì bỏ qua
+      const k = a.t + '|' + c.t; if (seen.has(k)) continue; seen.add(k);
+      overlaps.push('"' + a.t + '" đè lên "' + c.t + '"');
+    }
+    const edges = [], seenE = new Set();
+    for (const a of items) {
+      const out = a.l < P.left - 0.5 || a.t0 < P.top - 0.5 || a.r > P.right + 0.5 || a.b > P.bottom + 0.5;
+      const near = !out && safe > 0 && (a.l < P.left + safe || a.t0 < P.top + safe || a.r > P.right - safe || a.b > P.bottom - safe);
+      if ((out || near) && !seenE.has(a.t)) { seenE.add(a.t); edges.push((out ? 'RA NGOÀI trang: ' : 'sát mép cắt (< ' + safeMm + ' mm): ') + '"' + a.t + '"'); }
+    }
+    // Chữ bị hình/khung khác (không phải chữ) CHE: điểm giữa dòng chữ mà phần tử trên cùng không phải chính nó hoặc cha/con của nó
+    const covered = [], seenC = new Set();
+    for (const a of items) {
+      const cx = (a.l + a.r) / 2, cy = (a.t0 + a.b) / 2;
+      if (cx < 0 || cy < 0 || cx > innerWidth || cy > innerHeight) continue;
+      const top = document.elementFromPoint(cx, cy);
+      if (!top || top === a.el || a.el.contains(top) || top.contains(a.el) || seenC.has(a.t)) continue;
+      seenC.add(a.t); covered.push('"' + a.t + '" bị che bởi khung/hình khác');
+    }
+    return { overlaps: overlaps.concat(covered).slice(0, 12), edges: edges.slice(0, 12) };
+  }, safeMm).catch(() => ({ overlaps: [], edges: [] }));
+}
+function printLayout(li) {
+  for (const x of li.overlaps) console.log('⚠️ CHỮ CHỒNG NHAU: ' + x);
+  for (const x of li.edges) console.log('⚠️ ' + x);
+  return li.overlaps.length + li.edges.length;
+}
+
+async function cmdPdf() {
+  const src = pos[0]; if (!src || !fs.existsSync(src)) die('cần tệp .html: agentos-design pdf <trang.html>');
+  const out = opt('out', src.replace(/\.html?$/i, '') + '.pdf');
+  let miss = [], li = { overlaps: [], edges: [] };
+  const safeMm = Number(opt('safe', (Number(opt('bleed', 2)) || 0) + 3));
+  await withPage(src, async (page) => {
+    miss = await missingFonts(page);
+    await page.emulateMedia({ media: 'print' });
+    const dims = await page.evaluate(() => { const el = document.querySelector('.page') || document.body; const r = el.getBoundingClientRect(); return { w: Math.ceil(r.right), h: Math.ceil(r.bottom) }; });
+    await page.setViewportSize({ width: Math.max(320, dims.w), height: Math.max(200, dims.h) });
+    li = await layoutIssues(page, safeMm);
+    await page.pdf({ path: out, printBackground: true, preferCSSPageSize: true, displayHeaderFooter: false, margin: { top: 0, right: 0, bottom: 0, left: 0 } });
+  });
+  console.log('Đã xuất PDF: ' + out);
+  if (miss.length) console.log('⚠️ Phông KHÔNG có trên máy (bị thay phông khác): ' + miss.join(', ') + ' — đổi sang phông trong `agentos-design fonts`.');
+  if (printLayout(li)) { console.log('→ Sửa bố cục trong HTML (cỡ chữ, vị trí, xuống dòng) rồi xuất lại.'); process.exitCode = 3; }
+  const png = out.replace(/\.pdf$/i, '') + '.png';
+  if (have('pdftoppm')) {
+    const r = run('pdftoppm', ['-r', '300', '-png', '-singlefile', out, png.replace(/\.png$/, '')]);
+    if (r.status === 0) console.log('Ảnh xem trước 300 dpi: ' + png);
+  }
+  if (!flag('no-check')) { console.log(''); await check(out); }
+}
+
+async function cmdPng() {
+  const src = pos[0]; if (!src || !fs.existsSync(src)) die('cần tệp .html: agentos-design png <trang.html>');
+  const out = opt('out', src.replace(/\.html?$/i, '') + '.png');
+  const scale = Math.max(1, Math.min(4, Number(opt('scale', 2)) || 2));
+  const sel = opt('selector', '.page');
+  let miss = [], size = null, li = { overlaps: [], edges: [] };
+  await withPage(src, async (page) => {
+    miss = await missingFonts(page);
+    const box = await page.evaluate((s) => { const el = document.querySelector(s); if (!el) return null; const r = el.getBoundingClientRect(); return { w: Math.ceil(r.width), h: Math.ceil(r.height) }; }, sel);
+    const w = box ? box.w : await page.evaluate(() => document.documentElement.scrollWidth);
+    await page.setViewportSize({ width: Math.max(320, w), height: box ? Math.max(200, box.h) : 900 });
+    await page.waitForTimeout(200);
+    li = await layoutIssues(page, Number(opt('safe', 0)));
+    if (box) { await page.locator(sel).first().screenshot({ path: out, type: 'png' }); size = [box.w * scale, box.h * scale]; }
+    else await page.screenshot({ path: out, type: 'png', fullPage: true });
+  }, scale);
+  console.log('Đã xuất PNG: ' + out + (size ? ' (' + size[0] + '×' + size[1] + ' px)' : ''));
+  if (miss.length) console.log('⚠️ Phông KHÔNG có trên máy (bị thay phông khác): ' + miss.join(', ') + ' — đổi sang phông trong `agentos-design fonts`.');
+  if (printLayout(li)) { console.log('→ Sửa bố cục trong HTML (cỡ chữ, vị trí, xuống dòng) rồi xuất lại.'); process.exitCode = 3; }
+  if (!flag('no-check')) { console.log(''); await check(out); }
+}
+
+function parseSize(s) {
+  const m = /^(\d+(?:[.,]\d+)?)\s*[x×*]\s*(\d+(?:[.,]\d+)?)\s*(mm|cm|px)?$/i.exec(String(s || '').trim());
+  if (!m) return null;
+  const k = (m[3] || 'mm').toLowerCase() === 'cm' ? 10 : 1;
+  return { w: parseFloat(m[1].replace(',', '.')) * k, h: parseFloat(m[2].replace(',', '.')) * k, unit: (m[3] || 'mm').toLowerCase() === 'px' ? 'px' : 'mm' };
+}
+
+// Cắt ảnh thành lưới 2×3 ô (chồng mép 8%) để AI mở xem phóng to — lỗi nhỏ (lem, sai dấu) không thấy được trên ảnh thu nhỏ
+function tiles(png, outDir, cols, rows) {
+  const id = run('identify', ['-format', '%w %h', png]);
+  if (id.status !== 0) return [];
+  const [W, H] = id.stdout.trim().split(/\s+/).map(Number);
+  const tw = Math.ceil(W / cols), th = Math.ceil(H / rows), ox = Math.round(tw * 0.08), oy = Math.round(th * 0.08);
+  const list = [];
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    const x = Math.max(0, c * tw - ox), y = Math.max(0, r * th - oy), w = Math.min(W - x, tw + 2 * ox), h = Math.min(H - y, th + 2 * oy);
+    const f = path.join(outDir, 'o-' + (r + 1) + '-' + (c + 1) + '.png');
+    const rr = run('convert', [png, '-crop', w + 'x' + h + '+' + x + '+' + y, '+repage', '-resize', '1400x1400>', f]);
+    if (rr.status === 0) list.push(f);
+  }
+  return list;
+}
+
+async function check(file) {
+  if (!file || !fs.existsSync(file)) die('cần tệp: agentos-design kiemtra <tệp.pdf|png|jpg>');
+  const ext = path.extname(file).toLowerCase();
+  const want = parseSize(opt('size'));
+  const bleed = Number(opt('bleed', 2)) || 0;
+  const dpiMin = Number(opt('dpi', 300)) || 300;
+  const warn = [], info = [];
+  const outDir = path.join(path.dirname(path.resolve(file)), '_kiemtra', path.basename(file).replace(/\.[^.]+$/, ''));
+  fs.rmSync(outDir, { recursive: true, force: true }); fs.mkdirSync(outDir, { recursive: true });
+  let raster = file;
+  if (ext === '.pdf') {
+    const pi = run('pdfinfo', [file]).stdout || '';
+    const pages = Number((/Pages:\s+(\d+)/.exec(pi) || [])[1] || 1);
+    const ps = /Page size:\s+([\d.]+) x ([\d.]+) pts/.exec(pi);
+    if (ps) {
+      const w = mm(Number(ps[1])), h = mm(Number(ps[2]));
+      info.push('Khổ trang: ' + r1(w) + ' × ' + r1(h) + ' mm, ' + pages + ' trang');
+      if (want && want.unit === 'mm') {
+        const ok = (a, b) => Math.abs(a - b) <= 0.6;
+        if (ok(w, want.w) && ok(h, want.h)) { info.push('Đúng khổ thành phẩm ' + want.w + '×' + want.h + ' mm (KHÔNG có tràn lề).'); if (bleed) warn.push('Chưa có tràn lề ' + bleed + ' mm: nếu in cắt bế, đặt @page ' + (want.w + 2 * bleed) + 'mm ' + (want.h + 2 * bleed) + 'mm và kéo nền ra tới mép.'); }
+        else if (ok(w, want.w + 2 * bleed) && ok(h, want.h + 2 * bleed)) info.push('Đúng khổ ' + want.w + '×' + want.h + ' mm + tràn lề ' + bleed + ' mm mỗi cạnh.');
+        else warn.push('SAI KHỔ: cần ' + want.w + '×' + want.h + ' mm (hoặc ' + (want.w + 2 * bleed) + '×' + (want.h + 2 * bleed) + ' mm có tràn lề), tệp đang ' + r1(w) + '×' + r1(h) + ' mm.');
+      }
+      if (pages > 1) warn.push('PDF có ' + pages + ' trang — kiểm xem có trang thừa (nội dung tràn sang trang 2) không.');
+    }
+    const pf = run('pdffonts', [file]).stdout || '';
+    const rows = pf.split('\n').slice(2).filter((l) => l.trim());
+    const fonts = rows.map((l) => l.trim().split(/\s+/)[0].replace(/^[A-Z]{6}\+/, ''));
+    const notEmb = rows.filter((l) => { const t = l.trim().split(/\s+/); return t.length >= 6 && t[t.length - 5] === 'no'; });   // cột cuối: emb sub uni object ID
+    if (fonts.length) info.push('Phông trong PDF: ' + [...new Set(fonts)].join(', '));
+    else warn.push('PDF không có chữ vector nào — có thể toàn bộ là ẢNH (chữ sẽ mờ khi in). Dựng chữ bằng HTML.');
+    if (notEmb.length) warn.push('Có phông CHƯA nhúng vào PDF: ' + notEmb.map((l) => l.trim().split(/\s+/)[0]).join(', '));
+    const pim = (run('pdfimages', ['-list', file]).stdout || '').split('\n').slice(2).filter((l) => l.trim());
+    for (const l of pim) {
+      const c = l.trim().split(/\s+/);   // page num type width height color comp bpc enc interp object ID x-ppi y-ppi size ratio
+      const typ = c[2], w = Number(c[3]), h = Number(c[4]), xp = Number(c[12]), yp = Number(c[13]);
+      if (typ !== 'image' || !(xp > 0)) continue;
+      const ppi = Math.min(xp, yp);
+      const line = 'Ảnh ' + w + '×' + h + ' px ở trang ' + c[0] + ': ' + ppi + ' ppi';
+      if (ppi < 250) warn.push(line + ' — THIẾU độ nét để in (cần ≥ 300, tối thiểu 250). Dùng ảnh lớn hơn, thu nhỏ khung ảnh, hoặc thay bằng hình SVG.');
+      else info.push(line);
+    }
+    const txt = (run('pdftotext', ['-layout', file, '-']).stdout || '').replace(/\f/g, '').trim();
+    if (txt) fs.writeFileSync(path.join(outDir, 'chu.txt'), txt + '\n');
+    raster = path.join(outDir, 'toan-trang.png');
+    run('pdftoppm', ['-r', String(Math.max(300, dpiMin)), '-png', '-singlefile', '-f', '1', '-l', '1', file, raster.replace(/\.png$/, '')]);
+    if (txt) { console.log('— CHỮ TRÍCH TỪ PDF (soát chính tả, dấu từng chữ; lưu ở ' + path.join(outDir, 'chu.txt') + '):'); console.log(txt.split('\n').map((l) => '  ' + l.replace(/\s+$/, '')).filter((l) => l.trim()).join('\n')); console.log(''); }
+  } else if (['.png', '.jpg', '.jpeg', '.webp'].includes(ext)) {
+    const id = run('identify', ['-format', '%w %h %[resolution.x] %[units]', file + '[0]']);
+    if (id.status !== 0) die('không đọc được ảnh');
+    const [W, H] = id.stdout.trim().split(/\s+/).map(Number);
+    info.push('Ảnh: ' + W + ' × ' + H + ' px');
+    if (want && want.unit === 'mm') {
+      const ppi = Math.min(W / (want.w / 25.4), H / (want.h / 25.4));
+      const ratioA = W / H, ratioB = want.w / want.h;
+      if (Math.abs(ratioA - ratioB) / ratioB > 0.02) warn.push('Tỉ lệ ảnh (' + r1(ratioA * 100) / 100 + ') khác tỉ lệ khổ in ' + want.w + '×' + want.h + ' mm (' + r1(ratioB * 100) / 100 + ').');
+      if (ppi < 250) warn.push('In ' + want.w + '×' + want.h + ' mm chỉ đạt ' + Math.round(ppi) + ' ppi — SẼ MỜ. Cần ≥ ' + Math.ceil(want.w / 25.4 * 300) + '×' + Math.ceil(want.h / 25.4 * 300) + ' px. Bản in nên xuất PDF từ HTML (`agentos-design pdf`).');
+      else info.push('In ' + want.w + '×' + want.h + ' mm đạt ' + Math.round(ppi) + ' ppi.');
+    } else if (want && want.unit === 'px') {
+      if (W !== want.w * 2 && W !== want.w || Math.abs(W / H - want.w / want.h) > 0.01) warn.push('Cần ' + want.w + '×' + want.h + ' px (hoặc gấp đôi), ảnh đang ' + W + '×' + H + '.');
+      else info.push('Đúng kích thước ' + want.w + '×' + want.h + (W === want.w * 2 ? ' (bản ×2)' : '') + '.');
+    }
+    if (ext === '.png') fs.copyFileSync(file, path.join(outDir, 'toan-trang.png'));
+    else run('convert', [file + '[0]', path.join(outDir, 'toan-trang.png')]);
+    raster = path.join(outDir, 'toan-trang.png');
+    info.push('Ảnh PNG/JPG không kiểm được chính tả tự động — đọc kỹ chữ trong từng ô.');
+  } else die('chỉ kiểm tra .pdf .png .jpg .webp');
+
+  let list = [];
+  if (fs.existsSync(raster)) {
+    run('convert', [raster, '-resize', '1000x1000>', path.join(outDir, 'xem-nhanh.png')]);
+    list = tiles(raster, outDir, 2, 3);
+  }
+  for (const l of info) console.log('✓ ' + l);
+  for (const l of warn) console.log('⚠️ ' + l);
+  if (!warn.length) console.log('✓ Không thấy lỗi kỹ thuật (khổ/phông/độ nét).');
+  console.log('');
+  console.log('BẮT BUỘC: mở xem TỪNG ô phóng to dưới đây (không chỉ ảnh thu nhỏ), soát chính tả & dấu, chữ bị cắt/đè, viền lem, vết chữ cũ, mảng màu bẩn, ảnh vỡ hạt:');
+  for (const f of list) console.log('  ' + f);
+  console.log('  (toàn trang thu nhỏ: ' + path.join(outDir, 'xem-nhanh.png') + ')');
+  return warn.length;
+}
+
+function cmdFonts() {
+  const env = fontEnv();
+  const r = run('fc-list', [':', 'family', 'lang'], { env });
+  const all = [...new Set((r.stdout || '').split('\n').map((l) => l.split(':')[0].split(',')[0].trim()).filter(Boolean))].sort();
+  const dir = firstExisting(FONT_DIRS);
+  const own = dir ? [...new Set(fs.readdirSync(dir).filter((f) => /\.ttf$/i.test(f)).map((f) => f.replace(/(-VF)?\.ttf$/i, '').replace(/-(Regular|Medium|SemiBold|Bold|ExtraBold|Black|Italic|BoldItalic)$/, '').replace(/([a-z])([A-Z0-9])/g, '$1 $2')))] : [];
+  console.log('PHÔNG THIẾT KẾ ĐI KÈM AGENTOS (đủ dấu tiếng Việt, dùng tự do — giấy phép OFL):');
+  const note = { 'Be Vietnam Pro': 'mặc định cho tiếng Việt, 400–900', Montserrat: 'tiêu đề, con số, 100–900', Oswald: 'tiêu đề hẹp/cao, giá tiền', Nunito: 'tròn mềm, mẹ bé, gia dụng', 'Baloo 2': 'tròn đậm, vui, đồ ăn/trẻ em', 'Playfair Display': 'sang trọng, mỹ phẩm, thiệp', Lora: 'có chân, đọc dễ, sang', 'Dancing Script': 'chữ viết tay, điểm nhấn ngắn' };
+  for (const f of own) console.log('  ' + f + (note[f] ? ' — ' + note[f] : ''));
+  const useful = all.filter((f) => /^(Noto Sans|Noto Serif|Lato|DejaVu Sans|Liberation Sans|Carlito|Caladea|Roboto|Open Sans|Noto Sans Thai|Noto Sans CJK|Droid Sans Fallback)/.test(f) && !/(Mono|Math|Old|Looped)/.test(f) && f.split(' ').length <= 4);
+  console.log('PHÔNG HỆ THỐNG khác (dự phòng): ' + useful.filter((f) => /^(Noto Sans|Noto Serif|Lato|DejaVu Sans|Liberation Sans|Noto Sans Thai|Noto Sans CJK|Droid Sans Fallback)$/.test(f) || /Thai|CJK/.test(f)).join(', '));
+  console.log('Dùng trong CSS: font-family: \'Be Vietnam Pro\', sans-serif; (đậm nhạt bằng font-weight). Tiếng Thái: \'Noto Sans Thai\'.');
+}
+
+function cmdMau() {
+  const img = pos[0]; if (!img || !fs.existsSync(img)) die('cần ảnh: agentos-design mau <ảnh>');
+  const n = Math.max(2, Math.min(16, Number(opt('n', 8)) || 8));
+  const r = run('convert', [img + '[0]', '-resize', '300x300>', '-alpha', 'off', '+dither', '-colors', String(n), '-format', '%c', 'histogram:info:-']);
+  if (r.status !== 0) die('không đọc được ảnh');
+  const rows = r.stdout.split('\n').map((l) => /^\s*(\d+):.*?(#[0-9A-Fa-f]{6})/.exec(l)).filter(Boolean).map((m) => ({ n: Number(m[1]), hex: m[2].toUpperCase() })).sort((a, b) => b.n - a.n);
+  const tot = rows.reduce((s, x) => s + x.n, 0) || 1;
+  console.log('Bảng màu chủ đạo (nhiều → ít):');
+  for (const x of rows) console.log('  ' + x.hex + '  ' + Math.round(x.n * 100 / tot) + '%');
+}
+
+(async () => {
+  try {
+    if (cmd === 'huongdan' || cmd === 'guide') { const g = firstExisting(GUIDE); if (!g) die('không thấy tệp hướng dẫn'); process.stdout.write(fs.readFileSync(g, 'utf8')); return; }
+    if (cmd === 'fonts') return cmdFonts();
+    if (cmd === 'pdf') return await cmdPdf();
+    if (cmd === 'png') return await cmdPng();
+    if (cmd === 'kiemtra' || cmd === 'check') { const w = await check(pos[0]); process.exitCode = w ? 3 : 0; return; }
+    if (cmd === 'mau' || cmd === 'colors') return cmdMau();
+    if (cmd === 'vidu' || cmd === 'examples') {
+      const src = firstExisting(EXAMPLE_DIRS); if (!src) die('không thấy thư mục mẫu');
+      const dst = path.resolve(pos[0] || '.'); fs.mkdirSync(dst, { recursive: true });
+      for (const f of fs.readdirSync(src)) { const to = path.join(dst, 'mau-' + f); if (!fs.existsSync(to)) fs.copyFileSync(src + '/' + f, to); console.log('Đã chép: ' + to); }
+      console.log('Mở tệp mẫu, đổi kích thước/nội dung/màu theo đề bài, lưu thành tên mới (…-v01.html) rồi xuất bằng agentos-design pdf|png.');
+      return;
+    }
+    console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter((l) => l.startsWith('//')).slice(0, 18).map((l) => l.slice(3)).join('\n'));
+  } catch (e) { die(e && e.message ? e.message : String(e)); }
+})();

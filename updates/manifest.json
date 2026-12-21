@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.76",
-  "file": "agentos-update-2026.11.29.76.tar.gz",
-  "size": 2398869,
-  "sha256": "26a4ad9fe69bdc4ddae3fff457653819eeae1776cf5e1608b55d737a5cb916fb",
+  "version": "2026.11.29.77",
+  "file": "agentos-update-2026.11.29.77.tar.gz",
+  "size": 2401078,
+  "sha256": "c4fb41b52d4cff15dad4b8b8af9901f51b6e2716576de0b78bbe49f10061c6a5",
   "date": "2026-12-21",
-  "notes": "Bot không còn dừng hẳn khi mất mạng: lúc khởi động chờ Telegram và thử lại (giãn dần tới 5 phút) thay vì thoát; thêm bộ tự hồi sinh mỗi 10 phút cho bot systemd đã bỏ cuộc"
+  "notes": "Tạo ảnh Google: tự chọn mô hình ảnh Nano Banana tốt nhất khóa dùng được, ảnh 2K, khung 3:4/4:5/2:3/4:3/3:2, hết hạn mức tự đổi mô hình; ảnh /anh lưu lại để bot ghép vào thiết kế"
 }

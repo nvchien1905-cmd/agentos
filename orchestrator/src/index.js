@@ -371,7 +371,12 @@ async function main() {
       const r = await botRef.handle({ from: { id: uid }, chat: { id: uid, type: 'private' }, text, message_id: 0, _job: job, _ownerJob: ownerJob(job) && db.kvGet('ojob:' + job.id) === '1' });
       let files = 0;
       if (r && typeof r === 'object' && Array.isArray(r.files)) for (const f of r.files) { try { await tg.sendFile(chatId, f); files++; } catch (e) { log('gửi tệp của lệnh lỗi: ' + e.message); } }
-      return { text: r == null ? '(lệnh đã nhận, không có chữ trả về)' : typeof r === 'string' ? r : r.text ? r.text : JSON.stringify(r).slice(0, 600), files };
+      // Ảnh/tệp lệnh tạo ra (VD /anh) nằm ở thư mục dữ liệu AI không đọc được → chép một bản vào thư mục kết quả của cuộc trò chuyện (tên bắt đầu bằng "." để hộp thư ra không gửi lại),
+      // báo đường dẫn để AI dùng tiếp (ghép vào trang thiết kế HTML, sửa tiếp...).
+      const copies = [];
+      if (r && typeof r === 'object' && Array.isArray(r.files)) for (const f of r.files) { try { const to = path.join(convOutDir(job), '.' + path.basename(f.path)); fs.copyFileSync(f.path, to); copies.push(to); } catch (e) { /* bỏ qua */ } }
+      const t0 = r == null ? '(lệnh đã nhận, không có chữ trả về)' : typeof r === 'string' ? r : r.text ? r.text : JSON.stringify(r).slice(0, 600);
+      return { text: t0 + (copies.length ? '\nTệp đã lưu để em dùng tiếp (ảnh minh hoạ cho trang HTML: chép vào cùng thư mục trang rồi gọi bằng tên): ' + copies.join(', ') : ''), files };
     },
   };
   const gate = createGate({ db, approvals, journal, sub: subGate, perms: createProjectPerms({ projects, sandboxOn: () => sandbox.enabled, isAdmin }), workdir: cfg.workdir, log, extraDirs: [cfg.oneDriveDir], kiotviet: kvForAi, autoAllow: (job, tool, input) => chungtuAllow(job, tool, input) || eventBrowse(job, tool, input) || (fbAllow.fn ? fbAllow.fn(job, tool, input) : false) || (zaloRef.v ? zaloRef.v.allowInteract(job, tool, input) : false), dirsFor: (job) => { if (!job.project) return null; const p = projects.get(job.project); return p ? [p.dir] : null; }, cmd: botCmd, noAsk: (job) => jobFull(job) });

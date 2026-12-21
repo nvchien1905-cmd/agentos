@@ -197,10 +197,12 @@ test('ảnh: Gemini — gọi đúng địa chỉ/tiêu đề khóa/nội dung, 
   const I = images.createImages({ keys: { gemini: 'KEY-G' }, dir, fetch: okFetch(log, { candidates: [{ content: { parts: [{ text: 'ok' }, { inlineData: { mimeType: 'image/png', data: PNG } }] } }] }), now: () => 99 });
   const r = await I.generate({ prompt: 'poster khuyến mại', size: 'ngang' });
   assert.ok(r.ok, JSON.stringify(r)); assert.equal(r.provider, 'gemini'); assert.ok(fs.statSync(r.file).size > 300); assert.match(r.file, /anh-99-gemini\.png$/);
-  assert.match(log[0].url, /models\/gemini-2\.5-flash-image:generateContent$/); assert.equal(log[0].init.headers['x-goog-api-key'], 'KEY-G');
-  const body = JSON.parse(log[0].init.body); assert.match(body.contents[0].parts[0].text, /poster khuyến mại[\s\S]*16:9/); assert.ok(!JSON.stringify(log[0].url).includes('KEY-G'));
+  const gen = log.filter((x) => /:generateContent$/.test(x.url));                                  // trước đó: hỏi danh sách mô hình (GET /models) để tự chọn mô hình ảnh tốt nhất
+  assert.match(gen[0].url, /models\/gemini-nano-banana-3:generateContent$/); assert.equal(gen[0].init.headers['x-goog-api-key'], 'KEY-G');
+  const body = JSON.parse(gen[0].init.body); assert.match(body.contents[0].parts[0].text, /^poster khuyến mại$/); assert.deepEqual(body.generationConfig.imageConfig, { aspectRatio: '16:9', imageSize: '2K' });
+  assert.ok(!log.some((x) => String(x.url).includes('KEY-G')));
   const e = await I.generate({ prompt: 'đổi nền sang màu xanh', editOf: r.file });
-  assert.ok(e.ok && e.edited); const b2 = JSON.parse(log[1].init.body); assert.equal(b2.contents[0].parts[1].inline_data.mime_type, 'image/png'); assert.ok(b2.contents[0].parts[1].inline_data.data.length > 100);
+  assert.ok(e.ok && e.edited); const b2 = JSON.parse(log.filter((x) => /:generateContent$/.test(x.url))[1].init.body); assert.equal(b2.contents[0].parts[1].inline_data.mime_type, 'image/png'); assert.ok(b2.contents[0].parts[1].inline_data.data.length > 100);
 });
 
 test('ảnh: OpenAI — dùng khóa Codex, kích thước đúng; sửa ảnh chỉ khi có Gemini; lỗi được dịch dễ hiểu', async () => {
@@ -409,8 +411,11 @@ dbTest('Telegram: /anh tạo ảnh, nhớ ảnh vừa tạo để /anh sua; gi�
   assert.match(await say('/anh'), /Cách dùng/);
   assert.match(await say('/anh sua đổi màu'), /Chưa có ảnh nào/);
   let r = await say('/anh ngang poster khuyến mại 20/10');
-  assert.equal(r.files.length, 1); assert.equal(r.files[0].kind, 'photo'); assert.match(JSON.parse(log[0].init.body).contents[0].parts[0].text, /^poster khuyến mại 20\/10[\s\S]*16:9/);
-  r = await say('/anh sửa đổi nền sang xanh'); assert.ok(r.files, JSON.stringify(r)); assert.equal(JSON.parse(log[1].init.body).contents[0].parts.length, 2);
+  const gens = () => log.filter((x) => /:generateContent$/.test(x.url)).map((x) => JSON.parse(x.init.body));
+  assert.equal(r.files.length, 1); assert.equal(r.files[0].kind, 'photo'); assert.match(gens()[0].contents[0].parts[0].text, /^poster khuyến mại 20\/10$/); assert.equal(gens()[0].generationConfig.imageConfig.aspectRatio, '16:9');
+  r = await say('/anh sửa đổi nền sang xanh'); assert.ok(r.files, JSON.stringify(r)); assert.equal(gens()[1].contents[0].parts.length, 2);
+  r = await say('/anh 3:4 chai nước lau kính'); assert.ok(r.files, JSON.stringify(r)); assert.equal(gens()[2].generationConfig.imageConfig.aspectRatio, '3:4');
+  assert.match(await say('/anh 7:5 abc'), /chưa hỗ trợ/);
   db.kvSet('imgday:111:' + new Date(Date.now() + 7 * 3600 * 1000).toISOString().slice(0, 10), '30'); assert.match(await say('/anh thêm một ảnh nữa'), /30 ảnh/);
   assert.match(await mk({ images: imgs, isAdmin: () => false }).handle({ from: { id: 111 }, chat: { id: 111, type: 'private' }, text: '/anh abc' }), /chỉ dành cho quản trị viên/);      // tạo ảnh tốn tiền API: chỉ chủ máy
   assert.match(await mk({ images: imgs, isAdmin: () => false }).handle({ from: { id: 111 }, chat: { id: 111, type: 'private' }, text: '/anh abc' }), /chỉ dành cho quản trị viên/);

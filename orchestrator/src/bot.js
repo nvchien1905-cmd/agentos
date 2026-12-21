@@ -461,7 +461,7 @@ function createBot({ groups, zaloBot, vps, weblogin, db, worker, allowed, profil
         case 'anh': {                                       // tạo ảnh bằng API (Gemini/OpenAI); /anh sua <chỉnh gì> sửa ảnh vừa tạo
           if (!isAdmin(uid)) return 'Lệnh /anh chỉ dành cho quản trị viên.';
           let a = String(cmd[3] || '').trim();
-          if (!a) return 'Cách dùng: /anh <mô tả ảnh> (thêm ngang hoặc doc ở đầu để đổi khung: /anh ngang poster khuyến mại) · /anh sua <chỉnh gì> (sửa ảnh vừa tạo, cần khóa Gemini). Chưa có khóa API: dùng /ve để AI vẽ bằng mã.';
+          if (!a) return 'Cách dùng: /anh <mô tả ảnh> (thêm khung ở đầu: ngang, doc, 3:4, 4:5, 2:3, 4:3, 3:2 — VD /anh 3:4 chai nước lau kính trên nền trắng) · /anh sua <chỉnh gì> (sửa ảnh vừa tạo, cần khóa Gemini). Chưa có khóa API: dùng /ve để AI vẽ bằng mã.';
           // Không có khóa API tạo ảnh (Gemini/OpenAI): CLAUDE (hoặc AI đang dùng) tự VẼ bằng mã SVG/HTML rồi máy chụp thành ảnh — dùng thuê bao sẵn có, không tốn thêm tiền.
           // Hợp với poster, banner, infographic, sơ đồ, biểu đồ, logo đơn giản; KHÔNG vẽ được ảnh chụp/ảnh thật. Sửa: đưa lại mã hình vừa vẽ cho AI sửa theo lời nhắn.
           if (!(images && images.ready().length)) {
@@ -484,12 +484,16 @@ function createBot({ groups, zaloBot, vps, weblogin, db, worker, allowed, profil
           let editOf = null, size = 'vuong';
           const sm = /^(sua|chinh|edit)\s+/i.exec(noAcc(a));
           if (sm) { editOf = db.kvGet('lastimg:' + chatId); if (!editOf) return 'Chưa có ảnh nào để sửa. Tạo ảnh trước bằng /anh <mô tả>.'; a = a.slice(sm[0].length).trim(); }
-          const zm = /^(ngang|doc|vuong)\s+/i.exec(noAcc(a));
-          if (zm) { size = zm[1].toLowerCase(); a = a.slice(zm[0].length).trim(); }
+          const zm = /^(ngang|doc|vuong|doc34|doc45|doc23|ngang43|ngang32|\d{1,2}:\d{1,2})\s+/i.exec(noAcc(a));
+          if (zm) {
+            const k = zm[1].toLowerCase(), R = require('./images').RATIO_TO_SIZE;
+            if (/:/.test(k) && !R[k]) return 'Khung ' + k + ' chưa hỗ trợ. Dùng: ' + Object.keys(R).join(', ') + '.';
+            size = /:/.test(k) ? R[k] : k; a = a.slice(zm[0].length).trim();
+          }
           return images.generate({ prompt: a, size, editOf }).then((r) => {
             if (!r.ok) return '⚠️ ' + r.error;
             db.kvSet(ck, used + 1); db.kvSet('lastimg:' + chatId, r.file);
-            return { text: '🎨 Ảnh ' + (r.edited ? '(đã sửa) ' : '') + 'bằng ' + r.provider + '. Gõ /anh sua <chỉnh gì> để chỉnh tiếp.', files: [{ path: r.file, name: require('path').basename(r.file), kind: 'photo' }] };
+            return { text: '🎨 Ảnh ' + (r.edited ? '(đã sửa) ' : '') + 'bằng ' + r.provider + (r.model ? ' (' + r.model + ')' : '') + '. Gõ /anh sua <chỉnh gì> để chỉnh tiếp.', files: [{ path: r.file, name: require('path').basename(r.file), kind: 'photo' }] };
           });
         }
         case 'viec': {

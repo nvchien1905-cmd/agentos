@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.77",
-  "file": "agentos-update-2026.11.29.77.tar.gz",
-  "size": 2401078,
-  "sha256": "c4fb41b52d4cff15dad4b8b8af9901f51b6e2716576de0b78bbe49f10061c6a5",
+  "version": "2026.11.29.78",
+  "file": "agentos-update-2026.11.29.78.tar.gz",
+  "size": 2403824,
+  "sha256": "0cfc0fc4fe16efa3b88e1bd4242e337fd6b9ec62ba451f7f6aa4eac8e2beb078",
   "date": "2026-12-21",
-  "notes": "Tạo ảnh Google: tự chọn mô hình ảnh Nano Banana tốt nhất khóa dùng được, ảnh 2K, khung 3:4/4:5/2:3/4:3/3:2, hết hạn mức tự đổi mô hình; ảnh /anh lưu lại để bot ghép vào thiết kế"
+  "notes": "Thiết kế XỊN hơn: quy trình dạy nền nhiều lớp, ánh sáng, vẽ vật có khối, chữ tiêu đề có chất; bot tự chấm điểm và sửa ít nhất 2 vòng trước khi gửi; mẫu tem mới đẹp hơn"
 }

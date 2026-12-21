@@ -64,6 +64,20 @@ Tối đa 2 họ phông + 1 phông điểm nhấn trong một thiết kế.
 - **Song ngữ**: ngôn ngữ chính to hơn, ngôn ngữ phụ khoảng 60–70% cỡ chữ, đặt ngay dưới, màu nhạt hơn một bậc. Không để ngôn ngữ phụ chồng lên hình.
 - Học bố cục từ bao bì thật trên thị trường cùng loại sản phẩm (tìm ảnh trên mạng nếu cần) để thiết kế không bị nghiệp dư.
 
+## 5b. Làm cho XỊN (không thô, không nghiệp dư)
+Thiết kế thô thường do: màu phẳng một lớp, hình vẽ đơn giản như clip-art, chữ to đều nhau, thiếu chiều sâu. Khắc phục:
+- **Chiều sâu nhiều lớp**: nền = dải màu (linear/radial-gradient) + mảng sáng mờ (radial-gradient trắng 20–40% ở góc chiếu sáng) + hoạ tiết rất nhẹ (SVG `feTurbulence` opacity 3–6% hoặc chấm/sóng lặp). Không để nền một màu đặc.
+- **Ánh sáng thống nhất**: chọn MỘT hướng sáng (VD trên-trái). Mọi bóng đổ ngược hướng đó; khối có điểm sáng (highlight) phía nguồn sáng. Bóng mềm nhiều lớp: `box-shadow: 0 2px 4px rgba(0,0,0,.08), 0 12px 32px rgba(0,0,0,.12)`; bóng tiếp đất dưới vật = ellipse mờ (`filter: blur()`).
+- **Vẽ vật bằng SVG cho thật**: chai/lọ = thân dùng linearGradient ngang 5–7 điểm dừng (tối mép → sáng giữa → dải phản chiếu trắng hẹp → tối mép) để ra khối trụ; nhựa/kính trong suốt = fill opacity 0.25–0.5 + viền sáng 1px + dải phản chiếu; chất lỏng = gradient đậm hơn ở đáy; giọt nước = radial-gradient + chấm sáng nhỏ lệch tâm; lá = path cong + gân lá + gradient 2 tông xanh. Vẽ chi tiết (nắp, vòi xịt, nhãn) bằng nhiều path, không dùng hình chữ nhật thô.
+- **Chữ tiêu đề có chất**: gradient trong chữ (`background-clip:text`), viền trắng (`-webkit-text-stroke` + `paint-order: stroke fill`), bóng 2 lớp (bóng cứng lệch 1–2px màu đậm + bóng mềm), giãn chữ hợp lý (`letter-spacing` âm cho chữ đậm lớn). Phân cấp rõ: tiêu đề ≥ 3 lần cỡ thân chữ.
+- **Bảng màu tinh**: 1 màu chủ đạo + các sắc độ của nó (đậm/nhạt), 1 màu nhấn tương phản dùng ÍT (≤10% diện tích). Tránh màu "mặc định" (#0000ff, #00ff00, đỏ tươi thuần); dùng màu đã pha (VD xanh #0B4FB0, #1C7BE0, #E8F4FF; xanh lá #2E9B3A → #65C247).
+- **Chi tiết hoàn thiện**: biểu tượng cùng một bộ (cùng nét, cùng góc bo), góc bo đồng nhất, khoảng cách theo bội số 4px/1mm, căn hàng chính xác, nhãn/huy hiệu (badge "MỚI", "-30%") có bóng và viền.
+- **Học mẫu thật**: trước khi vẽ, tìm 3–5 bao bì/poster cùng loại của thương hiệu lớn trên mạng (chỉ để học bố cục, màu, cách phân cấp chữ — không sao chép). Ghi ra 3 điều sẽ học theo.
+
+## 5c. VÒNG TỰ CHẤM ĐIỂM (bắt buộc, ít nhất 2 vòng)
+Sau mỗi lần xuất, mở ảnh xem trước và tự chấm thang 10 theo 6 tiêu chí: (1) bố cục & phân cấp, (2) màu & ánh sáng, (3) chữ (phông, cỡ, dấu, chính tả), (4) độ hoàn thiện chi tiết, (5) đúng đề bài/thông tin bắt buộc, (6) cảm giác "hàng hiệu" so với bao bì thật trên kệ siêu thị.
+Ghi điểm từng tiêu chí + 3 điểm yếu nhất, sửa đúng 3 điểm đó, xuất lại. Chỉ gửi khi mọi tiêu chí ≥ 8 và `agentos-design` không còn cảnh báo. Nếu sau 4 vòng vẫn dưới 8 ở tiêu chí nào thì gửi kèm lời nói thật: còn yếu ở đâu và cần gì (VD ảnh sản phẩm thật, khóa Google để tạo ảnh chụp).
+
 ## 6. Xuất tệp
 - `agentos-design pdf ten-v01.html` → `ten-v01.pdf` (chữ vector, đúng khổ `@page`) + `ten-v01.png` xem trước 300 dpi, rồi TỰ KIỂM TRA (mục 7). Lệnh tự báo **CHỮ CHỒNG NHAU**, chữ **sát mép cắt / ra ngoài trang**, phông bị thiếu: còn cảnh báo nào là PHẢI sửa HTML và xuất lại (mã thoát 3 = còn lỗi).
 - `agentos-design png ten-v01.html [--scale 2]` → ảnh PNG cho màn hình, kích thước theo phần tử `.page`.

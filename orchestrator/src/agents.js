@@ -145,6 +145,19 @@ function createAgents(o) {
     return { agent: a, text: r.text || '' };
   }
 
+  async function jobs(ref, lines) {
+    const a = resolve(ref); if (!a) throw new Error('Không có agent "' + ref + '".');
+    const r = await call({ action: 'jobs', id: a.id, lines: lines || 10 });
+    if (!r.ok) throw new Error(r.msg);
+    return { agent: a, jobs: r.jobs || [], files: r.files || [] };
+  }
+  async function getFile(ref, name) {
+    const a = resolve(ref); if (!a) throw new Error('Không có agent "' + ref + '".');
+    const r = await call({ action: 'file', id: a.id, name: String(name || '') });
+    if (!r.ok) throw new Error(r.msg);
+    return { name: r.name, size: r.size, b64: r.b64 };
+  }
+
   async function status(a) {
     const s = await show(a.id).catch(() => ({}));
     const active = s.ActiveState === 'active';
@@ -158,7 +171,7 @@ function createAgents(o) {
   }
 
   const all = () => load().agents.slice();
-  return { add, remove, control, update, logs, list, get, resolve, status, call, all };
+  return { add, remove, control, update, logs, jobs, file: getFile, list, get, resolve, status, call, all };
 }
 
 module.exports = { createAgents, MAX_AGENTS, ID_RE };

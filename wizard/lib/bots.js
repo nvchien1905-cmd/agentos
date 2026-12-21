@@ -53,6 +53,8 @@ function createBots(o) {
     const r = await make().update(String(b.id || ''), f); tidy(); return { agent: r.agent };
   }
   async function logs(b) { const r = await make().logs(String(b.id || ''), Number(b.lines) || 60); return { text: r.text }; }
+  async function jobs(b) { const r = await make().jobs(String(b.id || ''), Number(b.lines) || 10); return { jobs: r.jobs, files: r.files }; }
+  async function file(b) { return make().file(String(b.id || ''), String(b.name || '')); }
   async function remove(b) {
     if (b.confirm !== true) throw new Error('Cần xác nhận');
     const r = await make().remove(String(b.id || ''), b.purge === true); tidy(); return { kept: r.kept };
@@ -68,7 +70,7 @@ function createBots(o) {
   }
   // Đồng bộ AI (đăng nhập, khóa API, thứ tự) từ bot quản lý xuống MỌI bot phụ; bot nào đổi mới khởi động lại
   async function syncAi() { const r = await ctl.handle({ rid: crypto.randomBytes(8).toString('hex'), action: 'sync' }); if (!r.ok) throw new Error(r.msg); return r; }
-  return { list, add, control, update, logs, remove, spec, pool, setPool, syncAi };
+  return { list, add, control, update, logs, jobs, file, remove, spec, pool, setPool, syncAi };
 }
 
 module.exports = { createBots, spec };

@@ -76,7 +76,7 @@ function validateSettings(s) {
 }
 const settingEnv = (k, v) => { const d = SETTINGS[k]; const val = d.kind === 'bool' ? (d.env === 'MEMORY_ENABLED' || d.tf ? String(!!v) : (v ? '1' : '0')) : d.kind === 'int' ? String(v * (d.mul || 1)) : String(v); return d.env + '=' + val; };
 
-const ACTIONS = ['init', 'create', 'remove', 'start', 'stop', 'restart', 'update', 'logs', 'pool', 'balance', 'sync'];
+const ACTIONS = ['init', 'create', 'remove', 'start', 'stop', 'restart', 'update', 'logs', 'pool', 'balance', 'sync', 'jobs', 'file'];
 
 const PATHS = {
   ctl: '/var/lib/agentos-agentctl',            // gốc do root sở hữu; req/ và res/ nằm trong (agentos không đổi được thư mục cha)
@@ -141,6 +141,12 @@ function validate(req) {
   if ((req.action === 'create' || req.action === 'update') && req.settings !== undefined) out.settings = validateSettings(req.settings);
   if (req.action === 'remove') out.purge = req.purge === true;
   if (req.action === 'logs') out.lines = Math.max(5, Math.min(300, Number(req.lines) || 60));
+  if (req.action === 'jobs') out.lines = Math.max(1, Math.min(50, Number(req.lines) || 10));
+  if (req.action === 'file') {                                          // tệp kết quả của bot (trong work/out hoặc data/studio): đường dẫn TƯƠNG ĐỐI, không ra ngoài
+    const n = String(req.name || '');
+    if (!/^(out|studio)\/[^\0]{1,400}$/.test(n) || n.split('/').some((x) => x === '..' || x === '')) throw new Error('Tên tệp sai');
+    out.name = n;
+  }
   return out;
 }
 
@@ -678,6 +684,46 @@ function createAgentCtl(deps) {
     return ok('Nhật ký agent ' + r.id, { text: maskTokens(x.out).slice(-6000) });
   }
 
+  // XEM VIỆC CỦA BOT (chủ máy theo dõi/cải tiến bot): các việc gần đây (lời giao, trạng thái, kết quả) + tệp bot vừa tạo. CHỈ ĐỌC.
+  const fileRoots = (id) => ({ out: P.homes + '/' + id + '/work/out', studio: P.homes + '/' + id + '/data/studio' });
+  function recentFiles(id) {
+    const all = [];
+    const walk = (root, base, dir, depth) => {
+      let ents = []; try { ents = F.readdirSync(dir, { withFileTypes: true }); } catch (e) { return; }
+      for (const e of ents) {
+        const f = path.join(dir, e.name);
+        if (e.isDirectory()) { if (depth < 4 && e.name !== 'node_modules') walk(root, base, f, depth + 1); continue; }
+        if (!e.isFile()) continue;
+        try { const st = F.statSync(f); all.push({ name: base + '/' + path.relative(root, f).split(path.sep).join('/'), size: st.size, mtime: st.mtimeMs }); } catch (e2) { /* bỏ qua */ }
+      }
+    };
+    const R = fileRoots(id); for (const k of Object.keys(R)) walk(R[k], k, R[k], 0);
+    return all.sort((a, b) => b.mtime - a.mtime).slice(0, 60);
+  }
+  async function jobs(r) {
+    if (!readMeta(r.id)) return fail('Không có agent ' + r.id + '.');
+    let rows = [];
+    try {
+      let Db; try { Db = require(path.join(P.appDir, 'node_modules', 'better-sqlite3')); } catch (e) { Db = require('better-sqlite3'); }
+      const db = new Db(P.homes + '/' + r.id + '/data/agentos.db', { readonly: true, fileMustExist: true });
+      try { rows = db.prepare('SELECT id, status, engine, cost_usd, created_at, started_at, finished_at, prompt, result, error FROM jobs ORDER BY id DESC LIMIT ?').all(r.lines); }
+      catch (e) { rows = db.prepare('SELECT id, status, engine, created_at, prompt, result, error FROM jobs ORDER BY id DESC LIMIT ?').all(r.lines); }
+      finally { db.close(); }
+    } catch (e) { return fail('Không đọc được dữ liệu việc: ' + e.message); }
+    const cut = (t, n) => { t = maskTokens(t || ''); return t.length > n ? t.slice(0, n) + ' …[còn ' + (t.length - n) + ' ký tự]' : t; };
+    return ok('Việc gần đây của agent ' + r.id, { jobs: rows.map((j) => Object.assign({}, j, { prompt: cut(j.prompt, 3000), result: cut(j.result, 4000), error: cut(j.error, 600) })), files: recentFiles(r.id) });
+  }
+  async function file(r) {
+    if (!readMeta(r.id)) return fail('Không có agent ' + r.id + '.');
+    const [k, ...rest] = r.name.split('/'); const root = fileRoots(r.id)[k];
+    const f = path.resolve(root, rest.join('/'));
+    if (!f.startsWith(root + '/')) return fail('Tên tệp sai');
+    let st; try { st = F.lstatSync(f); } catch (e) { return fail('Không có tệp này.'); }
+    if (!st.isFile()) return fail('Không phải tệp thường.');
+    if (st.size > 6 * 1024 * 1024) return fail('Tệp quá lớn (' + Math.round(st.size / 1048576) + ' MB, tối đa 6 MB).');
+    return ok('Tệp ' + r.name, { name: r.name, size: st.size, b64: F.readFileSync(f).toString('base64') });
+  }
+
   async function handle(raw) {
     let r;
     try { r = validate(raw); } catch (e) { return fail(e.message); }
@@ -689,6 +735,8 @@ function createAgentCtl(deps) {
         case 'update': return await update(r);
         case 'start': case 'stop': case 'restart': return await ctl(r.action, r);
         case 'logs': return await logs(r);
+        case 'jobs': return await jobs(r);
+        case 'file': return await file(r);
         case 'balance': return await balance();
         case 'sync': return await syncAll();
         case 'pool': {

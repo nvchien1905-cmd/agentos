@@ -848,6 +848,8 @@ function createSettings(o) {
     async 'POST /api/bots/agent/control'(b) { return botsLib().control(b || {}); },
     async 'POST /api/bots/agent/update'(b) { return botsLib().update(b || {}); },
     async 'POST /api/bots/agent/logs'(b) { return botsLib().logs(b || {}); },
+    async 'POST /api/bots/agent/jobs'(b) { return botsLib().jobs(b || {}); },
+    async 'POST /api/bots/agent/file'(b) { return botsLib().file(b || {}); },
     async 'POST /api/bots/agent/remove'(b) { return botsLib().remove(b || {}); },
 
     // ----- Bộ nhớ dùng chung cho mọi AI, nén ngữ cảnh, định tuyến theo độ khó -----

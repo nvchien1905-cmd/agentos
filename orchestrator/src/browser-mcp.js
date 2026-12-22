@@ -75,6 +75,16 @@ function scopeContext(base, claims) {
       if (p === 'once') return (ev, fn) => { if (ev !== 'page') { t.once(ev, fn); return scoped; } const one = (pg) => { listeners.delete(one); t.off('page', wrap(one)); fn(pg); }; listeners.add(one); t.on('page', wrap(one)); return scoped; };
       if (p === 'off' || p === 'removeListener') return (ev, fn) => { if (ev === 'page') { listeners.delete(fn); t[p]('page', wrap(fn)); } else t[p](ev, fn); return scoped; };
       if (p === 'close' || p === 'closeOwn') return async () => { for (const pg of [...own]) { if (borrowed.has(pg)) { await Promise.resolve(claims.release(pg)).catch(() => {}); continue; } try { await pg.close(); } catch (e) { /* đã đóng */ } } };      // KHÔNG đóng Chrome/ngữ cảnh dùng chung, KHÔNG đóng tab mượn
+      // XONG VIỆC: GIỮ tab đang có trang để chủ máy xem tiếp (trước đây đóng hết → chủ máy vừa mở là tab biến mất). Chỉ đóng tab trắng; tab giữ lại được AI sau dùng lại, quá nhiều thì đóng tab cũ nhất.
+      if (p === 'leave') return async (max) => {
+        for (const pg of [...own]) {
+          if (borrowed.has(pg)) { await Promise.resolve(claims.release(pg)).catch(() => {}); continue; }
+          let u = ''; try { u = pg.isClosed() ? '' : pg.url(); } catch (e) { u = ''; }
+          if (isBlank(u) || !claims.keep) { try { await pg.close(); } catch (e) { /* đã đóng */ } continue; }
+          await Promise.resolve(claims.keep(pg)).catch(() => {});
+        }
+        if (claims.trim) await Promise.resolve(claims.trim(max)).catch(() => {});
+      };
       if (p === 'borrowedCount') return () => borrowed.size;
       if (p === 'ownCount') return () => own.size;
       const v = t[p]; return typeof v === 'function' ? v.bind(t) : v;
@@ -95,6 +105,20 @@ function fileClaims(base, dir) {
   return {
     async claim(page) { fsx.writeFileSync(f(await idOf(page)), String(process.pid)); },
     async release(page) { const id = ids.get(page); if (!id) return; try { if (fsx.readFileSync(f(id), 'utf8').trim() === String(process.pid)) fsx.unlinkSync(f(id)); } catch (e) { /* không có */ } },
+    async keep(page) { const id = await idOf(page); fsx.writeFileSync(f(id), 'kept:' + Date.now()); },          // tab giữ lại sau việc: không ai giữ (AI sau dùng lại được)
+    async trim(max) {                                                     // giữ tối đa `max` tab; dọn sổ của tab đã đóng
+      max = Number(max) > 0 ? Number(max) : 6;
+      const live = new Map(); for (const pg of base.pages()) { try { if (!pg.isClosed()) live.set(f(await idOf(pg)), pg); } catch (e) { /* bỏ qua */ } }
+      const kept = [];
+      for (const name of fsx.readdirSync(dir)) {
+        const file = path.join(dir, name); let v = ''; try { v = fsx.readFileSync(file, 'utf8').trim(); } catch (e) { continue; }
+        const pg = live.get(file);
+        if (!pg) { const pid = Number(v); if (!(pid > 0 && alive(pid))) { try { fsx.unlinkSync(file); } catch (e) { /* bỏ qua */ } } continue; }
+        if (v.startsWith('kept:')) kept.push({ t: Number(v.slice(5)) || 0, page: pg, file });
+      }
+      kept.sort((a, b) => a.t - b.t);
+      while (kept.length > max) { const k = kept.shift(); try { await k.page.close(); } catch (e) { /* đã đóng */ } try { fsx.unlinkSync(k.file); } catch (e) { /* bỏ qua */ } }
+    },
     async takenByOther(page) { let pid = 0; try { pid = Number(fsx.readFileSync(f(await idOf(page)), 'utf8')); } catch (e) { return false; } return pid > 0 && pid !== process.pid && alive(pid); },
   };
 }
@@ -117,7 +141,7 @@ async function main() {
   const server = await tools.createConnection(config, async () => scoped);
 
   let closing = false;
-  const bye = async () => { if (closing) return; closing = true; try { await scoped.closeOwn(); } catch (e) { /* bỏ qua */ } try { await browser.close(); } catch (e) { /* chỉ ngắt kết nối */ } process.exit(0); };
+  const bye = async () => { if (closing) return; closing = true; try { await scoped.leave(Number(process.env.AGENTOS_KEEP_TABS) || 6); } catch (e) { /* bỏ qua */ } try { await browser.close(); } catch (e) { /* chỉ ngắt kết nối */ } process.exit(0); };
   process.on('SIGTERM', bye); process.on('SIGINT', bye); process.stdin.on('end', bye); process.stdin.on('close', bye);
   await server.connect(new StdioServerTransport());
 }

@@ -255,3 +255,16 @@ test('clearStaleLockDefault: gỡ SingletonLock còn sót khi không có Chrome 
   assert.ok(!fs.existsSync(path.join(dir, 'SingletonLock')) && !fs.lstatSync(dir).isFile());
   let gone = false; try { fs.lstatSync(path.join(dir, 'SingletonSocket')); } catch (e) { gone = true; } assert.ok(gone);
 });
+
+test('scopeContext.leave: xong việc GIỮ tab có trang (không đóng), chỉ đóng tab trắng; tab mượn trả lại; tab giữ lại AI sau dùng lại được', async () => {
+  const base = new NavContext(); const kept = [], released = [];
+  const claims = { claim: async () => {}, release: async (p) => released.push(p), takenByOther: async () => false, keep: async (p) => kept.push(p), trim: async () => {} };
+  const A = scopeContext(base, claims);
+  const a = await A.newPage(); await a.goto('https://dichvucong.gov.vn/ho-so');
+  const blank = await A.newPage();
+  await A.leave(6);
+  assert.equal(a.closed, false, 'tab có trang được giữ'); assert.deepEqual(kept, [a]);
+  assert.equal(blank.closed, true, 'tab trắng bị đóng');
+  const B = scopeContext(base); const b = await B.newPage(); await b.goto('https://dichvucong.gov.vn/ho-so');
+  assert.equal(b.closed, true); assert.deepEqual(B.pages(), [a], 'AI sau dùng lại đúng tab đã giữ');
+});

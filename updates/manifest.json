@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.80",
-  "file": "agentos-update-2026.11.29.80.tar.gz",
-  "size": 2405941,
-  "sha256": "eaa258e1208bba4adc2a26236b7464aa58769a92024fb5928772d84725978683",
-  "date": "2026-12-21",
-  "notes": "Bot thiết kế: /anh khi chưa có khóa ảnh không còn tạo việc chờ (hết kẹt 20 phút, hết tốn tiền chạy thừa); quy tắc 2 lần (vá không sạch thì dựng lại), vẽ lại logo vector, không vẽ tay người bằng SVG"
+  "version": "2026.11.29.81",
+  "file": "agentos-update-2026.11.29.81.tar.gz",
+  "size": 2406787,
+  "sha256": "77b262633b822ff1b7be48336655d64dc3e1eacdf93e2bac175aa9e5411a810f",
+  "date": "2026-12-22",
+  "notes": "Bot giữ tab trình duyệt sau mỗi việc (không tự đóng), chỉ đóng tab trắng; tối đa 6 tab giữ lại"
 }

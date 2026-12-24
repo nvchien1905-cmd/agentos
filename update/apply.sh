@@ -107,6 +107,13 @@ chmod 755 /usr/local/sbin/agentos-desktop-setup
 if [ -f /etc/systemd/system/agentos-alert@.service ] && ! grep -q "alert-cli.js --unit" /etc/systemd/system/agentos-alert@.service; then
   sed -i "s#/opt/agentos/orchestrator/scripts/alert.js \"#/opt/agentos/orchestrator/src/alert-cli.js --unit %i \"#" /etc/systemd/system/agentos-alert@.service || true
 fi
+# Card NVIDIA cũ chạy driver nouveau + modesetting/glamor (24/12/2026, x79 GT 730): màn hình thật hiển thị đúng nhưng ĐỌC LẠI
+# khung hình (x11vnc / chụp màn hình / xem từ xa) ra sọc nhiễu sau vài ngày chạy. Tắt tăng tốc glamor (AccelMethod none) → đọc lại luôn đúng.
+# Chỉ khi đang dùng nouveau và chưa có cấu hình riêng; có hiệu lực từ lần khởi động lại máy/đăng nhập lại kế tiếp.
+if lsmod 2>/dev/null | grep -q '^nouveau ' && [ ! -e /etc/X11/xorg.conf ] && ! grep -rqs 'AccelMethod' /etc/X11/xorg.conf.d/ 2>/dev/null; then
+  mkdir -p /etc/X11/xorg.conf.d
+  printf '%s\n' '# AgentOS: nouveau + glamor làm ảnh chụp/xem màn hình từ xa bị nhiễu -> tắt glamor.' 'Section "Device"' '  Identifier "agentos-nouveau"' '  Driver "modesetting"' '  Option "AccelMethod" "none"' 'EndSection' > /etc/X11/xorg.conf.d/20-agentos-nouveau.conf || true
+fi
 # Nạp lại định nghĩa dịch vụ: gói cập nhật có thể đổi file .service (VD bỏ RestrictSUIDSGID để hộp cô lập AI hoạt động); trình cập nhật khởi động lại bộ điều phối SAU bước này.
 systemctl daemon-reload >/dev/null 2>&1 || true
 # Hồi sinh (21/12/2026): bot/bộ điều phối systemd đã bỏ cuộc (lỗi liên tục lúc mất mạng) được tự chạy lại mỗi 10 phút, giãn dần tới 4 giờ.

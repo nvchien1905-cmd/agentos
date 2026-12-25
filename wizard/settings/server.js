@@ -1104,6 +1104,12 @@ function createSettings(o) {
     async 'GET /api/board/jobs'(b, ctx) { return boardLib().list(botKey(ctx), { status: ctx.query.get('status'), before: ctx.query.get('before'), limit: ctx.query.get('limit') }); },
     async 'GET /api/board/job'(b, ctx) { return boardLib().detail(botKey(ctx), ctx.query.get('id')); },
     async 'POST /api/board/control'(b) {
+      // Chủ máy giao việc / hẹn giờ cho bot (bot quản lý hoặc bot phụ) ngay từ trang Cài đặt — như tự nhắn bot đó trên Telegram
+      if (b.what === 'submit' || b.what === 'hen') {
+        const text = String(b.text || '').trim(); if (!text) throw new Error('Thiếu nội dung.'); if (text.length > (b.what === 'hen' ? 2100 : 4000)) throw new Error('Nội dung quá dài.');
+        if (b.what === 'hen' && !/^\d{1,2}(?:[:hH]\d{2})?\s+\S/.test(text)) throw new Error('Hẹn giờ dạng "08:00 <việc>".');
+        return boardLib().control(String(b.bot || 'main'), { action: b.what === 'hen' ? 'sched.add' : 'job.submit', text });
+      }
       const map = { pause: 'job.pause', resume: 'job.resume', cancel: 'job.cancel', rerun: 'job.rerun' }, action = map[String(b.what)];
       if (!action) throw new Error('Việc không hợp lệ.'); const id = Number(b.id); if (!Number.isInteger(id) || id < 1) throw new Error('Mã lệnh sai.');
       return boardLib().control(String(b.bot || 'main'), { action, id });

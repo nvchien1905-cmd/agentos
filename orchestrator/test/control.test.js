@@ -68,3 +68,16 @@ test('hủy theo nhãn: xóa việc định kỳ chứa nhãn và hủy việc c
   S.send({ action: 'rm -rf', id: 1 }); S.send({ action: 'job.cancel' });
   assert.equal(fs.readdirSync(S.dir).length, 0, 'tệp yêu cầu luôn được xóa');
 });
+
+test('điều khiển: sched.add từ trang Cài đặt thêm việc hẹn giờ mỗi ngày (như /hen); thiếu chủ máy hoặc nội dung thì bỏ', async () => {
+  const db = openDb(':memory:'), dir = tmp(), base = tmp();
+  const projects = createProjects({ db, baseDir: base });
+  const schedule = createSchedule({ db, projects, admins: ['1'], notify: async () => {}, submitJob: () => {} });
+  const control = createControl({ dir, db, worker: { wake() {} }, schedule, projects, log() {}, adminId: '1' });
+  assert.equal(control.apply({ action: 'sched.add', text: '08:00 thúc giục và báo cáo chủ máy' }), true);
+  await new Promise((r) => setTimeout(r, 20));
+  const list = schedule.load().jobs; assert.equal(list.length, 1); assert.equal(list[0].time, '08:00'); assert.match(list[0].text, /thúc giục/);
+  assert.equal(control.apply({ action: 'sched.add', text: '' }), false);
+  const noAdmin = createControl({ dir: tmp(), db, worker: { wake() {} }, schedule, projects, log() {} });
+  assert.equal(noAdmin.apply({ action: 'sched.add', text: '09:00 x' }), false);
+});

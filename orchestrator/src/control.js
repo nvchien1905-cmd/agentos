@@ -10,8 +10,9 @@ const path = require('path');
 //   job.project {id, project}    đổi dự án của việc chưa chạy hoặc đã xong ('' = bỏ dự án)
 //   sched.pause {scope, id} / sched.resume {scope, id} / sched.remove {scope, id}   việc định kỳ: tạm dừng / bật lại / xóa
 //   sched.project {id, project}  chuyển việc hẹn giờ chung vào một dự án
+//   sched.add {text: "08:00 <việc>"}  thêm việc hẹn giờ mỗi ngày (như chủ máy gõ /hen 08:00 <việc> trên Telegram)
 //   sched.removeMatching {text}  xóa việc định kỳ có nội dung chứa đoạn chữ này và hủy các việc đang chờ/chạy cùng nội dung
-const ACTIONS = ['approval.answer', 'job.submit', 'job.cancel', 'job.hold', 'job.release', 'job.pause', 'job.resume', 'review.run', 'job.project', 'job.rerun', 'sched.pause', 'sched.resume', 'sched.remove', 'sched.project', 'sched.removeMatching'];
+const ACTIONS = ['approval.answer', 'job.submit', 'job.cancel', 'job.hold', 'job.release', 'job.pause', 'job.resume', 'review.run', 'job.project', 'job.rerun', 'sched.pause', 'sched.resume', 'sched.remove', 'sched.project', 'sched.removeMatching', 'sched.add'];
 const MAX_BYTES = 10000;
 
 function createControl(o) {
@@ -55,6 +56,7 @@ function createControl(o) {
       }
       case 'sched.pause': case 'sched.resume': return Number.isInteger(id) && schedule.setPaused(String(req.scope || ''), id, a === 'sched.pause');
       case 'sched.remove': return Number.isInteger(id) && schedule.removeJob(String(req.scope || ''), id);
+      case 'sched.add': { const text = String(req.text || '').trim().slice(0, 2100); if (!text || !adminId || !schedule || !schedule.command) return false; schedule.command('hen', text, { chatId: adminId }).then((r) => log('việc hẹn giờ từ Cài đặt: ' + String(r).split('\n')[0])).catch((e) => log('việc hẹn giờ từ Cài đặt lỗi: ' + e.message)); return true; }
       case 'sched.project': return Number.isInteger(id) && !!req.project && schedule.moveToProject(id, String(req.project));
       case 'sched.removeMatching': {
         const text = String(req.text || '').trim(); if (text.length < 8) return false;     // đoạn chữ quá ngắn có thể trùng nhầm nhiều việc khác

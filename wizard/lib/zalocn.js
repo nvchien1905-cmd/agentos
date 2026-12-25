@@ -23,6 +23,9 @@ function createZaloAccounts(o) {
   }
   // Tài khoản Zalo đang đăng nhập: lấy nguồn MỚI hơn giữa lần bot canh Zalo (seenAt) và lần bấm Đăng nhập (login.at)
   function currentAccount(c, t) { const la = loginView(t); const fromLogin = la.state === 'loggedin' && la.account ? { a: la.account, at: la.at || 0 } : null; const fromSeen = c.seenAccount ? { a: c.seenAccount, at: c.seenAt || 0 } : null; if (fromLogin && fromSeen) return fromLogin.at > fromSeen.at ? fromLogin.a : fromSeen.a; return (fromLogin || fromSeen || { a: '' }).a; }
+  // Lần đọc tên tài khoản gần nhất (bot canh Zalo hoặc đăng nhập QR) cách đây bao lâu
+  function readAge(c, t) { const la = loginView(t); const at = Math.max(la.state === 'loggedin' && la.account ? (la.at || 0) : 0, c.seenAccount ? (c.seenAt || 0) : 0); return at ? now() - at : Infinity; }
+  const FRESH_MS = 10 * 60000;
   function view(t, name) {
     const c = store(t).load(), tt = now();
     const h = (c.history || []).filter((x) => tt - x.at < 3600000).length, d = (c.history || []).filter((x) => tt - x.at < 86400000).length;
@@ -35,6 +38,9 @@ function createZaloAccounts(o) {
   function set(key, patch) {
     const t = target(key); patch = patch || {};
     fs.mkdirSync(t.dataDir, { recursive: true });
+    // Chốt tài khoản: tên đang thấy có thể CŨ (bot chỉ đọc lại khi canh Zalo; chủ máy vừa đổi tài khoản thì tên cũ vẫn còn) → chốt nhầm tên cũ, bot chặn gửi tin.
+    // Tên đọc quá 10 phút: KHÔNG chốt theo tên cũ, mà nhờ bot đọc lại ngay (đăng nhập Zalo) — đọc xong bot TỰ CHỐT đúng tên vừa đọc (zaloLogin onLoggedIn).
+    if (patch.lockAccount && readAge(store(t).load(), t) > FRESH_MS) { requestLogin(key); return Object.assign(view(t, key), { pendingLock: true }); }
     store(t).mut((c) => {
       if (patch.enabled !== undefined) { c.enabled = !!patch.enabled; if (!c.enabled) c.grants = []; else if (!c.since) c.since = now(); }
       if (patch.mode !== undefined) { if (patch.mode !== 'tudong' && patch.mode !== 'nhap') throw new Error('Chế độ không hợp lệ'); c.mode = patch.mode; }
@@ -47,7 +53,7 @@ function createZaloAccounts(o) {
       }
       if (patch.perHour !== undefined) { const n = Math.round(Number(patch.perHour)); if (!(n >= 1 && n <= 120)) throw new Error('Số tin mỗi giờ phải từ 1 đến 120'); c.perHour = n; if (c.perDay < n) c.perDay = n; }
       if (patch.perDay !== undefined) { const n = Math.round(Number(patch.perDay)); if (!(n >= c.perHour && n <= 1000)) throw new Error('Số tin mỗi ngày phải từ số tin mỗi giờ đến 1000'); c.perDay = n; }
-      if (patch.lockAccount) { const a = currentAccount(c, t); if (!a) throw new Error('Chưa đọc được tên tài khoản Zalo đang đăng nhập — bấm Đăng nhập Zalo để bot kiểm tra trước.'); if (patch.expect !== undefined && String(patch.expect).trim().toLowerCase() !== a.toLowerCase()) throw new Error('Tài khoản Zalo đang đăng nhập vừa đổi thành "' + a + '" — tải lại trang rồi chốt lại.'); c.account = a; c.seenAccount = a; c.seenAt = now(); }
+      if (patch.lockAccount) { const a = currentAccount(c, t); if (!a) throw new Error('Chưa đọc được tên tài khoản Zalo đang đăng nhập — bấm Đăng nhập Zalo để bot kiểm tra trước.'); if (patch.expect !== undefined && String(patch.expect).trim().toLowerCase() !== a.toLowerCase()) throw new Error('Tài khoản Zalo đang đăng nhập vừa đổi thành "' + a + '" — tải lại trang rồi chốt lại.'); c.account = a; c.seenAccount = a; }
       if (patch.unlockAccount) c.account = '';
       if (patch.noApproval !== undefined) c.noApproval = !!patch.noApproval;   // chủ máy bật/tắt 'không duyệt' (zalo.js decide)
       c.autoMig = 2;

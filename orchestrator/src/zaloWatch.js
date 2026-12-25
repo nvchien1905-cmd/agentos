@@ -132,7 +132,11 @@ function createZaloWatch(o) {
       }
       last = { at: t, listFound: snap.listFound, loggedOut: snap.loggedOut, n: snap.items.length, titleCount: snap.titleCount, account: snap.account || '' };
       if (snap.account) zalo.mut((x) => { x.seenAccount = snap.account; x.seenAt = t; });        // ghi nhớ tài khoản Zalo ĐANG đăng nhập: hàng rào gửi tin (zalo.decide) và trang Cài đặt dùng
-      if (c.account && snap.account && !sameAccount(c.account, snap.account)) { once('acct', 6 * 3600000, '⛔ Zalo của bot này đang đăng nhập "' + snap.account + '" nhưng tài khoản đã chốt là "' + c.account + '". Em DỪNG gửi/canh tin để khỏi nhắn nhầm. Anh đăng nhập lại đúng tài khoản ở Cài đặt → Zalo cá nhân, hoặc chốt lại tài khoản mới.'); return { wrongAccount: snap.account }; }
+      if (c.account && snap.account && !sameAccount(c.account, snap.account)) {
+        const msg = '⛔ Zalo của bot này đang đăng nhập "' + snap.account + '" nhưng tài khoản đã chốt là "' + c.account + '". Em DỪNG gửi/canh tin để khỏi nhắn nhầm. Anh đăng nhập lại đúng tài khoản ở Cài đặt → Zalo cá nhân, hoặc chốt lại tài khoản mới.';
+        const t2 = now(); if (!(quiet.has('acct') && t2 - quiet.get('acct') < 6 * 3600000)) { quiet.set('acct', t2); try { if (o.alertMismatch) o.alertMismatch(snap.account, c.account); else tell(msg); } catch (e) { tell(msg); } }
+        return { wrongAccount: snap.account };
+      }
       if (snap.loggedOut) { once('login', 6 * 3600000, '🔐 Zalo Web trong Chrome của bot đang CHƯA đăng nhập nên em không canh được tin. Anh nhắn "mở Chrome cho anh đăng nhập Zalo", quét QR rồi nhắn "xong".'); return { loggedOut: true }; }
       if (!snap.listFound && !snap.titleCount) {
         parseFails++; if (parseFails >= 3) once('parse', 24 * 3600000, '⚠️ Em mở được Zalo Web nhưng không đọc được danh sách hội thoại (Zalo có thể đã đổi giao diện). Em chưa canh được tin mới — anh báo em để sửa.');

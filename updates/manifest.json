@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.83",
-  "file": "agentos-update-2026.11.29.83.tar.gz",
-  "size": 2408707,
-  "sha256": "6d24004e44082ad3a0fe8cc69f4b5c26385e2371d9518fcd9235f37f1c2a306c",
+  "version": "2026.11.29.84",
+  "file": "agentos-update-2026.11.29.84.tar.gz",
+  "size": 2409682,
+  "sha256": "2219157dac4c92422f7cc2df0a2301d0b8ac9f342260330c9abbfe82e97be818",
   "date": "2026-12-25",
-  "notes": "Zalo cá nhân: nút Chốt lại thành <tên đang đăng nhập> khi bot đổi tài khoản Zalo; nút chốt ghi rõ tên sẽ chốt"
+  "notes": "Zalo cá nhân: đổi tài khoản Zalo không còn bị chặn nhầm — đăng nhập từ Cài đặt tự chốt đúng tài khoản; nút Chốt luôn đọc lại tên mới; lệch tài khoản thì bot gửi nút Telegram chốt lại một chạm"
 }

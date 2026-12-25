@@ -20,7 +20,7 @@ function setup(extra) {
   const snapState = { snap: { href: 'https://chat.zalo.me/', title: 'Zalo', titleCount: 0, loggedOut: false, listFound: true, items: [] }, pages: [{ url: 'https://chat.zalo.me/' }], failConnect: null, evalCount: 0 };
   const pw = { chromium: { connectOverCDP: async () => {
     events.push('connect'); if (snapState.failConnect) throw new Error(snapState.failConnect);
-    const mkPage = (p) => ({ url: () => p.url, goto: async (u) => { events.push('goto'); p.url = u; }, waitForTimeout: async () => {}, evaluate: async () => { snapState.evalCount++; return snapState.snap; }, close: async () => { events.push('close-tab'); snapState.pages = snapState.pages.filter((x) => x !== p); } });
+    const mkPage = (p) => ({ title: async () => snapState.title || 'Zalo', url: () => p.url, goto: async (u) => { events.push('goto'); p.url = u; }, waitForTimeout: async () => {}, evaluate: async () => { snapState.evalCount++; return snapState.snap; }, close: async () => { events.push('close-tab'); snapState.pages = snapState.pages.filter((x) => x !== p); } });
     const ctx = { pages: () => snapState.pages.map(mkPage), newPage: async () => { const p = { url: 'about:blank' }; snapState.pages.push(p); events.push('new-tab'); return mkPage(p); } };
     return { contexts: () => [ctx], newContext: async () => ctx, close: async () => { events.push('disconnect'); } };
   } } };
@@ -282,4 +282,16 @@ test('closeTab: tab Zalo là tab duy nhất → mở tab trắng TRƯỚC rồi 
 test('readPrompt: dặn AI chỉ dùng trình duyệt, lỗi thì dừng — không chuyển sang lệnh shell/agentos-desk', () => {
   const s = setup();
   assert.match(s.z.readPrompt(['X']), /KHÔNG chuyển sang lệnh shell\/agentos-desk/);
+});
+
+test('canh: Zalo đăng nhập tài khoản KHÁC tài khoản đã chốt → dừng, gọi alertMismatch (nút chốt lại trên Telegram) đúng 1 lần/6 giờ', async () => {
+  const alerts = [];
+  const s = setup({ watch: { alertMismatch: (seen, locked) => alerts.push([seen, locked]) } });
+  on(s); s.z.mut((c) => { c.account = 'Kế Toán Ha'; });
+  s.snapState.title = 'Zalo - Chiến Nguyễn';
+  assert.deepEqual(await s.w.tick(), { wrongAccount: 'Chiến Nguyễn' });
+  assert.deepEqual(alerts, [['Chiến Nguyễn', 'Kế Toán Ha']]); assert.equal(s.z.load().seenAccount, 'Chiến Nguyễn');
+  s.adv(5 * 60000); await s.w.tick(); assert.equal(alerts.length, 1);
+  s.z.mut((c) => { c.account = 'Chiến Nguyễn'; }); s.adv(5 * 60000);
+  assert.ok(!('wrongAccount' in (await s.w.tick())));
 });

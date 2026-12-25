@@ -166,8 +166,18 @@ function createZalo(o) {
     if (o.submit) { try { id = o.submit(sendPrompt(to, text)); } catch (e) { return { ok: false, text: '⚠️ Không tạo được việc gửi: ' + e.message }; } }
     return { ok: true, text: '📤 Đang gửi cho "' + cleanName(to) + '"' + (id ? ' (việc #' + id + ')' : '') + ' — gõ chậm như người thật, xong có ảnh xác nhận.' };
   }
-  const isCallback = (d) => /^zl:\d{1,4}:[yn]$/.test(String(d || ''));
+  const isCallback = (d) => /^zl:\d{1,4}:[yn]$/.test(String(d || '')) || /^zla:[yn]$/.test(String(d || ''));
+  // Chốt tài khoản Zalo của bot theo tên VỪA ĐỌC được (đăng nhập QR từ Cài đặt, hoặc chủ máy bấm nút Telegram). Ghi cả tên đang thấy để hàng rào gửi tin thôi chặn ngay.
+  function lockTo(name) { const a = cleanName(name); if (!a) return false; st.mut((x) => { x.account = a; x.seenAccount = a; x.seenAt = now(); }); return true; }
+  // Zalo của bot đăng nhập tài khoản KHÁC tài khoản đã chốt: báo chủ máy kèm nút một chạm chốt lại (thay cho việc phải vào Cài đặt).
+  function alertMismatch(seen, locked) { return tell('⛔ Zalo của bot này đang đăng nhập "' + seen + '" nhưng tài khoản đã chốt là "' + locked + '". Em DỪNG gửi/canh tin để khỏi nhắn nhầm.\nNếu anh vừa đổi tài khoản Zalo cho bot thì bấm nút dưới để chốt lại.', [[{ text: '✅ Chốt "' + clip(seen, 40) + '"', data: 'zla:y' }, { text: '⛔ Giữ "' + clip(locked, 30) + '"', data: 'zla:n' }]]); }
   async function answerCallback(data) {
+    if (/^zla:[yn]$/.test(String(data))) {
+      const c = st.load();
+      if (data === 'zla:n') return 'Giữ tài khoản đã chốt "' + (c.account || '') + '". Bot vẫn dừng gửi tin tới khi Zalo đăng nhập lại đúng tài khoản.';
+      if (!c.seenAccount) return 'Em chưa đọc được tên tài khoản Zalo đang đăng nhập.';
+      lockTo(c.seenAccount); return '🔒 Đã chốt lại tài khoản Zalo: "' + c.seenAccount + '". Bot gửi tin bình thường.';
+    }
     const m = /^zl:(\d+):([yn])$/.exec(String(data)); if (!m) return 'Nút không hợp lệ.';
     const c = st.load(), p = (c.pending || []).find((x) => x.n === Number(m[1]));
     if (!p) return 'Nháp đã hết hạn.';
@@ -268,7 +278,7 @@ function createZalo(o) {
     return status();
   }
 
-  return { authorize, request, reply, command, status, load: st.load, save: st.save, mut: st.mut, allowInteract, readPrompt, isCallback, answerCallback, sendNow, sendPrompt, MARK_SEND, MARK_READ };
+  return { authorize, request, reply, command, status, load: st.load, save: st.save, mut: st.mut, allowInteract, readPrompt, isCallback, answerCallback, lockTo, alertMismatch, sendNow, sendPrompt, MARK_SEND, MARK_READ };
 }
 
 // Màn hình (desk-mcp): được nhấn Enter / bấm "Gửi" trong cửa sổ Zalo CHỈ khi có phiếu còn hạn chưa dùng. Phiếu dùng đúng 1 lần.

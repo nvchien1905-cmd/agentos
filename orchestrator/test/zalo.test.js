@@ -251,3 +251,17 @@ test('zalo: /zalo khongduyet bat — tin trong nhóm gửi luôn, không giữ v
   z.command('khongduyet tat'); adv(31000); assert.match(z.request('Nhóm A', 'mật khẩu 1'), /CHỜ CHỦ DUYỆT/);
   assert.equal(classify('/zalo khongduyet bat').level, 'danger');
 });
+
+test('zalo: tài khoản lệch → nút Telegram một chạm chốt lại tên đang đăng nhập; "Giữ" thì vẫn chặn; đăng nhập từ Cài đặt tự chốt (lockTo)', async () => {
+  const { z, asks } = mk();
+  z.mut((c) => { c.enabled = true; c.account = 'Kế Toán Ha'; c.seenAccount = 'Chiến Nguyễn'; c.seenAt = at(10, 0); });
+  assert.equal(z.authorize('Chị Dung', 'chào chị', { byOwner: true }).ok, false);           // lệch tài khoản → chặn
+  z.alertMismatch('Chiến Nguyễn', 'Kế Toán Ha');
+  const btns = asks[0].b[0].map((b) => b.data); assert.deepEqual(btns, ['zla:y', 'zla:n']); assert.match(asks[0].x, /Chiến Nguyễn/);
+  assert.ok(z.isCallback('zla:y') && z.isCallback('zla:n') && !z.isCallback('zla:x'));
+  assert.match(await z.answerCallback('zla:n'), /Giữ/); assert.equal(z.load().account, 'Kế Toán Ha');
+  assert.match(await z.answerCallback('zla:y'), /Đã chốt lại.*Chiến Nguyễn/); assert.equal(z.load().account, 'Chiến Nguyễn');
+  assert.equal(z.authorize('Chị Dung', 'chào chị', { byOwner: true }).ok, true);            // hết chặn
+  assert.equal(z.lockTo('  Tổng Kho  '), true); assert.equal(z.load().account, 'Tổng Kho'); assert.equal(z.load().seenAccount, 'Tổng Kho');
+  assert.equal(z.lockTo(''), false); assert.equal(z.load().account, 'Tổng Kho');
+});

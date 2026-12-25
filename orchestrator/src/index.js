@@ -802,13 +802,14 @@ async function main() {
     blocked: licenseLocked,
     zalo: zaloRef.v, log, endpoint: () => browserHost.ensure('admin', browserProfile),
     notify: (text) => { const a = adminChat(); return a ? tg.sendMessage(a, text) : null; },
+    alertMismatch: (seen, locked) => zaloRef.v.alertMismatch(seen, locked),
     submit: (prompt) => { if (!cfg.engineOrder.includes('claude')) throw new Error('máy này chưa bật Claude'); const id = db.addJob(adminChat(), prompt, 'claude', 'web', 'event'); setImmediate(() => crew.wake()); return id; },
     jobActive: (id) => { const j = db.getJob(id); return !!j && ['queued', 'running', 'waiting'].includes(j.status); },
   });
   zaloWatchRef.v = zaloWatch;
   zaloWatch.start();
   // Trang Cài đặt xin mã QR đăng nhập Zalo của bot này bằng tệp yêu cầu (zaloLogin.js)
-  require('./zaloLogin').createLoginPoller({ dir: dataDir, loginShot: (f) => zaloWatch.loginShot(f), openOnScreen: () => botChrome.open('zalo'), log }).start();
+  require('./zaloLogin').createLoginPoller({ dir: dataDir, loginShot: (f) => zaloWatch.loginShot(f), onLoggedIn: (a) => { if (zaloRef.v.lockTo(a)) log('zalo: đăng nhập từ Cài đặt → chốt tài khoản "' + a + '"'); }, openOnScreen: () => botChrome.open('zalo'), log }).start();
   // Bot Zalo chính thức (zaloBot.js): chủ máy @nhắc bot trong nhóm Zalo → AI trả lời bằng chữ; không cần Chrome. Cần ZALOBOT_TOKEN (Cài đặt → Bot Zalo).
   const zaloBot = createZaloBot({ kvData: zaloKv, summarize: (s, u) => summarizer.run(s, u), ownerMemory: () => { const own = [...cfg.adminUserIds].find((x) => String(x).startsWith('zl:')); if (!own) return []; try { return db.recentJobs(own, 14).filter((h) => h.status !== 'cancelled').reverse().map((h) => String(h.prompt || '').split('\n[Bối cảnh')[0].split('\n[Tệp đính kèm')[0].trim()).filter((t) => t && !t.startsWith('/')).slice(-8); } catch (e) { return []; } }, core: { handle: async (m) => { let r = botRef.handle(m); if (r && typeof r.then === 'function') r = await r; await botSend(m.chat.id, r); }, callback: (cq) => botRef.handleCallback(cq), takePending: (c, t) => tg.takePending(c, t) }, inboxDir: path.join(cfg.workdir, 'inbox'), file: path.join(dataDir, 'zalobot.json'), log, runAI: runSysAI, notify: (text) => { const a = adminChat(); return a ? tg.sendMessage(a, text) : Promise.resolve(); } });
   zlRoute.v = zaloBot.channel;

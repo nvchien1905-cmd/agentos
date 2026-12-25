@@ -90,8 +90,12 @@ test('Zalo cá nhân: nằm trong thẻ bot Telegram (không còn tab riêng), c
 test('Zalo cá nhân: chốt / bỏ chốt tài khoản, lấy tên từ lần đăng nhập QR', () => {
   const S = setup();
   fs.mkdirSync(path.join(S.agents, 'a1', 'data'), { recursive: true });
-  assert.throws(() => S.z.set('a1', { lockAccount: true }), /Chưa đọc được tên/);
-  fs.writeFileSync(path.join(S.agents, 'a1', 'data', RES), JSON.stringify({ state: 'loggedin', at: 5, n: 3, account: 'Tổng Kho' }));
+  // chưa đọc được tên → không chốt mù: nhờ bot đọc lại (thả tệp yêu cầu đăng nhập), đọc xong bot tự chốt
+  const p0 = S.z.set('a1', { lockAccount: true });
+  assert.equal(p0.pendingLock, true); assert.equal(p0.account, '');
+  assert.ok(fs.existsSync(path.join(S.agents, 'a1', 'data', REQ)));
+  fs.unlinkSync(path.join(S.agents, 'a1', 'data', REQ));
+  fs.writeFileSync(path.join(S.agents, 'a1', 'data', RES), JSON.stringify({ state: 'loggedin', at: 1e12 - 60000, n: 3, account: 'Tổng Kho' }));
   assert.equal(S.z.list([{ key: 'a1', name: 'x' }])[0].seenAccount, 'Tổng Kho');
   const v = S.z.set('a1', { lockAccount: true });
   assert.equal(v.account, 'Tổng Kho');
@@ -104,7 +108,11 @@ test('Zalo cá nhân: chốt / bỏ chốt tài khoản, lấy tên từ lần �
 test('Zalo cá nhân: đã chốt tên cũ, Zalo đăng nhập tài khoản mới → nút "Chốt lại thành" chốt đúng tên mới; tên vừa đổi thì từ chối', () => {
   const S = setup();
   const dir = path.join(S.agents, 'a1', 'data'); fs.mkdirSync(dir, { recursive: true });
-  fs.writeFileSync(path.join(dir, 'zalo.json'), JSON.stringify({ autoMig: 2, account: 'Kế Toán Ha', seenAccount: 'Chiến Nguyễn', seenAt: 9 }));
+  // tên đọc từ 2 giờ trước = có thể CŨ → không chốt theo nó, nhờ bot đọc lại
+  fs.writeFileSync(path.join(dir, 'zalo.json'), JSON.stringify({ autoMig: 2, account: 'Kế Toán Ha', seenAccount: 'Kế Toán Ha', seenAt: 1e12 - 2 * 3600000 }));
+  const p = S.z.set('a1', { lockAccount: true }); assert.equal(p.pendingLock, true); assert.equal(p.account, 'Kế Toán Ha');
+  fs.unlinkSync(path.join(dir, REQ));
+  fs.writeFileSync(path.join(dir, 'zalo.json'), JSON.stringify({ autoMig: 2, account: 'Kế Toán Ha', seenAccount: 'Chiến Nguyễn', seenAt: 1e12 - 60000 }));
   assert.throws(() => S.z.set('a1', { lockAccount: true, expect: 'Người Khác' }), /vừa đổi/);
   assert.equal(S.z.set('a1', { lockAccount: true, expect: 'Chiến Nguyễn' }).account, 'Chiến Nguyễn');
   const html = fs.readFileSync(path.join(__dirname, '..', 'settings', 'index.html'), 'utf8');
@@ -134,4 +142,15 @@ test('Zalo cá nhân: hiện QR rồi chủ máy quét xong → bot tự kiểm 
   const st = S.z.loginState('a1'); assert.equal(st.state, 'loggedin'); assert.equal(st.account, 'Tổng Kho');
   t += 5000; assert.equal((await p.tick()).skipped, 'none', 'xong rồi thì thôi kiểm');
   S.z.requestLogin('a1'); logged = false; await p.tick(); t += 70000; assert.equal((await p.tick()).skipped, 'none', 'quá hạn chờ thì dừng');
+});
+
+test('Zalo cá nhân: đăng nhập từ Cài đặt xong (đọc được tên) → bot gọi onLoggedIn để TỰ CHỐT đúng tài khoản vừa đăng nhập; không có tên thì không gọi', async () => {
+  const S = setup();
+  const dir = path.join(S.agents, 'a3', 'data'); fs.mkdirSync(dir, { recursive: true });
+  const locked = []; let result = { loggedIn: true, n: 2, account: 'Chiến Nguyễn' };
+  const poller = createLoginPoller({ dir, now: () => 7, loginShot: async () => result, onLoggedIn: (a) => locked.push(a) });
+  S.z.requestLogin('a3'); await poller.tick();
+  assert.deepEqual(locked, ['Chiến Nguyễn']);
+  result = { loggedIn: true, n: 2, account: '' }; S.z.requestLogin('a3'); await poller.tick();
+  assert.deepEqual(locked, ['Chiến Nguyễn']);
 });

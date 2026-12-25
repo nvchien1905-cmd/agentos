@@ -32,7 +32,7 @@ function createLoginPoller(o) {
       busy = true;                                                    // đang chờ quét QR: kiểm lại, đã đăng nhập thì báo ngay, chưa thì làm mới ảnh (mã QR hết hạn sẽ đổi)
       try {
         const r = await o.loginShot(path.join(dir, PNG));
-        if (r && r.loggedIn) { watchUntil = 0; try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* đã xóa */ } write({ state: 'loggedin', at: now(), n: r.n || 0, account: r.account || '' }); return { loggedIn: true }; }
+        if (r && r.loggedIn) { watchUntil = 0; try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* đã xóa */ } write({ state: 'loggedin', at: now(), n: r.n || 0, account: r.account || '' }); if (r.account && o.onLoggedIn) { try { o.onLoggedIn(r.account); } catch (e) { log('zaloLogin: ' + e.message); } } return { loggedIn: true }; }
         write({ state: 'qr', at: now() }); return { qr: true };
       } catch (e) { return { error: String((e && e.message) || e).split('\n')[0].slice(0, 200) }; }
       finally { busy = false; }
@@ -44,7 +44,7 @@ function createLoginPoller(o) {
       try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* chưa có */ }
       try {
         const r = await o.loginShot(path.join(dir, PNG));
-        if (r && r.loggedIn) { try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* đã xóa */ } write({ state: 'loggedin', at: now(), n: r.n || 0, account: r.account || '' }); return { loggedIn: true }; }
+        if (r && r.loggedIn) { try { fs.unlinkSync(path.join(dir, PNG)); } catch (e) { /* đã xóa */ } write({ state: 'loggedin', at: now(), n: r.n || 0, account: r.account || '' }); if (r.account && o.onLoggedIn) { try { o.onLoggedIn(r.account); } catch (e) { log('zaloLogin: ' + e.message); } } return { loggedIn: true }; }
         write({ state: 'qr', at: now() }); watchUntil = now() + watchMs; return { qr: true };
       } catch (e) {
         const m = String((e && e.message) || e).split('\n')[0].slice(0, 200);

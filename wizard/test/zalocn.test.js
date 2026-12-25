@@ -101,6 +101,16 @@ test('Zalo cá nhân: chốt / bỏ chốt tài khoản, lấy tên từ lần �
   assert.match(html, /data-act="lock"/); assert.match(html, /act === 'lock'/);
 });
 
+test('Zalo cá nhân: đã chốt tên cũ, Zalo đăng nhập tài khoản mới → nút "Chốt lại thành" chốt đúng tên mới; tên vừa đổi thì từ chối', () => {
+  const S = setup();
+  const dir = path.join(S.agents, 'a1', 'data'); fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'zalo.json'), JSON.stringify({ autoMig: 2, account: 'Kế Toán Ha', seenAccount: 'Chiến Nguyễn', seenAt: 9 }));
+  assert.throws(() => S.z.set('a1', { lockAccount: true, expect: 'Người Khác' }), /vừa đổi/);
+  assert.equal(S.z.set('a1', { lockAccount: true, expect: 'Chiến Nguyễn' }).account, 'Chiến Nguyễn');
+  const html = fs.readFileSync(path.join(__dirname, '..', 'settings', 'index.html'), 'utf8');
+  assert.match(html, /data-act="relock"/); assert.match(html, /act === 'relock'/);
+});
+
 test('Zalo cá nhân: nút "Mở Chrome của bot" → thả tệp yêu cầu, bot đưa Chrome của chính nó lên màn hình, trang thấy kết quả; có nút + API', async () => {
   const S = setup();
   assert.equal(S.z.openState('a1').state, 'none');

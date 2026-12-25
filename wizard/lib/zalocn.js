@@ -47,7 +47,7 @@ function createZaloAccounts(o) {
       }
       if (patch.perHour !== undefined) { const n = Math.round(Number(patch.perHour)); if (!(n >= 1 && n <= 120)) throw new Error('Số tin mỗi giờ phải từ 1 đến 120'); c.perHour = n; if (c.perDay < n) c.perDay = n; }
       if (patch.perDay !== undefined) { const n = Math.round(Number(patch.perDay)); if (!(n >= c.perHour && n <= 1000)) throw new Error('Số tin mỗi ngày phải từ số tin mỗi giờ đến 1000'); c.perDay = n; }
-      if (patch.lockAccount) { const a = currentAccount(c, t); if (!a) throw new Error('Chưa đọc được tên tài khoản Zalo đang đăng nhập — bấm Đăng nhập Zalo để bot kiểm tra trước.'); c.account = a; c.seenAccount = a; c.seenAt = now(); }
+      if (patch.lockAccount) { const a = currentAccount(c, t); if (!a) throw new Error('Chưa đọc được tên tài khoản Zalo đang đăng nhập — bấm Đăng nhập Zalo để bot kiểm tra trước.'); if (patch.expect !== undefined && String(patch.expect).trim().toLowerCase() !== a.toLowerCase()) throw new Error('Tài khoản Zalo đang đăng nhập vừa đổi thành "' + a + '" — tải lại trang rồi chốt lại.'); c.account = a; c.seenAccount = a; c.seenAt = now(); }
       if (patch.unlockAccount) c.account = '';
       if (patch.noApproval !== undefined) c.noApproval = !!patch.noApproval;   // chủ máy bật/tắt 'không duyệt' (zalo.js decide)
       c.autoMig = 2;

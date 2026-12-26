@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.87",
-  "file": "agentos-update-2026.11.29.87.tar.gz",
-  "size": 2410664,
-  "sha256": "434f5f4bb93b6f5d8d2d4f2f15d0d9304298ebf569cd7d8f8f559fb50a002ef3",
+  "version": "2026.11.29.88",
+  "file": "agentos-update-2026.11.29.88.tar.gz",
+  "size": 2411438,
+  "sha256": "526019e3ba7f4eca0b29abebfd8b759baabadaa3e09632a7961f7b6b129b5ce4",
   "date": "2026-12-26",
-  "notes": "Sửa lỗi bot làm video chết SIGABRT / không mở được AI (EAGAIN): nâng trần luồng mỗi bot lên 8192"
+  "notes": "Bot cần mã/thông tin: chủ máy chỉ cần nhắn mã (kèm chữ cũng được) hoặc trả lời tin hỏi, bot tự điền — không bắt ra máy"
 }

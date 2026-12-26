@@ -5,6 +5,8 @@ const { LABEL } = require('./policy');
 //   ask(chatId, text, buttons) -> Promise<messageId>     buttons: [[{text, data}]]
 //   edit(chatId, messageId, text) -> Promise
 //   isAdmin(userId) -> bool        người không phải admin không duyệt được lệnh/ghi file/công cụ lạ
+// Câu nhờ người nhắc tới mã OTP / mã xác thực / xác minh qua SMS → coi là cần MÃ (kể cả khi AI quên code=true)
+const CODE_RE = /\b(otp|sms|m[ãa]\s*(x[áa]c\s*(th[ựu]c|minh)|otp|\d|s[ốo]|g[ửu]i|code)|verification|code|x[áa]c\s*minh\s*(s[ốo]\s*đi[ệe]n\s*tho[ạa]i|qua\s*(sms|tin\s*nh[ắa]n|đi[ệe]n\s*tho[ạa]i)))\b/i;
 function createApprovals({ db, ask, edit, isAdmin, timeoutMs, log, now, askChat, snapshotFile, askInput, editText }) {
   log = log || (() => {});
   now = now || Date.now;
@@ -16,11 +18,11 @@ function createApprovals({ db, ask, edit, isAdmin, timeoutMs, log, now, askChat,
   const list = () => [...pending.entries()].map(([id, p]) => ({ id, jobId: p.job.id, cls: p.d.cls, label: p.d.label || LABEL[p.d.cls] || 'Dùng công cụ', summary: String(p.d.summary || '').slice(0, 600), warn: p.d.warn || '', canRemember: !!p.d.canRemember, since: p.since }));
   const persist = () => { if (!snapshotFile) return; try { const f = require('fs'); const t = snapshotFile + '.tmp'; f.writeFileSync(t, JSON.stringify(list())); f.renameSync(t, snapshotFile); } catch (e) { /* bỏ qua */ } };
 
-  const header = (job, d) => d.human ? '🙋 Việc #' + job.id + ' cần anh giúp một bước:\n' + d.summary + (wantsInput(d) ? '\n\n👉 Anh điền mã vào Ô NHẬP hiện ngay bên dưới rồi bấm gửi, em tự nhập và làm tiếp. Tự nhập trên máy rồi thì bấm nút.' : '\n\n(Nếu cần mã OTP: anh chỉ cần gõ mã số trả lời vào đây, em tự nhập.)') + (d.warn ? '\n\n' + d.warn : '') : '🔐 Việc #' + job.id + (job.lane === 'hook' ? ' (từ webhook)' : '') + ' xin quyền: ' + (d.label || LABEL[d.cls] || 'Dùng công cụ') + '\n' + d.summary +
+  const header = (job, d) => d.human ? '🙋 Việc #' + job.id + ' cần anh giúp một bước:\n' + d.summary + (wantsInput(d) ? '\n\n👉 Anh KHÔNG cần ra máy: chỉ cần NHẮN MÃ vào đây (gõ vào Ô NHẬP bên dưới, hoặc nhắn tin bình thường có mã, VD "663758"), em tự điền và làm tiếp. Lỡ tự nhập trên máy rồi thì bấm nút.' : '\n\n(Cần mã OTP thì anh chỉ cần nhắn mã vào đây; cần thông tin khác (số điện thoại, email...) thì TRẢ LỜI (reply) tin này — em tự điền.)') + (d.warn ? '\n\n' + d.warn : '') : '🔐 Việc #' + job.id + (job.lane === 'hook' ? ' (từ webhook)' : '') + ' xin quyền: ' + (d.label || LABEL[d.cls] || 'Dùng công cụ') + '\n' + d.summary +
     (d.warn ? '\n\n⚠️ ' + d.warn : '');
 
   // Câu nhờ người cần chủ máy ĐIỀN gì đó (mã OTP/mã xác thực...): AI bật code=true, hoặc nội dung nhắc tới mã/OTP → gửi kèm ô nhập Telegram
-  const wantsInput = (d) => !!(d && d.human && (d.human.code || /\b(otp|m[ãa]\s*(x[áa]c\s*(th[ựu]c|minh)|otp|\d|s[ốo]|g[ửu]i|code)|verification|code)\b/i.test(String(d.summary || ''))));
+  const wantsInput = (d) => !!(d && d.human && (d.human.code || CODE_RE.test(String(d.summary || ''))));
   async function finish(id, allowed, remember, source, by, label, code) {
     const p = pending.get(id);
     if (!p) return false;
@@ -71,16 +73,20 @@ function createApprovals({ db, ask, edit, isAdmin, timeoutMs, log, now, askChat,
     answerText(chatId, userId, text, replyTo) {
       const t = String(text || '').trim();
       if (replyTo) {                                            // trả lời đúng ô nhập mã của một câu đang chờ → nhận nguyên văn (mã có thể có chữ)
-        for (const [id, p] of pending) if (p.inputMsgId && String(p.inputMsgId) === String(replyTo) && String(p.target) === String(chatId)) {
+        for (const [id, p] of pending) if (p.d.human && String(p.target) === String(chatId) && ((p.inputMsgId && String(p.inputMsgId) === String(replyTo)) || (p.msgId && String(p.msgId) === String(replyTo)))) {
           if (!isAdmin(String(userId))) return { ok: false, text: 'Chỉ chủ máy được gửi mã.' };
-          const v = t.replace(/\s+/g, '').slice(0, 64);
+          const isInput = p.inputMsgId && String(p.inputMsgId) === String(replyTo);
+          const v = (isInput || wantsInput(p.d) ? t.replace(/\s+/g, '') : t.replace(/\s+/g, ' ')).slice(0, isInput || wantsInput(p.d) ? 64 : 500);
           if (!v || v.startsWith('/')) return { ok: false, text: 'Anh gõ mã vào ô rồi gửi lại giúp em.' };
           finish(id, true, false, 'user', userId, '✅ Đã nhận mã, em đang nhập và làm tiếp.', v);
           return { ok: true, text: '✅ Em nhận mã rồi, đang nhập vào trang và làm tiếp.' };
         }
       }
-      if (!/^[0-9][0-9 .-]{1,14}[0-9]$/.test(t)) return null;
-      const code = t.replace(/[^0-9]/g, '');
+      // Tin chỉ có mã ("594 123") HOẶC câu ngắn có ĐÚNG MỘT dãy 4–8 số ("663758 em điền mã giúp anh") — số điện thoại 10 số không bị nhận nhầm
+      let code = null;
+      if (/^[0-9][0-9 .-]{1,14}[0-9]$/.test(t)) code = t.replace(/[^0-9]/g, '');
+      else if (t.length <= 120 && !t.startsWith('/')) { const g = t.match(/(?<![0-9])[0-9]{4,8}(?![0-9])/g); if (g && g.length === 1 && !/[0-9]{9,}/.test(t)) code = g[0]; }
+      if (!code) return null;
       if (code.length < 3 || code.length > 10) return null;
       let hit = null;
       for (const [id, p] of pending) if (p.d.human && String(p.target) === String(chatId)) hit = id;

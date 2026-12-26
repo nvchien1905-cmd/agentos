@@ -106,16 +106,18 @@ function createGate({ db, approvals, workdir, log, extraDirs, dirsFor, autoAllow
 
   // NHỜ NGƯỜI LÀM MỘT BƯỚC (CAPTCHA, mã OTP, xác minh, đăng nhập...): AI KHÔNG vượt các bước này; nó dừng tại chỗ, nhắn chủ máy kèm nút "Em xong rồi", CHỜ rồi làm tiếp trong CÙNG một việc (không phải giao lại từ đầu).
   // Chờ tối đa HUMAN_WAIT_MS (< hạn "im lặng" 15 phút của việc để không bị coi là kẹt). Hết giờ/bỏ qua → AI nhận kết quả và dừng, báo chủ máy.
+  const CODE_HINT = /\b(otp|sms|m[ãa]\s*(x[áa]c\s*(th[ựu]c|minh)|otp|\d|s[ốo]|g[ửu]i|code)|verification|code|x[áa]c\s*minh\s*(s[ốo]\s*đi[ệe]n\s*tho[ạa]i|qua\s*(sms|tin\s*nh[ắa]n|đi[ệe]n\s*tho[ạa]i)))\b/i;
   async function humanCall(body) {
     const entry = jobs.get(Number(body.jobId));
     if (!entry) return { ok: false, error: 'Việc không còn chạy.' };
     if (!cmd || !cmd.isAdmin || !cmd.isAdmin(String(entry.job.chat_id), entry.job)) return { ok: false, error: 'Chỉ việc của chủ máy mới nhờ được.' };
     const reason = String(body.reason || '').replace(/\s+/g, ' ').trim().slice(0, 500);
     if (!reason) return { ok: false, error: 'Thiếu nội dung: nói rõ anh cần làm gì.' };
-    const wantCode = body.code === true || body.code === 'true';             // trang đòi mã OTP/mã xác thực: chủ máy gõ mã trả lời trong Telegram, AI tự nhập
+    const wantCode = body.code === true || body.code === 'true' || CODE_HINT.test(reason);   // nhắc tới mã/OTP/xác minh SMS mà AI quên code=true → vẫn coi là xin mã             // trang đòi mã OTP/mã xác thực: chủ máy gõ mã trả lời trong Telegram, AI tự nhập
     const d = { action: 'ask', cls: 'other', label: 'Cần anh làm một bước', summary: reason + (wantCode ? '' : '\n\nGõ /manhinh để xem màn hình máy. Làm xong bấm nút bên dưới, em sẽ làm tiếp ngay.'), warn: '', taint: false, canRemember: false,
-      human: { yes: wantCode ? '✅ Anh tự nhập rồi, làm tiếp' : '✅ Em xong rồi, làm tiếp', no: '❌ Bỏ qua, dừng việc này', timeoutMs: HUMAN_WAIT_MS, code: wantCode } };
+      human: { yes: wantCode ? '✅ Anh đã tự nhập trên máy' : '✅ Em xong rồi, làm tiếp', no: '❌ Bỏ qua, dừng việc này', timeoutMs: HUMAN_WAIT_MS, code: wantCode } };
     const r = await approvals.request(entry.job, 'ask_human', d);
+    if (r.allowed && r.code && !wantCode && !/^[A-Za-z0-9-]{3,8}$/.test(r.code)) return { ok: true, done: true, answer: r.code, text: 'Chủ máy TRẢ LỜI: "' + r.code + '". Dùng đúng thông tin này để tự điền/chọn trên trang rồi làm tiếp; KHÔNG bắt chủ máy tự làm.' };
     if (r.allowed && r.code) return { ok: true, done: true, code: r.code, text: 'Chủ máy gửi MÃ: ' + r.code + '. Hãy nhập ĐÚNG mã này vào ô mã trên trang (nhiều ô thì bấm ô đầu rồi gõ liền các số), bấm Xác nhận/Tiếp tục, rồi chụp/đọc lại trang để kiểm tra và làm tiếp. Mã sai/hết hạn thì bấm "Gửi lại mã" và gọi lại ask_human với code=true.' };
     if (r.allowed) return { ok: true, done: true, text: 'Chủ máy báo ĐÃ LÀM XONG bước đó. Hãy chụp/đọc lại trang để kiểm tra rồi làm tiếp.' };
     return { ok: true, done: false, text: r.source === 'timeout' ? 'Chủ máy chưa trả lời kịp (' + Math.round(HUMAN_WAIT_MS / 60000) + ' phút). Hãy DỪNG việc này và báo rõ bước cần làm; đừng thử vượt.' : 'Chủ máy chọn bỏ qua bước này. Hãy dừng việc và báo lại ngắn gọn.' };

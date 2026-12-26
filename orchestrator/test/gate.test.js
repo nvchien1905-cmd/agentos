@@ -564,7 +564,7 @@ test('ask_human code=true: chủ máy GÕ mã trả lời trong chat → AI nh�
     assert.equal(G.approvals.answerText('1', 1, '594123'), null, 'không có câu hỏi mã nào đang chờ → tin đi đường thường');
     let p = call({ reason: 'KiotViet gửi mã 6 số tới số đuôi 158', code: true }); await tick();
     assert.match(G.asked[0].text, /Ô NHẬP/); assert.doesNotMatch(G.asked[0].text, /\/manhinh/);
-    assert.equal(G.asked[0].buttons[0][0].text, '✅ Anh tự nhập rồi, làm tiếp');
+    assert.equal(G.asked[0].buttons[0][0].text, '✅ Anh đã tự nhập trên máy');
     assert.equal(G.approvals.answerText('1', 1, 'xong rồi em'), null, 'tin chữ thường không bị nhận làm mã');
     assert.equal(G.approvals.answerText('1', 1, '12'), null, 'quá ngắn');
     assert.equal(G.approvals.answerText('99', 1, '594123'), null, 'chat khác');
@@ -576,9 +576,25 @@ test('ask_human code=true: chủ máy GÕ mã trả lời trong chat → AI nh�
     await G.approvals.answer(G.asked[1].buttons[0][0].data, 1); r = await p;
     assert.equal(r.done, true); assert.equal(r.code, undefined); assert.match(r.text, /ĐÃ LÀM XONG/);
     p = call({ reason: 'Bấm nút xác nhận trên trang giúp em' }); await tick();
-    assert.match(G.asked[2].text, /gõ mã số trả lời/);
+    assert.match(G.asked[2].text, /nhắn mã vào đây/);
     assert.equal(G.approvals.answerText('1', 1, '654321').ok, true, 'câu nhờ thường vẫn nhận mã gõ'); r = await p;
     assert.equal(r.code, '654321'); assert.match(r.text, /654321/);
+  } finally { await G.gate.close(); }
+});
+
+test('ask_human: chủ máy NHẮN mã kèm chữ ("663758 em điền giúp anh") hoặc TRẢ LỜI tin hỏi bằng thông tin → bot tự điền; số điện thoại không bị nhận nhầm là mã', async () => {
+  const ran = []; const G = await gateSetup({}, { cmd: cmdOf(ran) });
+  try {
+    const call = (body) => fetch('http://127.0.0.1:' + G.port + '/human', { method: 'POST', headers: { 'x-gate-token': G.gate.token, 'content-type': 'application/json' }, body: JSON.stringify(Object.assign({ jobId: 9 }, body)) }).then((r) => r.json());
+    let p = call({ reason: 'YouTube xác minh số điện thoại, đã gửi tin nhắn tới số đuôi 599' }); await tick();
+    assert.match(G.asked[0].text, /NHẮN MÃ/, 'AI quên code=true nhưng nhắc xác minh SĐT → vẫn xin mã'); assert.doesNotMatch(G.asked[0].text, /\/manhinh/);
+    assert.equal(G.approvals.answerText('1', 1, 'số anh là 0336190599 nhé'), null, 'số điện thoại 10 số không phải mã');
+    const ar = G.approvals.answerText('1', 1, '663758 em điền mã xác thực vào giúp anh');
+    assert.equal(ar.ok, true); let r = await p; assert.equal(r.code, '663758');
+    p = call({ reason: 'Trang hỏi dùng số điện thoại nào để xác minh' }); await tick();
+    assert.equal(G.approvals.answerText('1', 1, 'dùng số 0336190599 nhé'), null, 'tin thường không trả lời tin hỏi → không bị nuốt');
+    const ok2 = G.approvals.answerText('1', 1, 'dùng số 0336190599 nhé', 77);
+    assert.equal(ok2.ok, true); r = await p; assert.match(r.text, /TRẢ LỜI/); assert.equal(r.answer, 'dùng số 0336190599 nhé');
   } finally { await G.gate.close(); }
 });
 

@@ -99,6 +99,10 @@ test('canh: hội thoại trong danh sách chặn bị bỏ qua; chế độ chi
   for (let i = 1; i <= 3; i++) { g.setItems([g.item('K' + i, 1, 'm' + i)]); await g.w.tick(); g.active.clear(); g.adv(60000); }
   assert.equal(g.jobs.length, 2, 'tối đa 2 việc AI/giờ'); assert.match(g.told[g.told.length - 1], /đủ 2 lần nhờ AI/);
   g.adv(3600000); g.setItems([g.item('K4', 1, 'm4')]); await g.w.tick(); assert.equal(g.jobs.length, 3, 'qua 1 giờ thì được lại');
+  // hạn mức ngày
+  const d = setup(); on(d); d.z.mut((c) => { c.watchMaxAi = 50; c.watchMaxAiDay = 2; }); await d.w.tick();
+  for (let i = 1; i <= 3; i++) { d.setItems([d.item('D' + i, 1, 'm' + i)]); await d.w.tick(); d.active.clear(); d.adv(3700000); }
+  assert.equal(d.jobs.length, 2, 'tối đa 2 việc AI/ngày'); assert.match(d.told[d.told.length - 1], /đủ 2 lần nhờ AI trong 24 giờ/);
 });
 
 test('canh: chưa đăng nhập Zalo → báo MỘT lần (không spam); lỗi nối Chrome 3 lần liền mới báo; không đọc được danh sách báo 1 lần sau 3 lần', async () => {

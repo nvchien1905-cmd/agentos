@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.85",
-  "file": "agentos-update-2026.11.29.85.tar.gz",
-  "size": 2410065,
-  "sha256": "09af34a7d1f945fde97e571f3edfa12aff10b4bab8392b68f54ab199d7c30142",
-  "date": "2026-12-25",
-  "notes": "Trang Cài đặt giao việc và hẹn giờ cho từng bot (kể cả bot phụ)"
+  "version": "2026.11.29.86",
+  "file": "agentos-update-2026.11.29.86.tar.gz",
+  "size": 2410387,
+  "sha256": "5b3f0913f1ed005865d28786958e981c94659b6e88e01c5c8394d06bb0ad0371",
+  "date": "2026-12-26",
+  "notes": "Zalo: hạn mức mặc định 50 tin/giờ, 500 tin/ngày (cả gửi tin lẫn AI đọc tin mới)"
 }

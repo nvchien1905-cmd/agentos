@@ -27,12 +27,15 @@ const cleanName = (s) => String(s || '').replace(/[\r\n"“”`\\|]/g, ' ').repl
 const hhmm = (d) => d.getHours() * 60 + d.getMinutes();
 const fmtHour = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0');
 const parseHour = (s) => { const m = /^(\d{1,2})(?::(\d{2}))?$/.exec(String(s || '').trim()); return m && Number(m[1]) <= 24 ? Number(m[1]) * 60 + Number(m[2] || 0) : null; };
-const defaults = () => ({ enabled: false, mode: 'tudong', autoMig: 2, account: '', seenAccount: '', seenAt: 0, block: [], from: 420, to: 1320, perHour: 12, perDay: 80, minGap: 30, maxGap: 90, instructions: '', history: [], grants: [], pending: [], pwAuto: false, noApproval: false, since: 0, watch: false, watchEvery: 120, watchAct: 'ai', watchMaxAi: 6, watchSeen: {} });
+const defaults = () => ({ enabled: false, mode: 'tudong', autoMig: 2, account: '', seenAccount: '', seenAt: 0, block: [], from: 420, to: 1320, perHour: 50, perDay: 500, minGap: 30, maxGap: 90, instructions: '', history: [], grants: [], pending: [], pwAuto: false, noApproval: false, since: 0, watch: false, watchEvery: 120, watchAct: 'ai', watchMaxAi: 50, watchMaxAiDay: 500, limMig: 1, watchSeen: {} });
 
 // Đọc/ghi tệp cấu hình dùng chung giữa bộ điều phối và desk-mcp (hai tiến trình): ghi nguyên tử.
 function makeStore(file, now) {
   // Mỗi tài khoản Zalo (mỗi bot một tệp riêng) MẶC ĐỊNH chế độ TỰ ĐỘNG (chủ máy yêu cầu 29/11/2026). Tệp cũ đang để NHÁP chuyển sang TỰ ĐỘNG đúng MỘT lần (autoMig); sau đó /zalo nhap vẫn đổi lại được và được tôn trọng.
-  const load = () => { try { const p = JSON.parse(fs.readFileSync(file, 'utf8')), c = Object.assign(defaults(), p); if ((p.autoMig || 0) < 2) { c.mode = 'tudong'; c.autoMig = 2; } return c; } catch (e) { return defaults(); } };
+  const load = () => { try { const p = JSON.parse(fs.readFileSync(file, 'utf8')), c = Object.assign(defaults(), p); if ((p.autoMig || 0) < 2) { c.mode = 'tudong'; c.autoMig = 2; }
+    // Hạn mức mặc định nâng lên 50/giờ, 500/ngày (chủ máy yêu cầu 26/12/2026): tệp cũ đang thấp hơn được nâng đúng MỘT lần (limMig); sau đó chủ máy hạ lại được.
+    if ((p.limMig || 0) < 1) { c.perHour = Math.max(c.perHour || 0, 50); c.perDay = Math.max(c.perDay || 0, 500); c.watchMaxAi = Math.max(c.watchMaxAi || 0, 50); c.watchMaxAiDay = Math.max(c.watchMaxAiDay || 0, 500); c.limMig = 1; }
+    return c; } catch (e) { return defaults(); } };
   const save = (c) => { fs.mkdirSync(path.dirname(file), { recursive: true }); const t = file + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(c, null, 1), { mode: 0o600 }); fs.renameSync(t, file); };
   const mut = (fn) => { const c = load(); const r = fn(c); save(c); return r; };
   return { load, save, mut, now };
@@ -189,7 +192,7 @@ function createZalo(o) {
 
   // ---------- lệnh /zalo ----------
   const modeText = (c) => (c.mode === 'tudong' ? '🤖 TỰ ĐỘNG: AI tự soạn và gửi (trừ danh sách chặn; tin nhạy cảm vẫn chờ duyệt)' : '✍️ NHÁP: AI soạn, anh bấm ✅ mới gửi');
-  const watchLine = (c) => '👀 Tự canh tin mới: ' + (c.watch ? '🟢 BẬT, ' + (c.watchAct === 'bao' ? 'chỉ báo anh (không dùng AI)' : 'báo anh + AI đọc và soạn trả lời (tối đa ' + c.watchMaxAi + ' lần/giờ)') + ', kiểm tra mỗi ~' + c.watchEvery + ' giây trong khung giờ trực' : '⚪ TẮT (bật: /zalo canh bat)');
+  const watchLine = (c) => '👀 Tự canh tin mới: ' + (c.watch ? '🟢 BẬT, ' + (c.watchAct === 'bao' ? 'chỉ báo anh (không dùng AI)' : 'báo anh + AI đọc và soạn trả lời (tối đa ' + c.watchMaxAi + ' lần/giờ, ' + (c.watchMaxAiDay || 500) + ' lần/ngày)') + ', kiểm tra mỗi ~' + c.watchEvery + ' giây trong khung giờ trực' : '⚪ TẮT (bật: /zalo canh bat)');
   function status() {
     const c = st.load(), t = now();
     const h = (c.history || []).filter((x) => t - x.at < 3600000).length, d = (c.history || []).filter((x) => t - x.at < 86400000).length;

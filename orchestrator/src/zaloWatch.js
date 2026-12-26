@@ -160,8 +160,10 @@ function createZaloWatch(o) {
       let saved = Object.assign({}, next), acted = false;
       if (c.watchAct === 'bao') note = '\nChế độ chỉ báo: em không đọc/trả lời.';
       else {
-        aiLog = aiLog.filter((x) => t - x < 3600000);
-        if (aiLog.length >= (c.watchMaxAi || 6)) note = '\n⏸ Đã đủ ' + (c.watchMaxAi || 6) + ' lần nhờ AI trong 1 giờ — em chỉ báo, chưa đọc/trả lời (đổi: /zalo canh, hoặc anh tự nhắn em).';
+        aiLog = aiLog.filter((x) => t - x < 86400000);
+        const perH = c.watchMaxAi || 50, perD = c.watchMaxAiDay || 500, lastH = aiLog.filter((x) => t - x < 3600000).length;
+        if (lastH >= perH) note = '\n⏸ Đã đủ ' + perH + ' lần nhờ AI trong 1 giờ — em chỉ báo, chưa đọc/trả lời (anh tự nhắn em nếu cần gấp).';
+        else if (aiLog.length >= perD) note = '\n⏸ Đã đủ ' + perD + ' lần nhờ AI trong 24 giờ — em chỉ báo, chưa đọc/trả lời (anh tự nhắn em nếu cần gấp).';
         else {
           try {
             try { await closeTab(); } catch (e) { log('zaloWatch: không đóng được tab canh: ' + firstLine(e)); }

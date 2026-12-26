@@ -265,3 +265,14 @@ test('zalo: tài khoản lệch → nút Telegram một chạm chốt lại tên
   assert.equal(z.lockTo('  Tổng Kho  '), true); assert.equal(z.load().account, 'Tổng Kho'); assert.equal(z.load().seenAccount, 'Tổng Kho');
   assert.equal(z.lockTo(''), false); assert.equal(z.load().account, 'Tổng Kho');
 });
+
+test('hạn mức Zalo mặc định 50/giờ, 500/ngày; tệp cũ thấp hơn được nâng MỘT lần, sau đó hạ lại được', () => {
+  const { makeStore } = require('../src/zalo');
+  const dir = require('fs').mkdtempSync(require('path').join(require('os').tmpdir(), 'zl-'));
+  const f = require('path').join(dir, 'zalo.json');
+  assert.equal(makeStore(f).load().perHour, 50); assert.equal(makeStore(f).load().watchMaxAiDay, 500);
+  require('fs').writeFileSync(f, JSON.stringify({ autoMig: 2, perHour: 12, perDay: 80, watchMaxAi: 6 }));
+  const st = makeStore(f); let c = st.load();
+  assert.deepEqual([c.perHour, c.perDay, c.watchMaxAi, c.watchMaxAiDay], [50, 500, 50, 500]);
+  st.mut((x) => { x.watchMaxAi = 10; }); assert.equal(makeStore(f).load().watchMaxAi, 10, 'chủ máy hạ lại thì giữ');
+});

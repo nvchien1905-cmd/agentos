@@ -30,7 +30,7 @@ KillMode=control-group
 # Giới hạn tài nguyên: AI/trình duyệt chạy lỗi không kéo sập cả máy
 MemoryHigh=5G
 MemoryMax=6G
-TasksMax=4096
+TasksMax=8192
 LimitNOFILE=65536
 
 # Gia cố. KHÔNG đặt RestrictNamespaces/PrivateDevices: bubblewrap (cô lập AI) và Chromium cần user namespace.

@@ -115,6 +115,9 @@ if lsmod 2>/dev/null | grep -q '^nouveau ' && [ ! -e /etc/X11/xorg.conf ] && ! g
   printf '%s\n' '# AgentOS: nouveau + glamor làm ảnh chụp/xem màn hình từ xa bị nhiễu -> tắt glamor.' 'Section "Device"' '  Identifier "agentos-nouveau"' '  Driver "modesetting"' '  Option "AccelMethod" "none"' 'EndSection' > /etc/X11/xorg.conf.d/20-agentos-nouveau.conf || true
 fi
 # Nạp lại định nghĩa dịch vụ: gói cập nhật có thể đổi file .service (VD bỏ RestrictSUIDSGID để hộp cô lập AI hoạt động); trình cập nhật khởi động lại bộ điều phối SAU bước này.
+# Trần số luồng cũ (bot phụ 1024, bot quản lý 4096) bị chạm khi làm video nhiều Chrome chạy ngầm → AI SIGABRT / spawn EAGAIN. Nâng lên 8192 (bot phụ được khởi động lại ở dưới).
+for f in /etc/systemd/system/agentos-agent-a*.service; do [ -f "$f" ] && sed -i 's/^TasksMax=1024$/TasksMax=8192/' "$f" || true; done
+[ -f /etc/systemd/system/agentos-orchestrator.service ] && sed -i 's/^TasksMax=4096$/TasksMax=8192/' /etc/systemd/system/agentos-orchestrator.service || true
 systemctl daemon-reload >/dev/null 2>&1 || true
 # Hồi sinh (21/12/2026): bot/bộ điều phối systemd đã bỏ cuộc (lỗi liên tục lúc mất mạng) được tự chạy lại mỗi 10 phút, giãn dần tới 4 giờ.
 chmod 755 /usr/local/sbin/agentos-hoisinh 2>/dev/null || true

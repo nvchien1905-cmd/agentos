@@ -67,7 +67,7 @@ test('tạo agent: tài khoản riêng, thư mục 700, env 600 chỉ chứa kh�
   if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(w.paths.etc, 'agents/a1.env')).mode & 0o777, 0o600);
   const unit = fs.readFileSync(path.join(w.paths.units, 'agentos-agent-a1.service'), 'utf8');
   assert.match(unit, /^User=agentos-a1$/m);
-  assert.match(unit, /^MemoryMax=1024M$/m);
+  assert.match(unit, /^MemoryMax=1024M$/m); assert.match(unit, /^TasksMax=8192$/m, "đủ luồng cho việc nhiều Chrome chạy ngầm");
   assert.match(unit, /^MemoryHigh=870M$/m);
   assert.match(unit, /^CPUQuota=100%$/m);
   assert.match(unit, /^InaccessiblePaths=.*\/etc\/agentos|^InaccessiblePaths=/m);

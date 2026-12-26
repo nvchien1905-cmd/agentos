@@ -187,7 +187,8 @@ function unitText(id, meta, pool) {
     'MemoryMax=' + meta.ramMb + 'M',
     'CPUQuota=' + meta.cpuPct + '%',
   ]).concat([
-    'TasksMax=1024',
+    // Trần số luồng: việc làm video/ảnh mở nhiều Chrome chạy ngầm cùng lúc (mỗi Chrome ~100–200 luồng) → 1024 bị chạm, AI chết SIGABRT rồi không mở được tiến trình (EAGAIN). 8192 vẫn chặn được bom fork.
+    'TasksMax=8192',
     'LimitNOFILE=16384',
   ]).concat(meta.sudo ? [
     // Bot được chủ máy cấp SUDO: gỡ cô lập để sudo chạy được (NoNewPrivileges chặn sudo, ProtectSystem chặn ghi hệ thống, InaccessiblePaths che dữ liệu bot khác). Vẫn giữ giới hạn RAM/CPU ở trên.

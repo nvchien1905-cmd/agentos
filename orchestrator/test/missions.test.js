@@ -92,4 +92,5 @@ test('thẻ Đang làm: phiên nhiệm vụ có tiêu đề nhiệm vụ + số 
   assert.ok(sent.some((h) => /🎯 Nhiệm vụ #1 · phiên 3/.test(h) && /Đang làm/.test(h)), sent.join('|'));
   const src = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
   assert.match(src, /const liveOn = \(job\) => !isQuietJob\(job\) \|\| isMission\(job\)/);
+  assert.match(src, /bgWorkers = \[1, 2\]\.map\(\(\) => createWorker\(\{\n    db, log, notify, engines, ui: liveBg,/, "phiên nhiệm vụ chạy ở làn nền: worker nền phải có thẻ Đang làm");
 });

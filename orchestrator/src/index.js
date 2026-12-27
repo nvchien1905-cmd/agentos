@@ -705,8 +705,10 @@ async function main() {
   const mainWorkers = Array.from({ length: cfg.mainParallel }, makeMain);
   const worker = mainWorkers[0];
   // Việc nền (/nen), sự kiện tự kích hoạt và webhook chạy SONG SONG với hàng đợi chính: 2 worker riêng cho các làn đó
+  // Làn nền: CHỈ phiên nhiệm vụ dài ngày hiện thẻ "Đang làm…" (bộ đếm giây + bước) — việc nền khác vẫn yên lặng như cũ
+  const liveBg = { begin: (job) => (isMission(job) ? live.begin(job) : undefined), step: (job, ev) => (isMission(job) ? live.step(job, ev) : undefined), end: async (job) => (isMission(job) ? live.end(job) : { secs: 0, steps: 0 }) };
   const bgWorkers = [1, 2].map(() => createWorker({
-    db, log, notify, engines, answer, context: memory, projectEngine, overBudget: (e) => usage.overBudget(e), router: { order: (job, cands) => router.order(job, cands, { enabled: cfg.routeByDifficulty, lightEngines: cfg.lightEngines }) }, order: cfg.engineOrder, cooldownMs: cfg.limitCooldownMs,
+    db, log, notify, engines, ui: liveBg, answer, context: memory, projectEngine, overBudget: (e) => usage.overBudget(e), router: { order: (job, cands) => router.order(job, cands, { enabled: cfg.routeByDifficulty, lightEngines: cfg.lightEngines }) }, order: cfg.engineOrder, cooldownMs: cfg.limitCooldownMs,
     engineFilter: (job) => (jobFull(job) ? cfg.engineOrder : tools.enginesFor(job.profile)), retryDelaysMs: cfg.retryDelaysMs, lanes: ['bg', 'event', 'hook'], lessons,
     preflight: async (job) => { if (licenseLocked()) return license.lockText(); const mb = maint.diskFreeMb(cfg.workdir); if (mb < cfg.minFreeMb) return 'ổ đĩa gần đầy (còn ' + mb + ' MB). Hãy dọn bớt dữ liệu.'; try { await browserFor(job); } catch (e) { return '⚠️ ' + e.message; } return null; },
   }));

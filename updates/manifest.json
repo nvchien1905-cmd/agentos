@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.92",
-  "file": "agentos-update-2026.11.29.92.tar.gz",
-  "size": 2416113,
-  "sha256": "6d8e66f14f27b9c264adac1604b18439b8a8c74800fbf9a66a60abcfbef27322",
+  "version": "2026.11.29.93",
+  "file": "agentos-update-2026.11.29.93.tar.gz",
+  "size": 2416192,
+  "sha256": "614a4b5b963c7ee71330581a95fcdf9108338801e45235572331def2a58ab3a7",
   "date": "2026-12-27",
-  "notes": "Đổi cấu hình hoặc cập nhật lúc bot đang làm dở việc: không cắt ngang nữa, bot tự khởi động lại khi xong việc (tối đa chờ 12 giờ)"
+  "notes": "Phiên nhiệm vụ dài ngày hiện thẻ Đang làm (đếm giây, từng bước) như việc thường; không cắt ngang bot khi đổi cấu hình/cập nhật"
 }

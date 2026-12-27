@@ -985,7 +985,10 @@ async function main() {
       }
     } catch (e) { log('không tự làm tiếp được việc #' + j.id + ': ' + e.message); }
     // gửi báo ngay + thử lại sau 20s/90s (lúc vừa khởi động kênh Zalo/Telegram có thể chưa sẵn sàng nên tin đầu bị rơi)
-    const msg = 'Việc #' + j.id + ' bị ngắt vì hệ thống khởi động lại.' + (resumed ? ' Em đang tự làm tiếp, xong em báo.' : ' Gửi lại nếu cần làm tiếp.');
+    const mm = /^\[NHIỆM VỤ #(\d+)\]/.exec(String(j.prompt || ''));
+    // Phiên nhiệm vụ dài ngày: nhiệm vụ TỰ mở phiên mới sau 1 phút (missions.js) — không bảo chủ máy "gửi lại" (gây hiểu nhầm là bot đã dừng)
+    const msg = mm ? '🎯 Nhiệm vụ #' + mm[1] + ': phiên đang chạy bị ngắt vì bot khởi động lại. Khoảng 1 phút nữa em tự mở phiên mới làm tiếp, anh không cần nhắn gì.'
+      : 'Việc #' + j.id + ' bị ngắt vì hệ thống khởi động lại.' + (resumed ? ' Em đang tự làm tiếp, xong em báo.' : ' Gửi lại nếu cần làm tiếp.');
     // Một lần cập nhật có thể khởi động lại dịch vụ vài lần liền: chỉ báo ở lần ngắt ĐẦU của chuỗi làm tiếp (các lần sau im lặng làm tiếp). Báo lỗi mới gửi lại sau 20s (trước đây luôn gửi 2 lần → tin trùng).
     if (round <= 1) notify(j.chat_id, msg).catch(() => { setTimeout(() => notify(j.chat_id, msg).catch(() => {}), 20000).unref(); });
   }

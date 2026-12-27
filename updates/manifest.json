@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.93",
-  "file": "agentos-update-2026.11.29.93.tar.gz",
-  "size": 2416192,
-  "sha256": "614a4b5b963c7ee71330581a95fcdf9108338801e45235572331def2a58ab3a7",
+  "version": "2026.11.29.94",
+  "file": "agentos-update-2026.11.29.94.tar.gz",
+  "size": 2416413,
+  "sha256": "2832fe77f5f50d6812b864fb7d57dc83bc68e22e81d873f8ac6765f14b353b48",
   "date": "2026-12-27",
-  "notes": "Phiên nhiệm vụ dài ngày hiện thẻ Đang làm (đếm giây, từng bước) như việc thường; không cắt ngang bot khi đổi cấu hình/cập nhật"
+  "notes": "Phiên nhiệm vụ bị ngắt: báo rõ là tự làm tiếp sau 1 phút, không bảo gửi lại"
 }

@@ -116,6 +116,12 @@ if lsmod 2>/dev/null | grep -q '^nouveau ' && [ ! -e /etc/X11/xorg.conf ] && ! g
 fi
 # Nạp lại định nghĩa dịch vụ: gói cập nhật có thể đổi file .service (VD bỏ RestrictSUIDSGID để hộp cô lập AI hoạt động); trình cập nhật khởi động lại bộ điều phối SAU bước này.
 # Trần số luồng cũ (bot phụ 1024, bot quản lý 4096) bị chạm khi làm video nhiều Chrome chạy ngầm → AI SIGABRT / spawn EAGAIN. Nâng lên 8192 (bot phụ được khởi động lại ở dưới).
+# Mỗi bot tối đa 3 ffmpeg (≈3 video) cùng lúc (chủ máy yêu cầu 27/12/2026): bản thật đổi tên /usr/bin/ffmpeg.real, /usr/bin/ffmpeg = cổng chặn
+if [ -f /usr/local/bin/agentos-ffmpeg-gate ]; then
+  chmod 755 /usr/local/bin/agentos-ffmpeg-gate
+  if [ ! -e /usr/bin/ffmpeg.real ] && [ -x /usr/bin/ffmpeg ] && [ ! -L /usr/bin/ffmpeg ] && command -v dpkg-divert >/dev/null 2>&1; then dpkg-divert --local --divert /usr/bin/ffmpeg.real --rename --add /usr/bin/ffmpeg >/dev/null || true; fi
+  [ -x /usr/bin/ffmpeg.real ] && ln -sf /usr/local/bin/agentos-ffmpeg-gate /usr/bin/ffmpeg
+fi
 for f in /etc/systemd/system/agentos-agent-a*.service; do [ -f "$f" ] && sed -i 's/^TasksMax=1024$/TasksMax=8192/' "$f" || true; done
 [ -f /etc/systemd/system/agentos-orchestrator.service ] && sed -i 's/^TasksMax=4096$/TasksMax=8192/' /etc/systemd/system/agentos-orchestrator.service || true
 systemctl daemon-reload >/dev/null 2>&1 || true

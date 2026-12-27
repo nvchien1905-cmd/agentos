@@ -1,0 +1,28 @@
+#!/bin/bash
+# AgentOS: CHỐT CỨNG mỗi bot (mỗi tài khoản) chỉ chạy tối đa 3 ffmpeg cùng lúc ≈ tối đa 3 video đang dựng.
+# Cài thành /usr/bin/ffmpeg (bản thật được dpkg-divert đổi tên thành /usr/bin/ffmpeg.real → gọi đường dẫn tuyệt đối hay Debian nâng gói cũng không lách được). Lệnh ffmpeg thứ 4 trở đi phải XẾP HÀNG chờ một suất trống
+# (chủ máy yêu cầu 27/12/2026: bot dựng 10 video cùng lúc làm máy tải 72/16 nhân). Bot không tự nâng được giới hạn này.
+REAL=/usr/bin/ffmpeg.real
+[ -x "$REAL" ] || REAL=/usr/bin/ffmpeg
+MAX=3
+[ -x "$REAL" ] || { echo "agentos-ffmpeg-gate: không thấy ffmpeg" >&2; exit 127; }
+[ "$(readlink -f "$REAL")" = "$(readlink -f "$0")" ] && { echo "agentos-ffmpeg-gate: thiếu /usr/bin/ffmpeg.real" >&2; exit 127; }
+# root (bảo trì hệ thống) và máy thiếu flock: chạy thẳng
+if [ "$(id -u)" = 0 ] || ! command -v flock >/dev/null 2>&1; then exec "$REAL" "$@"; fi
+# Lệnh hỏi thông tin (không dựng gì) không phải chờ
+case " $* " in *" -version "*|*" -h "*|*" -help "*|*" --help "*|*" -encoders "*|*" -decoders "*|*" -formats "*|*" -codecs "*|*" -filters "*|*" -hwaccels "*) exec "$REAL" "$@";; esac
+DIR="${TMPDIR:-/tmp}/agentos-ffmpeg-$(id -u)"
+mkdir -p "$DIR" 2>/dev/null && chmod 700 "$DIR" 2>/dev/null
+[ -w "$DIR" ] || exec "$REAL" "$@"
+while :; do
+  i=0
+  while [ "$i" -lt "$MAX" ]; do
+    if exec 9>>"$DIR/slot$i" 2>/dev/null; then
+      # Giữ khóa trên fd 9 rồi exec: ffmpeg thừa hưởng fd → suất được giữ tới khi ffmpeg kết thúc (kể cả bị giết).
+      if flock -n 9; then exec "$REAL" "$@"; fi
+      exec 9>&-
+    fi
+    i=$((i + 1))
+  done
+  sleep 1
+done

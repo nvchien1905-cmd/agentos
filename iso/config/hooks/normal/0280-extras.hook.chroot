@@ -5,6 +5,12 @@ set -e
 id agentos >/dev/null 2>&1
 
 chmod 0755 /usr/local/bin/agentos-stt /usr/local/bin/agentos-sao-luu /usr/local/bin/agentos-key /usr/local/bin/agentos-update
+# Mỗi bot tối đa 3 ffmpeg (≈3 video) cùng lúc: bản thật đổi tên /usr/bin/ffmpeg.real, /usr/bin/ffmpeg = cổng chặn
+if [ -f /usr/local/bin/agentos-ffmpeg-gate ]; then
+  chmod 755 /usr/local/bin/agentos-ffmpeg-gate
+  if [ ! -e /usr/bin/ffmpeg.real ] && [ -x /usr/bin/ffmpeg ] && [ ! -L /usr/bin/ffmpeg ] && command -v dpkg-divert >/dev/null 2>&1; then dpkg-divert --local --divert /usr/bin/ffmpeg.real --rename --add /usr/bin/ffmpeg >/dev/null || true; fi
+  [ -x /usr/bin/ffmpeg.real ] && ln -sf /usr/local/bin/agentos-ffmpeg-gate /usr/bin/ffmpeg
+fi
 
 # --- Nhận dạng giọng nói: faster-whisper trong môi trường riêng. Ghim phiên bản (av mới nhất không khớp). Mô hình tải ở lần dùng đầu (~500MB).
 python3 -m venv /opt/agentos/stt-venv

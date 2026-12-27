@@ -83,12 +83,27 @@ function createUpdater(o) {
     return { ok: true };
   }
 
+  const agentHomes = o.agentHomes || '/var/lib/agentos-agents';
+  const agentBusy = o.agentBusy || ((home) => {
+    try {
+      let Db; try { Db = require(P('opt/agentos/orchestrator/node_modules/better-sqlite3')); } catch (e) { Db = require('better-sqlite3'); }
+      const db = new Db(path.join(home, 'data/agentos.db'), { readonly: true, fileMustExist: true });
+      try { return db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('running','queued')").get().n > 0; } finally { db.close(); }
+    } catch (e) { return false; }
+  });
   // Bot phụ (agentos-agent-aN) chạy cùng mã nguồn: khởi động lại để dùng bản mới (không làm hỏng cập nhật nếu lỗi — chỉ ghi nhật ký)
   async function restartAgents() {
     if (!systemd) return [];
     const r = await run('systemctl', ['list-units', 'agentos-agent-a*.service', '--state=active', '--no-legend', '--plain']).catch(() => ({ out: '' }));
     const names = String(r.out || '').split('\n').map((l) => (/^(agentos-agent-a\d+)\.service/.exec(l.trim()) || [])[1]).filter(Boolean);
-    for (const n of names) { const x = await sctl('restart', n + '.service'); if (x.code !== 0) log('Không khởi động lại được ' + n + ': ' + String(x.err || '').trim().slice(0, 120)); }
+    for (const n of names) {
+      // Bot đang làm dở việc (và bản đang chạy biết tự khởi động lại khi rảnh — có cờ .restart-watch): KHÔNG cắt ngang, để dấu .restart-pending → bot tự khởi động lại sang bản mới khi xong việc
+      const id = n.replace(/^agentos-agent-/, ''), home = path.join(agentHomes, id);
+      if (fs.existsSync(path.join(home, '.restart-watch')) && agentBusy(home)) {
+        try { fs.writeFileSync(path.join(home, '.restart-pending'), JSON.stringify({ at: now() })); log(n + ' đang làm dở việc: sẽ tự khởi động lại sang bản mới khi xong việc'); continue; } catch (e) { /* không ghi được dấu: khởi động lại luôn */ }
+      }
+      const x = await sctl('restart', n + '.service'); if (x.code !== 0) log('Không khởi động lại được ' + n + ': ' + String(x.err || '').trim().slice(0, 120));
+    }
     return names;
   }
 

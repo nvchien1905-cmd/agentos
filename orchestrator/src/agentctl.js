@@ -453,7 +453,7 @@ function createAgentCtl(deps) {
       const text = env.text + (keep ? keep + '\n' : '');
       const envChanged = text !== oldEnv;
       if (envChanged) writeSecure(envFile, text, 0o600);
-      if (envChanged || credChanged) { changed.push(id); const a = await sc('is-active', unitName(id)); if (a.code === 0) await sc('restart', unitName(id)); }
+      if (envChanged || credChanged) { changed.push(id); await restartWhenIdle(id); }   // bot đang bận: khởi động lại khi xong việc
     }
     return ok(changed.length ? 'Đã đồng bộ AI cho: ' + changed.join(', ') + '.' : 'Mọi bot đã dùng đúng AI của bot quản lý.', { changed, order: plan.order });
   }
@@ -537,7 +537,7 @@ function createAgentCtl(deps) {
       if (old !== text) { F.writeFileSync(uf, text, { mode: 0o644 }); moved++; }
     }
     if (moved) await sc('daemon-reload');
-    for (const b of botUnits().slice(1)) { const a = await sc('is-active', b.unit); if (moved && a.code === 0) await sc('restart', b.unit); }
+    if (moved) for (const b of botUnits().slice(1)) await restartWhenIdle(b.unit.replace(/^agentos-agent-/, ''));   // bot đang bận: khởi động lại khi xong việc
     if (mainChanged && opts.restartMain !== false) await sc('restart', '--no-block', P.mainUnit);
     await balance();
     return ok(pool.enabled ? 'Đã bật tài nguyên chung.' : 'Đã tắt tài nguyên chung (mỗi bot dùng giới hạn riêng).', { moved, mainChanged });
@@ -666,10 +666,31 @@ function createAgentCtl(deps) {
     writeMeta(id, meta);
     F.writeFileSync(P.units + '/' + unitName(id) + '.service', withPaths(() => unitText(id, meta, readPool())), { mode: 0o644 });
     await sc('daemon-reload');
-    const rs = await sc('restart', unitName(id));
-    if (rs.code !== 0) return fail('Đã lưu nhưng không khởi động lại được: ' + maskTokens(rs.out).slice(0, 300));
+    let rs = await restartWhenIdle(id);
+    if (rs === 'off') { const x = await sc('restart', unitName(id)); rs = x.code === 0 ? 'restarted' : 'error:' + maskTokens(x.out).slice(0, 200); }   // như cũ: lưu xong thì bật bot
+    if (rs.startsWith('error:')) return fail('Đã lưu nhưng không khởi động lại được: ' + rs.slice(6));
     await balance().catch(() => {});
-    return ok('Đã cập nhật agent ' + id + ' và khởi động lại.');
+    return ok(rs === 'deferred' ? 'Đã cập nhật agent ' + id + '. Bot đang làm dở việc nên sẽ tự khởi động lại để áp dụng ngay khi xong việc (không cắt ngang).' : 'Đã cập nhật agent ' + id + (rs === 'restarted' ? ' và khởi động lại.' : '.'), { restart: rs });
+  }
+
+  // Khởi động lại bot để áp cấu hình mới NHƯNG không cắt ngang việc đang làm: bot đang có việc chạy/chờ → chỉ để lại dấu <home>/.restart-pending,
+  // bot tự khởi động lại khi hết việc (restartPending.js). Bot không chạy → không làm gì. Trả 'restarted' | 'deferred' | 'off'.
+  function busyJobs(id) {
+    try {
+      let Db; try { Db = require(path.join(P.appDir, 'node_modules', 'better-sqlite3')); } catch (e) { Db = require('better-sqlite3'); }
+      const db = new Db(P.homes + '/' + id + '/data/agentos.db', { readonly: true, fileMustExist: true });
+      try { return db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('running','queued')").get().n; } finally { db.close(); }
+    } catch (e) { return 0; }
+  }
+  async function restartWhenIdle(id) {
+    const a = await sc('is-active', unitName(id)); if (a.code !== 0) return 'off';
+    const mark = P.homes + '/' + id + '/.restart-pending';
+    if (F.existsSync(P.homes + '/' + id + '/.restart-watch') && busyJobs(id) > 0) {
+      let at = Date.now(); try { at = Number(JSON.parse(F.readFileSync(mark, 'utf8')).at) || at; } catch (e) { /* chưa có dấu */ }   // giữ mốc cũ: tính đúng 12 giờ chờ tối đa
+      try { F.writeFileSync(mark, JSON.stringify({ at }), { mode: 0o644 }); return 'deferred'; } catch (e) { /* không ghi được dấu: khởi động lại luôn */ }
+    }
+    try { F.rmSync(mark, { force: true }); } catch (e) { /* bỏ qua */ }
+    const rs = await sc('restart', unitName(id)); return rs.code === 0 ? 'restarted' : 'error:' + maskTokens(rs.out).slice(0, 200);
   }
 
   async function ctl(verb, r) {

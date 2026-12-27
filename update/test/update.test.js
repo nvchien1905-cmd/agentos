@@ -176,6 +176,23 @@ test('apply: sau khi cập nhật khởi động lại cả các bot phụ đang
   assert.ok(log.indexOf('restart agentos-orchestrator.service') < log.indexOf('restart agentos-agent-a1.service'), 'bot chính trước, bot phụ sau khi kiểm sức khỏe');
 });
 
+test('apply: bot phụ đang làm dở việc (có cờ .restart-watch) KHÔNG bị cắt ngang — để dấu .restart-pending; bot rảnh hoặc bản cũ không cờ thì restart', async () => {
+  const k = keys(), m = machine(k, '1.0');
+  const p = publish({ 'opt/agentos/VERSION': '2.0\n' }, '2.0', k);
+  const homes = fs.mkdtempSync(path.join(os.tmpdir(), 'homes-'));
+  for (const id of ['a1', 'a2', 'a3']) fs.mkdirSync(path.join(homes, id), { recursive: true });
+  fs.writeFileSync(path.join(homes, 'a1', '.restart-watch'), '1'); fs.writeFileSync(path.join(homes, 'a2', '.restart-watch'), '1');   // a3: bản cũ, không cờ
+  const log = [];
+  const real = (cmd, args, opts) => new Promise((res) => cp.execFile(cmd, args, Object.assign({ maxBuffer: 1 << 24 }, opts || {}), (e, o, er) => res({ code: e ? (typeof e.code === 'number' ? e.code : 1) : 0, out: String(o || ''), err: String(er || '') })));
+  const listing = ['a1', 'a2', 'a3'].map((id) => 'agentos-agent-' + id + '.service loaded active running x').join('\n') + '\n';
+  const sys = async (args) => { log.push(args.join(' ')); return args[0] === 'list-units' ? { code: 0, out: listing, err: '' } : { code: 0, out: '', err: '' }; };
+  const busy = (home) => /a1$|a3$/.test(home);   // a1 bận (có cờ) · a2 rảnh · a3 bận nhưng bản cũ
+  const r = await upd(m, p.dir, { systemd: true, healthWaitsMs: [1], sleep: async () => {}, agentHomes: homes, agentBusy: busy, run: (c, a, o) => (c === 'systemctl' ? sys(a) : real(c === 'tar' ? TAR : c, a, o)) }).apply();
+  assert.equal(r.ok, true);
+  assert.ok(!log.includes('restart agentos-agent-a1.service'), 'bot đang bận không bị cắt ngang'); assert.ok(fs.existsSync(path.join(homes, 'a1', '.restart-pending')));
+  assert.ok(log.includes('restart agentos-agent-a2.service')); assert.ok(log.includes('restart agentos-agent-a3.service'), 'bản cũ không biết tự khởi động lại → restart như trước');
+});
+
 test('apply: đang có lần cập nhật khác (khóa) -> báo bận, không chạy song song', async () => {
   const k = keys(), m = machine(k, '1.0');
   const p = publish({ 'opt/agentos/VERSION': '2.0\n' }, '2.0', k);

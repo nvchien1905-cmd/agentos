@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.91",
-  "file": "agentos-update-2026.11.29.91.tar.gz",
-  "size": 2413722,
-  "sha256": "a2cd083be91a8132537bdddc6cf2fac0f6a0970e3c5f5fde133a3d7b49af02d3",
+  "version": "2026.11.29.92",
+  "file": "agentos-update-2026.11.29.92.tar.gz",
+  "size": 2416113,
+  "sha256": "6d8e66f14f27b9c264adac1604b18439b8a8c74800fbf9a66a60abcfbef27322",
   "date": "2026-12-27",
-  "notes": "Nhiệm vụ dài ngày không còn chạy ngầm: phiên đang chạy hiện thẻ Đang làm có tiêu đề nhiệm vụ và số phiên, xong mỗi phiên báo tiến độ"
+  "notes": "Đổi cấu hình hoặc cập nhật lúc bot đang làm dở việc: không cắt ngang nữa, bot tự khởi động lại khi xong việc (tối đa chờ 12 giờ)"
 }

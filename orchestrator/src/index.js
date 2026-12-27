@@ -1049,6 +1049,10 @@ async function main() {
   };
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGTERM', () => shutdown('SIGTERM'));
+  // Đổi cấu hình lúc bot đang bận: agentctl để lại <HOME>/.restart-pending, bot tự khởi động lại khi hết việc (restartPending.js)
+  const restartWatch = require('./restartPending').createRestartWatch({ file: process.env.HOME ? path.join(process.env.HOME, '.restart-pending') : null, flag: process.env.AGENT_ID && process.env.HOME ? path.join(process.env.HOME, '.restart-watch') : null, log,
+    busy: () => db.runningJobs().length > 0 || db.queuedCount() > 0, restart: () => shutdown('cấu hình mới (khởi động lại khi rảnh)') });
+  setInterval(() => restartWatch.check(), 10000).unref();
 
   // Đổi token sang BOT KHÁC (giữ nguyên dữ liệu): số thứ tự tin của mỗi bot Telegram là riêng → mốc cũ có thể lớn hơn tin của bot mới làm bot bỏ qua mọi tin. Bot đổi → đọc lại từ đầu.
   const tgBotId = String(cfg.token || '').split(':')[0];

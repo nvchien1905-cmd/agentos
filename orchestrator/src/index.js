@@ -203,7 +203,7 @@ async function main() {
   const GROUP_HINT = 'NHÓM TELEGRAM: em ĐƯỢC đọc và gửi tin trong các nhóm Telegram chủ máy đã thêm em vào. Chủ máy bảo nhắn/hỏi/thông báo trong nhóm thì dùng bot_command `/nhom gui <số|tên nhóm> | <nội dung>` (gửi luôn, không hỏi lại); cần biết mọi người trong nhóm đã nói gì thì `/nhom xem <số|tên nhóm> [số tin]`; danh sách nhóm: `/nhom`. ĐỪNG nói là không gửi được vào nhóm. ';
   const CMD_HINT = 'LỆNH CỦA BOT: chủ máy KHÔNG phải gõ lệnh. Khi họ nhờ bằng lời một việc mà bot có lệnh (xem doanh số/tồn kho, mở/đóng ứng dụng, hẹn giờ, nhớ/quên, quản lý bot phụ, trạng thái, cập nhật, camera, ổ cắm...), bạn gọi công cụ bot_command với đúng lệnh (ví dụ "/doanhso hôm nay"; không rõ cú pháp thì gọi bot_help) rồi báo kết quả bằng lời. Lệnh nhạy cảm tự hỏi chủ máy bằng nút bấm. TUYỆT ĐỐI không trả lời "anh gõ lệnh /…" hay bảo họ tự làm.';
   // Agent TỰ CHỦ: việc lớn (nhiều giờ/nhiều ngày) thì tự chuyển thành nhiệm vụ dài ngày (missions.js) — chủ máy chỉ giao việc và nhận kết quả
-  const MISSION_HINT = 'VIỆC LỚN = NHIỆM VỤ DÀI NGÀY: khi chủ máy giao một việc cần nhiều giờ hoặc nhiều ngày mới xong (xây phần mềm, dự án, chiến dịch, nghiên cứu dài, "làm liên tục tới khi xong"), ĐỪNG cố làm hết trong một lượt trả lời: gọi bot_command `/nhiemvu <mục tiêu ĐẦY ĐỦ, chép đủ mọi yêu cầu/chi tiết chủ máy đã nói, đường dẫn dự án nếu có>` — hệ thống tự lập kế hoạch, làm liên tục nhiều phiên (tối đa 100 ngày), báo tiến độ mỗi tối và báo khi xong; rồi trả lời chủ máy ngắn gọn số nhiệm vụ. Nếu đang có nhiệm vụ cùng mục tiêu (xem `/nhiemvu`) thì không tạo trùng. Chủ máy trả lời câu hỏi của một nhiệm vụ đang chờ (❓) → chuyển bằng `/nhiemvu tl <số> <câu trả lời>`. Chủ máy bảo dừng/tiếp/xem tiến độ → `/nhiemvu dung|tiep|xem <số>`.';
+  const MISSION_HINT = 'VIỆC LỚN = NHIỆM VỤ DÀI NGÀY: khi chủ máy giao một việc cần nhiều giờ hoặc nhiều ngày mới xong (xây phần mềm, dự án, chiến dịch, nghiên cứu dài, "làm liên tục tới khi xong") HOẶC VIỆC HÀNG LOẠT (nhiều video/ảnh/bài đăng/tệp, VD "làm 52 video") mà ước tính quá ~60 phút — kể cả khi chủ máy bảo "xong trong hôm nay" — ĐỪNG cố làm hết trong một lượt trả lời: gọi bot_command `/nhiemvu <mục tiêu ĐẦY ĐỦ, chép đủ mọi yêu cầu/chi tiết chủ máy đã nói, đường dẫn dự án nếu có>` — hệ thống tự lập kế hoạch, CHIA ĐỢT, làm liên tục nhiều phiên ngắn nối nhau (tối đa 100 ngày; cập nhật/khởi động lại máy giữa chừng cũng không mất tiến độ), báo tiến độ mỗi khi đi thêm 10% và mỗi tối, báo khi xong; rồi trả lời chủ máy ngắn gọn số nhiệm vụ. Nếu đang có nhiệm vụ cùng mục tiêu (xem `/nhiemvu`) thì không tạo trùng. Chủ máy trả lời câu hỏi của một nhiệm vụ đang chờ (❓) → chuyển bằng `/nhiemvu tl <số> <câu trả lời>`. Chủ máy bảo dừng/tiếp/xem tiến độ → `/nhiemvu dung|tiep|xem <số>`.';
   const BRAIN_HINT = THINK_HINT + ' ' + kiotvietHint(KV_ON) + ' ' + TODO_HINT + ' ' + (cfg.agentId ? AGENT_HINT : OS_HINT) + ' ' + CMD_HINT + ' ' + GROUP_HINT + ' ' + MISSION_HINT;
   const LOGIN_HINT ='DỮ LIỆU TRÊN VPS CỦA CHỦ MÁY (Sổ quỹ, GS, báo cáo...): đọc thẳng từ VPS bằng bot_command `/vps` (xem VPS nào có) rồi `/vps chay <tên VPS> <lệnh>` (vd `/vps chay sv1 ls /var/www`, hoặc truy vấn SELECT vào cơ sở dữ liệu) — nhanh và chắc hơn đăng nhập qua web; bot quản lý có đủ quyền, bot thường CHỈ XEM (lệnh ghi/xóa bị chặn). Có VPS thì dùng VPS trước, chỉ mở web khi VPS không có dữ liệu đó. TRÌNH DUYỆT & ĐĂNG NHẬP: chỉ dùng công cụ trình duyệt (Google Chrome) đã có. Mở một trang mà thấy màn hình đăng nhập: TRƯỚC HẾT chạy bot_command `/taikhoan` xem trang đó có tài khoản đã lưu không; có thì chạy bot_command `/dangnhap <tên>` (hệ thống tự điền hộ, bạn KHÔNG thấy và KHÔNG gõ mật khẩu), rồi tải lại trang. Chưa lưu tài khoản: nếu chủ máy đã đưa tên đăng nhập + mật khẩu trong cuộc trò chuyện thì TỰ GÕ vào trang để đăng nhập (chủ máy cho phép từ 2026.11.18; không lặp lại mật khẩu trong câu trả lời). Chưa có thì trả lời đúng một dòng đầu `CẦN ĐĂNG NHẬP: <tên trang> <địa chỉ>` để hệ thống hỏi chủ máy tài khoản. Gặp CAPTCHA hoặc mã OTP chủ máy chưa đưa: DỪNG, không thử lại, không đoán đường vòng. ';
   const fullHint = (canCli) => 'Bạn đang chạy trên máy Linux cá nhân của chính chủ máy (Debian), với quyền sudo không cần mật khẩu, và được chủ máy giao toàn quyền. ' +
@@ -428,19 +428,19 @@ async function main() {
   // Báo cáo .html AI tạo → chụp thành ảnh dài bằng Chrome dùng chung của đúng danh tính (render.js)
   const renderer = createRenderer({ log, endpointFor: (job) => { const adm = ownerJob(job); return browserHost.ensure(adm ? 'admin' : 'id-' + safeChat(job.chat_id), adm ? browserProfile : path.join(browserProfilesDir, safeChat(job.chat_id))); } });
   setInterval(() => { browserHost.reap(30 * 60000).catch(() => {}); }, 5 * 60000).unref();
-  // Máy quá tải khi đang có việc chạy: báo MỘT lần (cách nhau ≥30 phút) để chủ máy biết vì sao chậm; việc dài (≥30 phút) báo đang làm tiếp mỗi 30 phút. KHÔNG dừng, KHÔNG hỏi — việc điều khiển màn hình cả tiếng là bình thường; gõ /dung nếu muốn dừng.
-  const loadWarned = new Map(), longNoted = new Map();
-  // 5 chương trình ngốn RAM nhiều nhất (đã cắt gọn, KHÔNG in tham số dòng lệnh vì có thể chứa khóa/mật khẩu)
+  // Máy quá tải khi đang có việc chạy: báo MỘT lần, chỉ báo lại sau ≥2 giờ hoặc khi tải tăng ≥1,5 lần (chủ máy thấy cùng một tin lặp mỗi 30 phút) để chủ máy biết vì sao chậm; việc dài (≥30 phút) báo đang làm tiếp mỗi 30 phút. KHÔNG dừng, KHÔNG hỏi — việc điều khiển màn hình cả tiếng là bình thường; gõ /dung nếu muốn dừng.
+  const loadWarned = new Map(), longNoted = new Map();   // loadWarned: chat → { at, la } lần báo quá tải gần nhất
+  // 5 chương trình ngốn CPU nhiều nhất (gộp theo tên, kèm RAM; trước xếp theo RAM nên Python tạo giọng đọc ăn 6 nhân mà không hiện) (đã cắt gọn, KHÔNG in tham số dòng lệnh vì có thể chứa khóa/mật khẩu)
   const topProcs = () => new Promise((res) => {
     try {
-      require('child_process').execFile('ps', ['-eo', 'rss=,pcpu=,comm=', '--sort=-rss'], { timeout: 5000 }, (e, out) => {
+      require('child_process').execFile('ps', ['-eo', 'rss=,pcpu=,comm=', '--sort=-pcpu'], { timeout: 5000 }, (e, out) => {
         if (e) return res('');
-        const rows = String(out).trim().split('\n').slice(0, 12).map((l) => l.trim().split(/\s+/)), agg = {};
+        const rows = String(out).trim().split('\n').slice(0, 400).map((l) => l.trim().split(/\s+/)), agg = {};
         for (const [rss, cpu, ...c] of rows) { const n = c.join(' ').slice(0, 24); agg[n] = agg[n] || { mb: 0, cpu: 0, n: 0 }; agg[n].mb += Number(rss) / 1024; agg[n].cpu += Number(cpu) || 0; agg[n].n++; }
-        res(Object.entries(agg).sort((x, y) => y[1].mb - x[1].mb).slice(0, 5).map(([n, v]) => '• ' + n + (v.n > 1 ? ' ×' + v.n : '') + ' — ' + Math.round(v.mb) + ' MB, CPU ' + Math.round(v.cpu) + '%').join('\n'));
+        res(Object.entries(agg).sort((x, y) => y[1].cpu - x[1].cpu || y[1].mb - x[1].mb).slice(0, 5).map(([n, v]) => '• ' + n + (v.n > 1 ? ' ×' + v.n : '') + ' — ' + Math.round(v.mb) + ' MB, CPU ' + Math.round(v.cpu) + '%').join('\n'));
       });
     } catch (e) { res(''); }
-  });   // 5 chương trình ngốn RAM nhất; KHÔNG in tham số dòng lệnh (có thể chứa khóa/mật khẩu)
+  });   // 5 chương trình ngốn CPU nhất; KHÔNG in tham số dòng lệnh (có thể chứa khóa/mật khẩu)
   setInterval(() => {
     try {
       const os = require('os'), la = os.loadavg()[0], cores = os.cpus().length || 1, memFree = os.freemem() / os.totalmem();
@@ -448,7 +448,8 @@ async function main() {
       for (const j of db.runningJobs()) {
         if (!j.chat_id || String(j.chat_id).startsWith('sys:') || (j.lane || 'main') !== 'main') continue;
         const mins = Math.round((t - Number(j.started_at || t)) / 60000);
-        if (heavy && mins >= 2 && t - (loadWarned.get(j.chat_id) || 0) > 30 * 60000) { loadWarned.set(j.chat_id, t); topProcs().then((top) => notify(j.chat_id, '⚠️ Máy đang quá tải (tải ' + la.toFixed(1) + '/' + cores + ' nhân, RAM trống ' + Math.round(memFree * 100) + '%) nên việc #' + j.id + ' chạy chậm hơn bình thường. Em vẫn làm tiếp, gõ /dung nếu muốn dừng.' + (top ? '\nĐang ngốn nhiều nhất:\n' + top : '')).catch(() => {})); }
+        const lw = loadWarned.get(j.chat_id);
+        if (heavy && mins >= 2 && (!lw || t - lw.at > 2 * 3600000 || la > lw.la * 1.5)) { loadWarned.set(j.chat_id, { at: t, la }); topProcs().then((top) => notify(j.chat_id, '⚠️ Máy đang quá tải (tải ' + la.toFixed(1) + '/' + cores + ' nhân, RAM trống ' + Math.round(memFree * 100) + '%) nên việc #' + j.id + ' chạy chậm hơn bình thường. Em vẫn làm tiếp, gõ /dung nếu muốn dừng.' + (top ? '\nĐang ngốn nhiều nhất:\n' + top : '')).catch(() => {})); }
         if (mins >= 30 && t - (longNoted.get(j.id) || 0) > 30 * 60000) { longNoted.set(j.id, t); notify(j.chat_id, '⏳ Việc #' + j.id + ' đã chạy ' + mins + ' phút, em vẫn đang làm tiếp (gõ /dung nếu muốn dừng).').catch(() => {}); }
       }
       if (loadWarned.size > 50) loadWarned.clear(); if (longNoted.size > 100) longNoted.clear();

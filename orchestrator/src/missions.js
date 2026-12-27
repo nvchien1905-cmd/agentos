@@ -41,7 +41,8 @@ function createMissions(o) {
       '- NHAT-KY.md: mỗi phiên thêm 1 mục "## <ngày giờ> — phiên N": đã làm gì, kết quả, vấn đề gặp + cách xử lý, việc tiếp theo.\n' +
       '- KET-QUA/: sản phẩm cuối (hoặc ghi rõ đường dẫn nơi sản phẩm nằm).\n' +
       'ĐẦU PHIÊN: đọc KE-HOACH.md, phần cuối NHAT-KY.md và TRANG-THAI.json, kiểm tra trạng thái thật (tệp, dịch vụ, mã nguồn) rồi làm tiếp phần CÒN DỞ, không làm lại việc đã xong.\n' +
-      'TRONG PHIÊN: làm liên tục một chặng có ý nghĩa (thường 1–3 giờ), lưu kết quả dọc đường. Không khởi động lại dịch vụ agentos-* của bot.\n' +
+      'TRONG PHIÊN: làm MỘT ĐỢT vừa phải rồi kết thúc phiên (mục tiêu ≤ 60–90 phút; VD làm video: 3–5 video mỗi phiên, dựng TỪNG VIDEO MỘT), lưu kết quả dọc đường, ghi tiến độ rồi dừng — bộ điều phối tự mở phiên sau sau 1 phút. Phiên ngắn: cập nhật/khởi động lại máy giữa chừng chỉ mất phần đợt đang dở, chủ máy thấy tiến độ đều. ' +
+      'Việc nặng máy (dựng video hàng loạt) mà chủ máy không cần gấp: có thể xếp lịch chạy giờ máy rảnh (đêm) bằng status "sleep" + "until". Không khởi động lại dịch vụ agentos-* của bot.\n' +
       'CUỐI PHIÊN (bắt buộc): cập nhật KE-HOACH.md, NHAT-KY.md và GHI ĐÈ TRANG-THAI.json đúng dạng JSON:\n' +
       '{"status":"running|sleep|blocked|done","percent":0-100,"today":"hôm nay đã làm được gì (1-3 câu)","next":"bước tiếp theo","until":"ISO giờ VN khi status=sleep (phải chờ tới lúc đó, vd chờ dữ liệu ngày mai)","question":"câu hỏi khi status=blocked","result":"khi done: tóm tắt kết quả + đường dẫn sản phẩm"}\n' +
       '- running: còn việc, bộ điều phối tự mở phiên tiếp ngay. sleep: chưa làm tiếp được tới giờ "until". done: đã xong HẲN và đã tự kiểm tra kết quả.\n' +
@@ -85,7 +86,11 @@ function createMissions(o) {
       tell(m, '❓ Nhiệm vụ #' + m.id + ' cần anh quyết:\n' + m.question + '\n\nTrả lời: /nhiemvu tl ' + m.id + ' <câu trả lời> (hoặc nhắn bình thường, em chuyển giúp).');
     } else if (s0 === 'sleep') {
       const u = Date.parse(st.until || ''); m.nextAt = Number.isFinite(u) && u > t ? Math.min(u, t + 3 * DAY) : t + 3600000;
-    } else m.nextAt = t + GAP_MS;
+    } else {
+      m.nextAt = t + GAP_MS;
+      const step = Math.floor(m.state.percent / 10);   // báo khi đi thêm một nấc 10% (không chờ báo cáo tối): chủ máy biết việc dài vẫn chạy, không tưởng bị treo
+      if (step > Math.floor((m.notedPct || 0) / 10) && m.state.percent < 100) { m.notedPct = m.state.percent; tell(m, '📈 Nhiệm vụ #' + m.id + ': ' + m.state.percent + '%' + (m.state.today ? '\n✔️ ' + m.state.today : '') + (m.state.next ? '\n➡️ Tiếp: ' + m.state.next : '')); }
+    }
   }
 
   function report(m, t) {

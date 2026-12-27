@@ -72,3 +72,14 @@ test('bot: /nhiemvu là lệnh nhanh, AI gọi được qua bot_command, AI đư
   assert.match(src('cmdTool.js'), /new Set\(\['nhiemvu'/);
   assert.match(src('index.js'), /MISSION_HINT = 'VIỆC LỚN = NHIỆM VỤ DÀI NGÀY/); assert.match(src('index.js'), /missions\.tick\(\)/);
 });
+
+test('nhiệm vụ: báo ngay mỗi khi tiến độ qua một nấc 10% (không chờ báo cáo tối); phiên được dặn làm từng đợt ngắn', async () => {
+  const E = env(); E.M.command('Làm 52 video YouTube', { chatId: '42' }); await E.M.tick();
+  assert.match(E.last().prompt, /MỘT ĐỢT vừa phải/); assert.match(E.last().prompt, /TỪNG VIDEO MỘT/);
+  const round = async (pct) => { E.last().status = 'done'; E.st(1, { status: 'running', percent: pct, today: 'xong tới ' + pct + '%', next: 'làm tiếp' }); await E.M.tick(); E.adv(61000); await E.M.tick(); };
+  const ups = () => E.sent.filter((x) => /📈 Nhiệm vụ #1/.test(x));
+  await round(6); assert.equal(ups().length, 0, 'chưa qua 10%');
+  await round(12); assert.equal(ups().length, 1); assert.match(ups()[0], /12%/);
+  await round(18); assert.equal(ups().length, 1, 'vẫn trong nấc 10–19% thì không báo lại');
+  await round(35); assert.equal(ups().length, 2); assert.match(ups()[1], /35%/);
+});

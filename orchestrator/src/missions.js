@@ -9,7 +9,7 @@ const path = require('path');
 //   /nhiemvu tl <số> <trả lời>   trả lời câu hỏi khi bot bị chặn (cần tiền, mật khẩu, quyết định không đảo ngược được)
 //   /nhiemvu baocao 20:00        đổi giờ báo tiến độ hằng ngày
 // Trí nhớ của nhiệm vụ nằm trong TỆP (không phụ thuộc một phiên AI): <thư mục>/KE-HOACH.md, NHAT-KY.md, TRANG-THAI.json, KET-QUA/.
-// Mỗi phiên là một việc làn 'bg' (chạy song song, chủ máy vẫn nhắn bot bình thường), câu lệnh bắt đầu bằng [NHIỆM VỤ #n] → không gửi câu trả lời thô, bộ điều phối tự đọc TRANG-THAI.json.
+// Mỗi phiên là một việc làn 'bg' (chạy song song, chủ máy vẫn nhắn bot bình thường), câu lệnh bắt đầu bằng [NHIỆM VỤ #n] → hiện thẻ "Đang làm…" có tiêu đề nhiệm vụ, không gửi câu trả lời thô; xong mỗi phiên bộ điều phối đọc TRANG-THAI.json và báo tiến độ.
 const KEY = 'missions';
 const DAY = 86400000, MAX_DAYS = 100, GAP_MS = 60000, MAX_ROUNDS_PER_DAY = 48, MAX_ACTIVE = 10;
 const MARK_RE = /^\[NHIỆM VỤ #(\d+)\]/;
@@ -86,11 +86,15 @@ function createMissions(o) {
       tell(m, '❓ Nhiệm vụ #' + m.id + ' cần anh quyết:\n' + m.question + '\n\nTrả lời: /nhiemvu tl ' + m.id + ' <câu trả lời> (hoặc nhắn bình thường, em chuyển giúp).');
     } else if (s0 === 'sleep') {
       const u = Date.parse(st.until || ''); m.nextAt = Number.isFinite(u) && u > t ? Math.min(u, t + 3 * DAY) : t + 3600000;
+      tell(m, roundMsg(m) + '\n💤 Nghỉ tới ' + vnDay(m.nextAt) + ' ' + vnHM(m.nextAt) + ' rồi làm tiếp.');
     } else {
       m.nextAt = t + GAP_MS;
-      const step = Math.floor(m.state.percent / 10);   // báo khi đi thêm một nấc 10% (không chờ báo cáo tối): chủ máy biết việc dài vẫn chạy, không tưởng bị treo
-      if (step > Math.floor((m.notedPct || 0) / 10) && m.state.percent < 100) { m.notedPct = m.state.percent; tell(m, '📈 Nhiệm vụ #' + m.id + ': ' + m.state.percent + '%' + (m.state.today ? '\n✔️ ' + m.state.today : '') + (m.state.next ? '\n➡️ Tiếp: ' + m.state.next : '')); }
+      tell(m, roundMsg(m) + '\n⏭ Phiên sau bắt đầu sau 1 phút.');   // báo sau MỖI phiên (chủ máy muốn thấy bot đang chạy, không chạy ngầm)
     }
+  }
+  function roundMsg(m) {
+    const st = m.state || {}, p = st.percent || 0, bar = '▓'.repeat(Math.round(p / 10)) + '░'.repeat(10 - Math.round(p / 10));
+    return '📈 Nhiệm vụ #' + m.id + ' · xong phiên ' + (m.rounds || 0) + '\n' + bar + ' ' + p + '%' + (st.today ? '\n✔️ ' + st.today : '') + (st.next ? '\n➡️ Tiếp: ' + st.next : '');
   }
 
   function report(m, t) {

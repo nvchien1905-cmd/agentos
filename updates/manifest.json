@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.90",
-  "file": "agentos-update-2026.11.29.90.tar.gz",
-  "size": 2413393,
-  "sha256": "3de90b102ce887792bd6c0a6f865bcb517a27c0cc38d78f73bbcf7468066c01c",
+  "version": "2026.11.29.91",
+  "file": "agentos-update-2026.11.29.91.tar.gz",
+  "size": 2413722,
+  "sha256": "a2cd083be91a8132537bdddc6cf2fac0f6a0970e3c5f5fde133a3d7b49af02d3",
   "date": "2026-12-27",
-  "notes": "Dựng TỪNG VIDEO MỘT (mỗi bot 1 lệnh ffmpeg, ưu tiên thấp) — x79 treo cứng khi bot dựng 8 video song song; việc hàng loạt/dài tự chia đợt thành nhiệm vụ, báo mỗi 10%; báo quá tải xếp theo CPU, không lặp"
+  "notes": "Nhiệm vụ dài ngày không còn chạy ngầm: phiên đang chạy hiện thẻ Đang làm có tiêu đề nhiệm vụ và số phiên, xong mỗi phiên báo tiến độ"
 }

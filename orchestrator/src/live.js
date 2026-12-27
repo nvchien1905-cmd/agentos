@@ -37,7 +37,7 @@ function createLive(o) {
     const secs = Math.max(0, Math.round((now() - st.start) / 1000));
     const hidden = st.steps.length - maxSteps;
     const shown = st.steps.slice(-maxSteps).map((x) => esc(x));
-    return '⏳ <b>Đang làm…</b> <i>' + secs + ' giây' + (st.steps.length ? ' · ' + st.steps.length + ' bước' : '') + '</i>' +
+    return (st.title ? '<b>' + esc(st.title) + '</b>\n' : '') + '⏳ <b>Đang làm…</b> <i>' + secs + ' giây' + (st.steps.length ? ' · ' + st.steps.length + ' bước' : '') + '</i>' +
       todoLines(st) + (hidden > 0 ? '\n<i>… ' + hidden + ' bước trước</i>' : '') + (shown.length ? '\n' + shown.join('\n') : '') + subLines(st);
   }
   async function paint(st) {
@@ -57,7 +57,8 @@ function createLive(o) {
 
   return {
     begin(job) {
-      const st = { chat: job.chat_id, jobId: job.id, start: now(), steps: [], msgId: null, timer: null, last: 0, ended: false, visible: false, typing: null, show: null };
+      const mm = /^\[NHIỆM VỤ #(\d+)\][^\n]*?phiên thứ (\d+)/.exec(String(job.prompt || ''));
+      const st = { title: mm ? '🎯 Nhiệm vụ #' + mm[1] + ' · phiên ' + mm[2] : '', chat: job.chat_id, jobId: job.id, start: now(), steps: [], msgId: null, timer: null, last: 0, ended: false, visible: false, typing: null, show: null };
       jobs.set(job.id, st);
       Promise.resolve(tg.sendChatAction(st.chat, 'typing')).catch(() => {});
       st.typing = setI(() => { Promise.resolve(tg.sendChatAction(st.chat, 'typing')).catch(() => {}); }, typingMs);

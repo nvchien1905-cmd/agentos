@@ -73,13 +73,23 @@ test('bot: /nhiemvu là lệnh nhanh, AI gọi được qua bot_command, AI đư
   assert.match(src('index.js'), /MISSION_HINT = 'VIỆC LỚN = NHIỆM VỤ DÀI NGÀY/); assert.match(src('index.js'), /missions\.tick\(\)/);
 });
 
-test('nhiệm vụ: báo ngay mỗi khi tiến độ qua một nấc 10% (không chờ báo cáo tối); phiên được dặn làm từng đợt ngắn', async () => {
+test('nhiệm vụ: báo tiến độ sau MỖI phiên (thanh %, đã làm, tiếp theo); sleep báo giờ làm tiếp; phiên được dặn làm từng đợt ngắn', async () => {
   const E = env(); E.M.command('Làm 52 video YouTube', { chatId: '42' }); await E.M.tick();
   assert.match(E.last().prompt, /MỘT ĐỢT vừa phải/); assert.match(E.last().prompt, /TỪNG VIDEO MỘT/);
-  const round = async (pct) => { E.last().status = 'done'; E.st(1, { status: 'running', percent: pct, today: 'xong tới ' + pct + '%', next: 'làm tiếp' }); await E.M.tick(); E.adv(61000); await E.M.tick(); };
-  const ups = () => E.sent.filter((x) => /📈 Nhiệm vụ #1/.test(x));
-  await round(6); assert.equal(ups().length, 0, 'chưa qua 10%');
-  await round(12); assert.equal(ups().length, 1); assert.match(ups()[0], /12%/);
-  await round(18); assert.equal(ups().length, 1, 'vẫn trong nấc 10–19% thì không báo lại');
-  await round(35); assert.equal(ups().length, 2); assert.match(ups()[1], /35%/);
+  const ups = () => E.sent.filter((x) => /📈 Nhiệm vụ #1 · xong phiên/.test(x));
+  E.last().status = 'done'; E.st(1, { status: 'running', percent: 8, today: 'dựng video 36–39', next: 'video 40–43' }); await E.M.tick();
+  assert.equal(ups().length, 1); assert.match(ups()[0], /xong phiên 1/); assert.match(ups()[0], /8%/); assert.match(ups()[0], /video 36–39/); assert.match(ups()[0], /Phiên sau bắt đầu sau 1 phút/);
+  E.adv(61000); await E.M.tick(); E.last().status = 'done'; E.st(1, { status: 'sleep', percent: 16, today: 'xong 40–43', until: '2026-12-17T22:00:00+07:00' }); await E.M.tick();
+  assert.equal(ups().length, 2); assert.match(ups()[1], /xong phiên 2/); assert.match(ups()[1], /Nghỉ tới 2026-12-17 22:00/);
+});
+
+test('thẻ Đang làm: phiên nhiệm vụ có tiêu đề nhiệm vụ + số phiên; index cho phiên nhiệm vụ hiện thẻ', async () => {
+  const { createLive } = require('../src/live');
+  const sent = []; let t = 0;
+  const L = createLive({ tg: { sendHtml: async (c, h) => { sent.push(h); return 1; }, editHtml: async (c, id, h) => { sent.push(h); }, deleteMessage: async () => {}, sendChatAction: async () => {} }, now: () => t, showAfterMs: 0, throttleMs: 0, setTimeout: (f) => { f(); return null; }, setInterval: () => null, clearTimeout: () => {}, clearInterval: () => {} });
+  L.begin({ id: 40, chat_id: '42', prompt: '[NHIỆM VỤ #1] Ngày 1/100, phiên thứ 3.\nBạn là...' });
+  await new Promise((r) => setImmediate(r));
+  assert.ok(sent.some((h) => /🎯 Nhiệm vụ #1 · phiên 3/.test(h) && /Đang làm/.test(h)), sent.join('|'));
+  const src = fs.readFileSync(path.join(__dirname, '../src/index.js'), 'utf8');
+  assert.match(src, /const liveOn = \(job\) => !isQuietJob\(job\) \|\| isMission\(job\)/);
 });

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.96",
-  "file": "agentos-update-2026.11.29.96.tar.gz",
-  "size": 2425128,
-  "sha256": "1f3767bd76efeb5f9f95d95e46a894c04b3a5ee05f125d3c88f2a13e180ed71d",
+  "version": "2026.11.29.97",
+  "file": "agentos-update-2026.11.29.97.tar.gz",
+  "size": 2426303,
+  "sha256": "a698ec7eb5ad880a0ca4f71fb41612b0c6745c5226d74a50bb1f7c04d3d6adad",
   "date": "2026-12-28",
-  "notes": "Bot nghe được video: công cụ agentos-nghe (lời đọc, chỗ nghe không rõ, im lặng, độ lớn tiếng, so với kịch bản); sửa cổng ffmpeg làm mất hết thông báo lỗi của ffmpeg"
+  "notes": "Bot chờ anh gửi mã OTP/xác minh được đủ 12 phút: bỏ fetch() tự cắt sau 5 phút ở ask_human và cổng duyệt (trước đây bot báo 'lỗi kết nối' rồi bỏ việc)"
 }

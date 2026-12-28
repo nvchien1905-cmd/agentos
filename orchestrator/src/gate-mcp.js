@@ -3,6 +3,7 @@
 // Nó chuyển yêu cầu sang cổng duyệt của bộ điều phối (HTTP 127.0.0.1) rồi trả quyết định.
 // Biến môi trường: AGENTOS_GATE_URL, AGENTOS_GATE_TOKEN, AGENTOS_JOB_ID. Mọi lỗi -> TỪ CHỐI.
 const readline = require('readline');
+const { longPost } = require('./longpost');   // không dùng fetch(): tự cắt sau 5 phút, cổng có thể chờ chủ máy bấm duyệt lâu hơn
 
 const URL_ = process.env.AGENTOS_GATE_URL;
 const TOKEN = process.env.AGENTOS_GATE_TOKEN;
@@ -17,11 +18,7 @@ async function approve(args) {
   const deny = (message) => ({ behavior: 'deny', message });
   if (!URL_ || !TOKEN || !JOB) return deny('Cổng duyệt chưa được cấu hình.');
   try {
-    const r = await fetch(URL_ + '/gate', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-gate-token': TOKEN },
-      body: JSON.stringify({ jobId: JOB, tool: args.tool_name, input: args.input || {} }),
-    });
+    const r = await longPost(URL_ + '/gate', { 'content-type': 'application/json', 'x-gate-token': TOKEN }, JSON.stringify({ jobId: JOB, tool: args.tool_name, input: args.input || {} }), 15 * 60 * 1000);
     if (!r.ok) return deny('Cổng duyệt trả lỗi ' + r.status + '.');
     const j = await r.json();
     return j && (j.behavior === 'allow' || j.behavior === 'deny') ? j : deny('Cổng duyệt trả dữ liệu lạ.');

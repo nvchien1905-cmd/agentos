@@ -5,6 +5,7 @@
 // Mọi lệnh đi qua cổng duyệt của bộ điều phối (HTTP 127.0.0.1, gate.js /cmd): cổng kiểm chủ máy, hỏi bằng nút bấm với lệnh nhạy cảm, rồi chạy đúng đường như khi chủ máy tự gõ.
 // Biến môi trường: AGENTOS_GATE_URL, AGENTOS_GATE_TOKEN, AGENTOS_JOB_ID. Mọi lỗi -> báo lỗi cho AI (không bao giờ im lặng làm như thành công).
 const { TOOLS_HELP } = require('./cmdTool');
+const { longPost } = require('./longpost');
 
 const TOOLS = [
   { name: 'bot_command', description: TOOLS_HELP, inputSchema: { type: 'object', properties: { command: { type: 'string', description: 'Lệnh đầy đủ bắt đầu bằng "/", ví dụ "/doanhso hôm nay"' } }, required: ['command'] } },
@@ -14,7 +15,8 @@ const TOOLS = [
 
 // deps: { url, token, jobId, fetch }
 function createHandler(deps) {
-  const doFetch = deps.fetch || ((...a) => fetch(...a));
+  // KHÔNG dùng fetch(): fetch tự cắt sau 5 phút, còn ask_human chờ chủ máy tới 12 phút (xem longpost.js)
+  const doFetch = deps.fetch || ((url, o) => longPost(url, o.headers, o.body, 15 * 60 * 1000));
   const text = (t, isError) => ({ content: [{ type: 'text', text: String(t) }], isError: !!isError });
   return async function call(name, args) {
     if (name !== 'bot_command' && name !== 'bot_help' && name !== 'ask_human') return text('Công cụ lạ: ' + name, true);

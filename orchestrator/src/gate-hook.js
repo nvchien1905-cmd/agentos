@@ -5,6 +5,7 @@
 const URL_ = process.env.AGENTOS_GATE_URL;
 const TOKEN = process.env.AGENTOS_GATE_TOKEN;
 const JOB = Number(process.env.AGENTOS_JOB_ID);
+const { longPost } = require('./longpost');   // không dùng fetch(): tự cắt sau 5 phút dù WAIT_MS dài hơn
 const WAIT_MS = (Number(process.env.AGENTOS_GATE_WAIT_SEC) || 330) * 1000;
 
 function emit(decision, reason) {
@@ -19,12 +20,7 @@ async function main() {
   let ev; try { ev = JSON.parse(raw); } catch (e) { return emit('deny', 'AgentOS: không đọc được yêu cầu của hook.'); }
   if (!URL_ || !TOKEN || !JOB) return emit('deny', 'AgentOS: cổng duyệt chưa được cấu hình.');
   try {
-    const r = await fetch(URL_ + '/gate', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-gate-token': TOKEN },
-      body: JSON.stringify({ jobId: JOB, tool: ev.tool_name, input: ev.tool_input || {} }),
-      signal: AbortSignal.timeout(WAIT_MS),
-    });
+    const r = await longPost(URL_ + '/gate', { 'content-type': 'application/json', 'x-gate-token': TOKEN }, JSON.stringify({ jobId: JOB, tool: ev.tool_name, input: ev.tool_input || {} }), WAIT_MS);
     if (!r.ok) return emit('deny', 'AgentOS: cổng duyệt trả lỗi ' + r.status + '.');
     const j = await r.json();
     if (j && j.behavior === 'allow') return emit('allow', 'AgentOS: được phép.');

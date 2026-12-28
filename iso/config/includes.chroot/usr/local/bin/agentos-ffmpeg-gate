@@ -17,7 +17,8 @@ mkdir -p "$DIR" 2>/dev/null && chmod 700 "$DIR" 2>/dev/null
 while :; do
   i=0
   while [ "$i" -lt "$MAX" ]; do
-    if exec 9>>"$DIR/slot$i" 2>/dev/null; then
+    # { } bao quanh: chỉ tạm câm lỗi mở tệp khóa. Viết "exec 9>>f 2>/dev/null" sẽ câm VĨNH VIỄN stderr → ffmpeg chạy mà mọi thông báo/lỗi biến mất (lỗi tới 28/12/2026)
+    if { exec 9>>"$DIR/slot$i"; } 2>/dev/null; then
       # Giữ khóa trên fd 9 rồi exec: ffmpeg thừa hưởng fd → suất được giữ tới khi ffmpeg kết thúc (kể cả bị giết).
       # nice 10: dựng video nhường CPU cho màn hình, Telegram và các bot khác
       if flock -n 9; then exec nice -n 10 "$REAL" "$@"; fi

@@ -1,0 +1,426 @@
+#!/opt/agentos/stt-venv/bin/python3
+# -*- coding: utf-8 -*-
+# AgentOS: "TAI" CHO BOT — AI không nghe được âm thanh, công cụ này nghe hộ rồi viết ra chữ để AI đọc và tự kiểm video/âm thanh.
+#   agentos-nghe <video|âm thanh> [--kichban <tệp .txt/.md>] [--nhanh] [--model small|medium] [--tu <giây>] [--den <giây>] [--json <tệp>] [--chu-only]
+# Báo cáo gồm:
+#   1) TIẾNG: độ lớn (LUFS), đỉnh, có bị rè/vỡ tiếng (clipping) không, khoảng IM LẶNG dài (>=1,5 giây) kèm mốc thời gian.
+#   2) LỜI ĐỌC nghe được (nhận dạng giọng nói trên máy, faster-whisper) kèm mốc [phút:giây], tốc độ đọc (từ/phút).
+#   3) CHỖ NGHE KHÔNG RÕ: từ mà máy nghe kém tự tin (hay là tên riêng/tên nước ngoài đọc lạ, chữ bị nuốt, tiếng lẫn nhạc).
+#   4) Có --kichban: SO VỚI KỊCH BẢN — tỉ lệ khớp, những đoạn đọc SAI / THIẾU / THỪA so với kịch bản, kèm mốc thời gian để mở nghe lại.
+# Chủ máy yêu cầu 28/12/2026: "bot phải nghe được video". Âm thanh không rời khỏi máy. Mỗi bot chỉ chạy 1 lần nghe tại một thời điểm (xếp hàng).
+import os
+import sys
+import re
+import json
+import fcntl
+import shutil
+import tempfile
+import argparse
+import subprocess
+import unicodedata
+import difflib
+
+
+def fmt(t):
+    t = max(0.0, float(t))
+    m, s = divmod(int(round(t)), 60)
+    h, m = divmod(m, 60)
+    return ("%d:%02d:%02d" % (h, m, s)) if h else ("%d:%02d" % (m, s))
+
+
+def run(cmd):
+    p = subprocess.run(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    return p.returncode, p.stdout.decode("utf-8", "replace"), p.stderr.decode("utf-8", "replace")
+
+
+def norm_words(text):
+    text = unicodedata.normalize("NFC", text.lower())
+    text = re.sub(r"[^\w\s]", " ", text, flags=re.UNICODE)
+    return [w for w in text.split() if w]
+
+
+DIGITS = ["không", "một", "hai", "ba", "bốn", "năm", "sáu", "bảy", "tám", "chín"]
+
+
+def _vi3(n, full):
+    tr, ch, dv = n // 100, (n // 10) % 10, n % 10
+    out = []
+    if full or tr:
+        out += [DIGITS[tr], "trăm"]
+    if ch == 0:
+        if dv and out:
+            out.append("linh")
+    elif ch == 1:
+        out.append("mười")
+    else:
+        out += [DIGITS[ch], "mươi"]
+    if dv:
+        out.append("lăm" if dv == 5 and ch else ("mốt" if dv == 1 and ch > 1 else DIGITS[dv]))
+    return out
+
+
+def vi_num(n):
+    # Số -> chữ tiếng Việt (để "1936" khớp "một nghìn chín trăm ba mươi sáu" trong kịch bản)
+    if n == 0:
+        return ["không"]
+    units = ["", "nghìn", "triệu", "tỷ"]
+    parts, i = [], 0
+    while n and i < len(units):
+        parts.append(n % 1000)
+        n //= 1000
+        i += 1
+    out = []
+    for i in range(len(parts) - 1, -1, -1):
+        if parts[i] == 0:
+            continue
+        out += _vi3(parts[i], bool(out)) + ([units[i]] if units[i] else [])
+    return out
+
+
+# Cách đọc tương đương: so sánh sau khi đưa về một dạng (áp cho CẢ kịch bản lẫn lời nghe được nên không làm sai nghĩa khác)
+CANON = {"lẻ": "linh", "tư": "bốn", "mốt": "một", "lăm": "năm", "nhăm": "năm", "ngàn": "nghìn", "mươi": "mười", "tỉ": "tỷ", "bẩy": "bảy"}
+
+
+def canon_words(words):
+    out = []
+    for w in words:
+        if w.isdigit() and len(w) <= 12:
+            out += [CANON.get(x, x) for x in vi_num(int(w))]
+        else:
+            out.append(CANON.get(w, w))
+    return out
+
+
+def unaccent(s):
+    s = unicodedata.normalize("NFD", s.replace("đ", "d").replace("Đ", "D"))
+    return "".join(c for c in s if unicodedata.category(c) != "Mn")
+
+
+# Câu whisper hay TỰ BỊA với tiếng Việt (học từ phụ đề YouTube), nhất là ở chỗ nối đoạn / chỗ im lặng
+HALLU = re.compile(r"ghiền mì gõ|subscribe|la la school|đăng ký kênh để|nhấn like|bấm like", re.I)
+
+
+def clean_script(text):
+    # Bỏ đánh dấu markdown, tiêu đề cảnh, ghi chú trong ngoặc vuông/nhọn (chỉ dẫn dựng, không đọc)
+    text = re.sub(r"\[[^\]]*\]|<[^>]*>|\{[^}]*\}", " ", text)
+    text = re.sub(r"(?m)^\s*(#+|[-*]\s+|\d+[.)]\s+)", " ", text)
+    return text
+
+
+def audio_check(src, tu, den):
+    out = {}
+    base = ["ffmpeg", "-hide_banner", "-nostats"]
+    if tu is not None:
+        base += ["-ss", str(tu)]
+    if den is not None:
+        base += ["-to", str(den)]
+    base += ["-i", src, "-vn"]
+    _, _, err = run(base + ["-af", "ebur128=peak=true", "-f", "null", "-"])
+    m = re.findall(r"I:\s+(-?[\d.]+) LUFS", err)
+    if m:
+        out["lufs"] = float(m[-1])
+    m = re.findall(r"Peak:\s+(-?[\d.]+|-inf) dBFS", err)
+    if m and m[-1] != "-inf":
+        out["peak"] = float(m[-1])
+    _, _, err = run(base + ["-af", "silencedetect=noise=-42dB:d=1.5", "-f", "null", "-"])
+    sil, start = [], None
+    for line in err.splitlines():
+        a = re.search(r"silence_start: (-?[\d.]+)", line)
+        b = re.search(r"silence_end: (-?[\d.]+) \| silence_duration: ([\d.]+)", line)
+        if a:
+            start = float(a.group(1))
+        elif b:
+            s = start if start is not None else float(b.group(1)) - float(b.group(2))
+            sil.append((max(0.0, s) + (tu or 0), float(b.group(2))))
+            start = None
+    if start is not None:  # im lặng tới hết tệp (ffmpeg có thể không in silence_end)
+        out["_tail"] = start
+    out["silences"] = sil
+    _, _, err = run(base + ["-af", "astats=metadata=0:reset=0", "-f", "null", "-"])
+    # "Peak count" = số mẫu chạm mức đỉnh; chỉ là vỡ tiếng khi đỉnh sát 0 dBFS
+    m = re.findall(r"Peak count:\s*([\d.]+)", err)
+    out["clipped"] = int(float(m[-1])) if (m and out.get("peak", -99) > -0.3) else 0
+    _, o, _ = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", src])
+    try:
+        out["duration"] = float(o.strip())
+    except ValueError:
+        out["duration"] = None
+    t0 = out.pop("_tail", None)
+    if t0 is not None and out["duration"]:
+        end = (den if den is not None else out["duration"])
+        if end - ((tu or 0) + t0) >= 1.5:
+            sil.append(((tu or 0) + t0, end - ((tu or 0) + t0)))
+    return out
+
+
+_MODEL = {}
+
+
+def hear_chunk(arg):
+    path, start, name, root, threads = arg
+    from faster_whisper import WhisperModel
+    m = _MODEL.get(name)
+    if m is None:
+        m = _MODEL[name] = WhisperModel(name, device="cpu", compute_type="int8", download_root=root, cpu_threads=threads)
+    segs, _ = m.transcribe(path, language=os.environ.get("STT_LANG", "vi"), beam_size=5, vad_filter=True,
+                           word_timestamps=True, condition_on_previous_text=False, temperature=(0.0, 0.4),
+                           hallucination_silence_threshold=2.0)
+    import time
+    t0 = time.time()
+    lines, words = [], []
+    for s in segs:
+        sid = len(lines)
+        lines.append((s.start + start, s.text.strip()))
+        for w in (s.words or []):
+            words.append({"t": w.start + start, "e": w.end + start, "w": w.word.strip(), "p": float(w.probability), "s": sid})
+    if os.environ.get("NGHE_DEBUG"):
+        sys.stderr.write("[đoạn %.0fs] %.1fs, %d câu\n" % (start, time.time() - t0, len(lines)))
+    return lines, words
+
+
+def split_chunks(wav, work, target=30.0, minlen=12.0):
+    # Cắt ở giữa các chỗ ngắt nghỉ ngắn (>=0,25 giây) gần mốc ~30 giây; không có chỗ nghỉ thì cắt cứng.
+    _, o, _ = run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", wav])
+    try:
+        dur = float(o.strip())
+    except ValueError:
+        return [(wav, 0.0)]
+    if dur <= target + minlen:
+        return [(wav, 0.0)]
+    _, _, err = run(["ffmpeg", "-hide_banner", "-nostats", "-i", wav, "-af", "silencedetect=noise=-35dB:d=0.25", "-f", "null", "-"])
+    pauses, st = [], None
+    for line in err.splitlines():
+        x = re.search(r"silence_start: (-?[\d.]+)", line)
+        y = re.search(r"silence_end: (-?[\d.]+)", line)
+        if x:
+            st = float(x.group(1))
+        elif y and st is not None:
+            pauses.append((st + float(y.group(1))) / 2)
+            st = None
+    cuts, last = [], 0.0
+    while dur - last > target + minlen:
+        cand = [p for p in pauses if last + minlen <= p <= last + target]
+        c = cand[-1] if cand else last + target
+        cuts.append(c)
+        last = c
+    bounds = [0.0] + cuts + [dur]
+    out = []
+    for i in range(len(bounds) - 1):
+        f = os.path.join(work, "c%04d.wav" % i)
+        run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-ss", "%.3f" % bounds[i], "-to", "%.3f" % bounds[i + 1], "-i", wav, "-c", "copy", f])
+        if os.path.exists(f) and os.path.getsize(f) > 1000:
+            out.append((f, bounds[i]))
+    return out or [(wav, 0.0)]
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="agentos-nghe", description="Nghe hộ bot: lời đọc, chỗ nghe không rõ, im lặng, độ lớn tiếng, so với kịch bản.")
+    ap.add_argument("tep")
+    ap.add_argument("--kichban", "--script")
+    ap.add_argument("--model", default=os.environ.get("NGHE_MODEL", "medium"))
+    ap.add_argument("--nhanh", action="store_true", help="dùng mô hình small: nhanh gấp ~4 nhưng hay nghe nhầm dấu")
+    ap.add_argument("--tu", type=float)
+    ap.add_argument("--den", type=float)
+    ap.add_argument("--json")
+    ap.add_argument("--chu-only", action="store_true", help="chỉ in lời đọc")
+    ap.add_argument("--nguong", type=float, default=0.45, help="từ có độ tự tin dưới mức này coi là nghe không rõ")
+    a = ap.parse_args()
+    if a.nhanh:
+        a.model = "small"
+    if not os.path.isfile(a.tep):
+        sys.stderr.write("Không thấy tệp: %s\n" % a.tep)
+        return 2
+    script_words = None
+    if a.kichban:
+        if not os.path.isfile(a.kichban):
+            sys.stderr.write("Không thấy tệp kịch bản: %s\n" % a.kichban)
+            return 2
+        with open(a.kichban, encoding="utf-8", errors="replace") as f:
+            script_words = norm_words(clean_script(f.read()))
+
+    # Mỗi bot 1 lần nghe tại một thời điểm (nhận dạng giọng nói rất nặng CPU)
+    lockdir = os.path.join(tempfile.gettempdir(), "agentos-nghe-%d" % os.getuid())
+    os.makedirs(lockdir, mode=0o700, exist_ok=True)
+    lk = open(os.path.join(lockdir, "lock"), "a")
+    try:
+        fcntl.flock(lk, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        sys.stderr.write("agentos-nghe: đang có lần nghe khác của bot này, xếp hàng chờ...\n")
+        fcntl.flock(lk, fcntl.LOCK_EX)
+    try:
+        os.nice(10)
+    except OSError:
+        pass
+
+    work = tempfile.mkdtemp(prefix="agentos-nghe-")
+    try:
+        wav = os.path.join(work, "a.wav")
+        cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+        if a.tu is not None:
+            cmd += ["-ss", str(a.tu)]
+        if a.den is not None:
+            cmd += ["-to", str(a.den)]
+        cmd += ["-i", a.tep, "-vn", "-ac", "1", "-ar", "16000", wav]
+        code, _, err = run(cmd)
+        if code != 0 or not os.path.exists(wav) or os.path.getsize(wav) < 1000:
+            sys.stderr.write("Tệp không có tiếng hoặc ffmpeg lỗi: %s\n" % err.strip()[-400:])
+            return 1
+        info = {} if a.chu_only else audio_check(a.tep, a.tu, a.den)
+
+        root = os.environ.get("HF_HOME") or "/var/lib/agentos/whisper"
+        if not (os.path.isdir(root) and os.access(root, os.W_OK)):
+            root = os.path.join(os.path.expanduser("~"), ".cache", "agentos-whisper")
+        os.makedirs(root, exist_ok=True)
+        # Nghe NGUYÊN tệp dài rất chậm (đo x79 28/12/2026: 88 giây tiếng mất 229–520 giây); cắt đoạn ~30 giây ở chỗ ngắt nghỉ rồi nghe
+        # vài đoạn song song: 25 giây (small) / 92 giây (medium).
+        chunks = split_chunks(wav, work)
+        workers = max(1, min(int(os.environ.get("NGHE_WORKERS", "3")), len(chunks)))
+        sys.stderr.write("agentos-nghe: đang nghe %d đoạn (mô hình %s, %d luồng song song; lần đầu tự tải mô hình)...\n" % (len(chunks), a.model, workers))
+        args = [(c, st, a.model, os.path.join(root, "models"), int(os.environ.get("NGHE_THREADS", "2"))) for c, st in chunks]
+        if workers == 1:
+            res = [hear_chunk(x) for x in args]
+        else:
+            import multiprocessing
+            with multiprocessing.get_context("spawn").Pool(workers) as pool:
+                res = pool.map(hear_chunk, args, chunksize=1)
+        off = a.tu or 0.0
+        lines, words, dropped = [], [], []
+        script_text = " ".join(script_words or [])
+        for ls, ws in res:
+            bad = set(i for i, (t, x) in enumerate(ls) if HALLU.search(x) and not HALLU.search(script_text))
+            dropped += [(t + off, x) for i, (t, x) in enumerate(ls) if i in bad]
+            lines += [(t + off, x) for i, (t, x) in enumerate(ls) if i not in bad]
+            for w in ws:
+                if w.pop("s") in bad:
+                    continue
+                w["t"] += off
+                w["e"] += off
+                words.append(w)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+    if a.chu_only:
+        for t, txt in lines:
+            print("[%s] %s" % (fmt(t), txt))
+        return 0
+
+    rep = {"tep": a.tep, "am_thanh": info, "loi": [{"t": t, "chu": x} for t, x in lines]}
+    out = []
+    P = out.append
+    P("=== NGHE: %s ===" % os.path.basename(a.tep))
+    dur = info.get("duration")
+    if dur:
+        P("Thời lượng tệp: %s" % fmt(dur))
+    # 1) Tiếng
+    P("")
+    P("1) TIẾNG")
+    warn = []
+    if "lufs" in info:
+        l = info["lufs"]
+        note = ("vừa (chuẩn YouTube khoảng -14)" if -18 <= l <= -9 else ("hơi nhỏ (YouTube chuẩn khoảng -14; nên tăng)" if -23 <= l < -18
+                else ("NHỎ quá" if l < -23 else "TO quá")))
+        P("- Độ lớn trung bình: %.1f LUFS → %s" % (l, note))
+        if note.startswith(("NHỎ", "TO")):
+            warn.append("độ lớn %s" % note.lower())
+    if "peak" in info:
+        P("- Đỉnh: %.1f dBFS%s" % (info["peak"], " → SÁT 0, dễ rè" if info["peak"] > -0.5 else ""))
+    if info.get("clipped"):
+        P("- Mẫu bị vỡ tiếng (clipping): %d" % info["clipped"])
+        if info["clipped"] > 100:
+            warn.append("có %d mẫu vỡ tiếng" % info["clipped"])
+    sil = info.get("silences") or []
+    longsil = [x for x in sil if x[1] >= 1.5]
+    if longsil:
+        P("- Khoảng IM LẶNG >= 1,5 giây: %d chỗ, tổng %.0f giây" % (len(longsil), sum(x[1] for x in longsil)))
+        for st, d in longsil[:40]:
+            P("  · %s im %.1f giây" % (fmt(st), d))
+        if len(longsil) > 40:
+            P("  · ... còn %d chỗ" % (len(longsil) - 40))
+        big = [x for x in longsil if x[1] >= 3]
+        if big:
+            warn.append("%d khoảng im lặng >= 3 giây" % len(big))
+    else:
+        P("- Không có khoảng im lặng dài.")
+    # 2) Tốc độ + lời
+    spoken = sum(max(0.0, w["e"] - w["t"]) for w in words)
+    if words:
+        span = (words[-1]["e"] - words[0]["t"]) or 1
+        P("")
+        P("2) LỜI ĐỌC: %d từ, tốc độ khoảng %.0f từ/phút (giọng đọc tiếng Việt tự nhiên thường 130–180)" % (len(words), len(words) * 60.0 / span))
+        if dur and spoken < 0.3 * dur:
+            warn.append("phần có giọng nói rất ít so với độ dài video")
+    else:
+        P("")
+        P("2) LỜI ĐỌC: KHÔNG nghe thấy giọng nói nào.")
+        warn.append("không có giọng nói")
+    if dropped:
+        P("- Đã bỏ %d câu máy nhận dạng TỰ BỊA (kiểu \"hãy subscribe…\", hay xuất hiện ở chỗ im lặng/nối đoạn, không phải lời trong video): %s" % (len(dropped), "; ".join("%s \"%s\"" % (fmt(t), x[:60]) for t, x in dropped[:5])))
+    # 3) Chỗ nghe không rõ (gom các từ kém tự tin liền nhau)
+    low = [w for w in words if w["p"] < a.nguong]
+    groups = []
+    for w in low:
+        if groups and w["t"] - groups[-1][-1]["e"] < 1.2:
+            groups[-1].append(w)
+        else:
+            groups.append([w])
+    rep["khong_ro"] = [{"t": g[0]["t"], "chu": " ".join(x["w"] for x in g), "p": min(x["p"] for x in g)} for g in groups]
+    P("")
+    if groups:
+        P("3) CHỖ NGHE KHÔNG RÕ (%d chỗ — mở nghe lại các mốc này: tên riêng/tên nước ngoài đọc lạ, chữ bị nuốt, nhạc át giọng):" % len(groups))
+        for g in sorted(groups, key=lambda g: min(x["p"] for x in g))[:40]:
+            P("  · %s  \"%s\"  (tự tin %.0f%%)" % (fmt(g[0]["t"]), " ".join(x["w"] for x in g), 100 * min(x["p"] for x in g)))
+        if len(words) and len(low) / float(len(words)) > 0.15:
+            warn.append("%.0f%% số từ nghe không rõ" % (100.0 * len(low) / len(words)))
+    else:
+        P("3) CHỖ NGHE KHÔNG RÕ: không có.")
+    # 4) So kịch bản
+    if script_words is not None:
+        heard = []
+        for i, w in enumerate(words):
+            for tok in norm_words(w["w"]):
+                heard.append((tok, w["t"]))
+        script_words = canon_words(script_words)
+        heard = [(c, t) for tok, t in heard for c in canon_words([tok])]
+        hw = [x[0] for x in heard]
+        sm = difflib.SequenceMatcher(None, script_words, hw, autojunk=False)
+        match = sum(b.size for b in sm.get_matching_blocks())
+        ratio = 100.0 * match / max(1, len(script_words))
+        diffs = []
+        for tag, i1, i2, j1, j2 in sm.get_opcodes():
+            if tag == "equal":
+                continue
+            # bỏ lệch 1 từ lẻ (máy nghe nhầm thanh điệu/từ đệm) khi hai bên đều chỉ 1 từ và gần giống nhau
+            sa, ha = " ".join(script_words[i1:i2]), " ".join(hw[j1:j2])
+            if tag == "replace" and ((i2 - i1) <= 2 and (j2 - j1) <= 2 and unaccent(sa) == unaccent(ha) or (i2 - i1) == 1 and (j2 - j1) == 1 and difflib.SequenceMatcher(None, sa, ha).ratio() >= 0.6):
+                continue
+            t = heard[j1][1] if j1 < len(heard) else (heard[-1][1] if heard else 0)
+            diffs.append({"t": t, "loai": {"replace": "ĐỌC KHÁC", "delete": "THIẾU (không đọc)", "insert": "THỪA (ngoài kịch bản)"}[tag],
+                          "kichban": sa, "nghe": ha, "n": max(i2 - i1, j2 - j1)})
+        rep["so_kich_ban"] = {"khop_phan_tram": round(ratio, 1), "lech": diffs}
+        P("")
+        P("4) SO VỚI KỊCH BẢN: khớp %.0f%% (%d/%d từ). Máy nghe có thể nhầm vài từ lẻ; đoạn lệch DÀI hoặc lặp lại ở nhiều chỗ mới đáng lo." % (ratio, match, len(script_words)))
+        big = sorted(diffs, key=lambda d: -d["n"])[:40]
+        for d in sorted(big, key=lambda d: d["t"]):
+            P("  · %s %s — kịch bản: \"%s\" | nghe được: \"%s\"" % (fmt(d["t"]), d["loai"], d["kichban"][:120], d["nghe"][:120]))
+        miss = [d for d in diffs if d["loai"].startswith("THIẾU") and d["n"] >= 8]
+        if miss:
+            warn.append("%d đoạn kịch bản >= 8 từ KHÔNG được đọc (giọng bị cụt?)" % len(miss))
+        if ratio < 85:
+            warn.append("chỉ khớp %.0f%% kịch bản" % ratio)
+    # Lời đọc đầy đủ
+    P("")
+    P("LỜI ĐỌC ĐẦY ĐỦ (theo mốc thời gian):")
+    for t, txt in lines:
+        P("[%s] %s" % (fmt(t), txt))
+    P("")
+    rep["canh_bao"] = warn
+    P("KẾT LUẬN: " + ("CẦN XEM LẠI — " + "; ".join(warn) if warn else "không thấy lỗi tiếng rõ ràng (vẫn nên nghe thử các mốc ở mục 3)."))
+    print("\n".join(out))
+    if a.json:
+        with open(a.json, "w", encoding="utf-8") as f:
+            json.dump(rep, f, ensure_ascii=False, indent=1)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

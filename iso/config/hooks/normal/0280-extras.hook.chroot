@@ -4,7 +4,7 @@
 set -e
 id agentos >/dev/null 2>&1
 
-chmod 0755 /usr/local/bin/agentos-stt /usr/local/bin/agentos-sao-luu /usr/local/bin/agentos-key /usr/local/bin/agentos-update
+chmod 0755 /usr/local/bin/agentos-stt /usr/local/bin/agentos-nghe /usr/local/bin/agentos-sao-luu /usr/local/bin/agentos-key /usr/local/bin/agentos-update
 # Mỗi bot tối đa 3 ffmpeg (≈3 video) cùng lúc: bản thật đổi tên /usr/bin/ffmpeg.real, /usr/bin/ffmpeg = cổng chặn
 if [ -f /usr/local/bin/agentos-ffmpeg-gate ]; then
   chmod 755 /usr/local/bin/agentos-ffmpeg-gate

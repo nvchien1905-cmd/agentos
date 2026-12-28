@@ -122,6 +122,8 @@ if [ -f /usr/local/bin/agentos-ffmpeg-gate ]; then
   if [ ! -e /usr/bin/ffmpeg.real ] && [ -x /usr/bin/ffmpeg ] && [ ! -L /usr/bin/ffmpeg ] && command -v dpkg-divert >/dev/null 2>&1; then dpkg-divert --local --divert /usr/bin/ffmpeg.real --rename --add /usr/bin/ffmpeg >/dev/null || true; fi
   [ -x /usr/bin/ffmpeg.real ] && ln -sf /usr/local/bin/agentos-ffmpeg-gate /usr/bin/ffmpeg
 fi
+# Tai cho bot (28/12/2026): agentos-nghe nghe hộ video/âm thanh (lời đọc, chỗ không rõ, im lặng, so kịch bản)
+chmod 755 /usr/local/bin/agentos-nghe 2>/dev/null || true
 # ImageMagick (montage/convert…) mặc định ăn hết luồng CPU mỗi lệnh → trần 2 luồng/lệnh trong policy.xml (28/12/2026: 5 montage song song = tải 41/16)
 if [ -f /usr/local/sbin/agentos-magick-limit ]; then chmod 755 /usr/local/sbin/agentos-magick-limit; /usr/local/sbin/agentos-magick-limit 2 || true; fi
 for f in /etc/systemd/system/agentos-agent-a*.service; do [ -f "$f" ] && sed -i 's/^TasksMax=1024$/TasksMax=8192/' "$f" || true; done

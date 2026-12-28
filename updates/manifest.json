@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.95",
-  "file": "agentos-update-2026.11.29.95.tar.gz",
-  "size": 2417070,
-  "sha256": "ca8727156ab179e7e1bfa0453613681db0aadfb617f7353fd930e524ffa326d6",
+  "version": "2026.11.29.96",
+  "file": "agentos-update-2026.11.29.96.tar.gz",
+  "size": 2425128,
+  "sha256": "1f3767bd76efeb5f9f95d95e46a894c04b3a5ee05f125d3c88f2a13e180ed71d",
   "date": "2026-12-28",
-  "notes": "Giới hạn ImageMagick (montage/convert) tối đa 2 luồng mỗi lệnh: hết quá tải khi bot chạy nhiều lệnh xử lý ảnh song song"
+  "notes": "Bot nghe được video: công cụ agentos-nghe (lời đọc, chỗ nghe không rõ, im lặng, độ lớn tiếng, so với kịch bản); sửa cổng ffmpeg làm mất hết thông báo lỗi của ffmpeg"
 }

@@ -236,3 +236,16 @@ test('ImageMagick có trần luồng: apply.sh + ISO gọi agentos-magick-limit;
   assert.equal((x.match(/^\s*<policy domain="resource" name="thread" value="3"\/>/mg) || []).length, 1);
   assert.match(x, /<\/policymap>\s*$/);
 });
+
+test('agentos-nghe (tai cho bot): có công cụ, được đóng gói + chmod, bot được dặn dùng trước khi giao video; cổng ffmpeg KHÔNG câm stderr', () => {
+  const root = path.join(__dirname, '..', '..');
+  const nghe = fs.readFileSync(path.join(root, 'iso/config/includes.chroot/usr/local/bin/agentos-nghe'), 'utf8');
+  assert.match(nghe, /^#!\/opt\/agentos\/stt-venv\/bin\/python3/);
+  for (const k of ['--kichban', '--nhanh', 'split_chunks', 'HALLU', 'silencedetect', 'ebur128', 'vi_num']) assert.ok(nghe.includes(k), k);
+  assert.match(fs.readFileSync(path.join(root, 'update/apply.sh'), 'utf8'), /chmod 755 \/usr\/local\/bin\/agentos-nghe/);
+  assert.match(fs.readFileSync(path.join(root, 'iso/config/hooks/normal/0280-extras.hook.chroot'), 'utf8'), /\/usr\/local\/bin\/agentos-nghe/);
+  assert.match(fs.readFileSync(path.join(root, 'orchestrator/src/index.js'), 'utf8'), /agentos-nghe <tệp video\|âm thanh>/);
+  const gate = fs.readFileSync(path.join(root, 'iso/config/includes.chroot/usr/local/bin/agentos-ffmpeg-gate'), 'utf8');
+  assert.ok(!/exec 9>>"\$DIR\/slot\$i" 2>\/dev\/null/.test(gate), 'exec ... 2>/dev/null câm vĩnh viễn stderr của ffmpeg');
+  assert.match(gate, /\{ exec 9>>"\$DIR\/slot\$i"; \} 2>\/dev\/null/);
+});

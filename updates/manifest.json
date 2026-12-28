@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.94",
-  "file": "agentos-update-2026.11.29.94.tar.gz",
-  "size": 2416413,
-  "sha256": "2832fe77f5f50d6812b864fb7d57dc83bc68e22e81d873f8ac6765f14b353b48",
-  "date": "2026-12-27",
-  "notes": "Phiên nhiệm vụ bị ngắt: báo rõ là tự làm tiếp sau 1 phút, không bảo gửi lại"
+  "version": "2026.11.29.95",
+  "file": "agentos-update-2026.11.29.95.tar.gz",
+  "size": 2417070,
+  "sha256": "ca8727156ab179e7e1bfa0453613681db0aadfb617f7353fd930e524ffa326d6",
+  "date": "2026-12-28",
+  "notes": "Giới hạn ImageMagick (montage/convert) tối đa 2 luồng mỗi lệnh: hết quá tải khi bot chạy nhiều lệnh xử lý ảnh song song"
 }

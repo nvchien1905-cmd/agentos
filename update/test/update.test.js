@@ -215,3 +215,24 @@ test('build-bundle: gói thật từ kho mã có chữ ký hợp lệ, chỉ ch�
   assert.ok(!names.some((n) => /\/test\/|node_modules|\.pem$/.test(n)), 'có tệp không nên đóng gói');
   assert.ok(names.includes('apply.sh'), 'gói PHẢI có apply.sh (không có thì dịch vụ không được khởi động lại sau cập nhật)');
 });
+
+test('ImageMagick có trần luồng: apply.sh + ISO gọi agentos-magick-limit; script chèn/sửa policy thread (chạy lại không nhân đôi)', () => {
+  const root = path.join(__dirname, '..', '..');
+  const script = path.join(root, 'iso/config/includes.chroot/usr/local/sbin/agentos-magick-limit');
+  assert.ok(fs.existsSync(script));
+  for (const f of ['update/apply.sh', 'iso/config/hooks/normal/0280-extras.hook.chroot']) assert.match(fs.readFileSync(path.join(root, f), 'utf8'), /agentos-magick-limit 2/);
+  if (process.platform === 'win32') return;
+  const d = tmp(), etc = path.join(d, 'ImageMagick-7');
+  fs.mkdirSync(etc);
+  const pol = path.join(etc, 'policy.xml');
+  fs.writeFileSync(pol, '<policymap>\n  <!-- <policy domain="resource" name="thread" value="2"/> -->\n  <policy domain="resource" name="memory" value="1GiB"/>\n</policymap>\n');
+  const body = fs.readFileSync(script, 'utf8').replace('/etc/ImageMagick-*/policy.xml', d + '/ImageMagick-*/policy.xml');
+  const s2 = path.join(d, 'lim.sh'); fs.writeFileSync(s2, body);
+  cp.execFileSync('sh', [s2, '2']); cp.execFileSync('sh', [s2, '2']);
+  let x = fs.readFileSync(pol, 'utf8');
+  assert.equal((x.match(/^\s*<policy domain="resource" name="thread" value="2"\/>/mg) || []).length, 1);
+  cp.execFileSync('sh', [s2, '3']);
+  x = fs.readFileSync(pol, 'utf8');
+  assert.equal((x.match(/^\s*<policy domain="resource" name="thread" value="3"\/>/mg) || []).length, 1);
+  assert.match(x, /<\/policymap>\s*$/);
+});

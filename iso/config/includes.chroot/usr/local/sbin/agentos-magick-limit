@@ -1,0 +1,15 @@
+#!/bin/sh
+# AgentOS: trần luồng cho ImageMagick (convert/montage/magick/composite). Mặc định mỗi lệnh dùng HẾT số luồng CPU (OpenMP)
+# → 28/12/2026 x79: bot chạy 5 lệnh montage song song (5 trợ lý phụ) = tải 33–41/16 nhân, báo quá tải.
+# Đặt trong policy.xml của hệ thống: là mức TỐI ĐA, bot (không phải root) không nâng được kể cả qua biến môi trường MAGICK_THREAD_LIMIT.
+# Chạy lại nhiều lần không sao (chỉ thêm khi chưa có trần đang bật).
+T="${1:-2}"
+for p in /etc/ImageMagick-*/policy.xml; do
+  [ -f "$p" ] || continue
+  if grep -Eq '^[[:space:]]*<policy domain="resource" name="thread"' "$p"; then
+    sed -i -E 's#^([[:space:]]*)<policy domain="resource" name="thread" value="[^"]*"/>#\1<policy domain="resource" name="thread" value="'"$T"'"/>#' "$p"
+  elif grep -q '</policymap>' "$p"; then
+    sed -i 's#</policymap>#  <!-- AgentOS: mỗi lệnh ImageMagick tối đa '"$T"' luồng (tránh quá tải khi bot chạy nhiều lệnh song song) -->\n  <policy domain="resource" name="thread" value="'"$T"'"/>\n</policymap>#' "$p"
+  fi
+done
+exit 0

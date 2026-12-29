@@ -65,6 +65,23 @@ function clearStaleLockDefault(profile) {
   return true;
 }
 
+// KHÔNG MỞ LẠI TAB CŨ: Chrome bị tắt ngang (bot khởi động lại, máy sập) thì lần mở sau tự khôi phục MỌI tab của phiên trước — bot KT YTB từng
+// mở lại 37 tab YouTube/Facebook cùng phát video → máy quá tải (29/12/2026). Xóa tệp phiên (không đụng cookie/đăng nhập) và đặt "mở trang mới" khi khởi động.
+function forgetSessionDefault(profile) {
+  if (!profile) return 0;
+  let n = 0; const dir = path.join(profile, 'Default');
+  try { for (const f of fs.readdirSync(path.join(dir, 'Sessions'))) { try { fs.unlinkSync(path.join(dir, 'Sessions', f)); n++; } catch (e) { /* bỏ qua */ } } } catch (e) { /* chưa có */ }
+  for (const f of ['Current Session', 'Current Tabs', 'Last Session', 'Last Tabs']) { try { fs.unlinkSync(path.join(dir, f)); n++; } catch (e) { /* không có */ } }
+  const pf = path.join(dir, 'Preferences');
+  try {
+    const j = JSON.parse(fs.readFileSync(pf, 'utf8')); let ch = false;
+    j.session = j.session || {}; if (j.session.restore_on_startup !== 5) { j.session.restore_on_startup = 5; ch = true; }
+    j.profile = j.profile || {}; if (j.profile.exit_type && j.profile.exit_type !== 'Normal') { j.profile.exit_type = 'Normal'; ch = true; }
+    if (ch) fs.writeFileSync(pf, JSON.stringify(j));
+  } catch (e) { /* chưa có hồ sơ */ }
+  return n;
+}
+
 function createBrowserHost(o) {
   o = o || {};
   const chromeBin = o.chromeBin || '/usr/bin/google-chrome-stable', getDisplay = typeof o.display === 'function' ? o.display : () => o.display || ':99';
@@ -85,6 +102,7 @@ function createBrowserHost(o) {
   const sleep = o.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const waitMs = o.waitMs === undefined ? 20000 : o.waitMs;
   const clearStaleLock = o.clearStaleLock || (o.spawn ? (() => false) : clearStaleLockDefault);
+  const forgetSession = o.forgetSession || (o.spawn ? (() => 0) : forgetSessionDefault);
   const startTries = o.startTries || 3, retryMs = o.startRetryMs === undefined ? 15000 : o.startRetryMs;   // ngay sau khởi động máy màn hình riêng/ổ đĩa có thể chưa sẵn sàng → thử lại vài lần trước khi báo lỗi
   const hosts = new Map();                                              // key -> { key, port, profile, pid, lastUse, starting }
 
@@ -117,6 +135,7 @@ function createBrowserHost(o) {
     for (let n = 1; n <= startTries; n++) {
       if (n > 1) { log('trình duyệt dùng chung "' + h.key + '": mở Chrome chưa được, thử lại lần ' + n + '/' + startTries); await sleep(retryMs); }
       try { if (clearStaleLock(h.profile)) log('trình duyệt dùng chung "' + h.key + '": gỡ khóa hồ sơ Chrome còn sót (máy tắt đột ngột)'); } catch (e) { /* bỏ qua */ }
+      try { if (forgetSession(h.profile)) log('trình duyệt dùng chung "' + h.key + '": bỏ các tab của phiên trước (không mở lại tab cũ)'); } catch (e) { /* bỏ qua */ }
       log('trình duyệt dùng chung "' + h.key + '": khởi động Chrome (cổng ' + h.port + ')');
       if (await launch(h, !!o.noSandbox)) return true;
       if (!o.noSandbox && await launch(h, true)) { log('trình duyệt dùng chung "' + h.key + '": phải chạy với --no-sandbox'); return true; }
@@ -199,6 +218,25 @@ function createBrowserHost(o) {
     }
     return n;
   }
+  // GIỚI HẠN SỐ TAB: mỗi tab (YouTube, Facebook...) là một tiến trình ngốn CPU/RAM, AI hay mở mà quên đóng. Quá `max` tab thì đóng tab THẤY SỚM NHẤT
+  // (cũ nhất) cho tới còn `max`; tab mới mở (< youngMs) không đóng để không cắt ngang việc đang làm. Trả số tab đã đóng.
+  const firstSeen = new Map();                                         // cổng:id tab -> lần đầu thấy
+  async function capTabs(max, youngMs) {
+    let n = 0; const t = now(), alive = new Set();
+    const list = [...hosts.values()], seenPort = new Set(list.map((h) => h.port));
+    for (const [key, st] of Object.entries(loadState())) if (st && st.port && !seenPort.has(st.port) && await probe(st.port, 800, st.profile)) { seenPort.add(st.port); list.push({ key, port: st.port }); }
+    for (const h of list) {
+      if (h.starting) continue;
+      const pages = (await listPages(h.port)).filter((x) => x.type === 'page');
+      pages.forEach((x) => { const k = h.port + ':' + x.id; alive.add(k); if (!firstSeen.has(k)) firstSeen.set(k, t); });
+      if (pages.length <= max) continue;
+      const old = pages.map((x) => ({ x, at: firstSeen.get(h.port + ':' + x.id) })).filter((e) => t - e.at >= (youngMs || 0)).sort((a, b) => a.at - b.at);
+      let left = pages.length;
+      for (const e of old) { if (left <= max) break; if (await closeTab(h.port, e.x.id)) { n++; left--; } }
+    }
+    for (const k of [...firstSeen.keys()]) if (!alive.has(k)) firstSeen.delete(k);
+    return n;
+  }
   // Chrome của bot có đang chạy trên màn hình khác với màn hình đang muốn dùng không (vd. đang ở màn hình ảo :99 mà nay muốn hiện trên màn hình thật :0)?
   async function relocate(key, profile) {
     const h = hosts.get(key) || (() => { const st = loadState()[key]; return st && st.port ? { key, port: st.port, display: st.display || '' } : null; })();
@@ -231,7 +269,7 @@ function createBrowserHost(o) {
   }
   const status = () => [...hosts.values()].map((h) => ({ key: h.key, port: h.port, profile: h.profile, pid: h.pid, idleMs: now() - h.lastUse, starting: !!h.starting }));
 
-  return { ensure, stop, stopAll, reap, sweepBlank, status, endpoint, openTab, closeTabs, relocate };
+  return { ensure, stop, stopAll, reap, sweepBlank, capTabs, status, endpoint, openTab, closeTabs, relocate };
 }
 
-module.exports = { clearStaleLockDefault, createBrowserHost, cdpRange, ownsDefault };
+module.exports = { clearStaleLockDefault, forgetSessionDefault, createBrowserHost, cdpRange, ownsDefault };

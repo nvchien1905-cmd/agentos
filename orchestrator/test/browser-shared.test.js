@@ -268,3 +268,24 @@ test('scopeContext.leave: xong việc GIỮ tab có trang (không đóng), chỉ
   const B = scopeContext(base); const b = await B.newPage(); await b.goto('https://dichvucong.gov.vn/ho-so');
   assert.equal(b.closed, true); assert.deepEqual(B.pages(), [a], 'AI sau dùng lại đúng tab đã giữ');
 });
+
+test('Chrome của bot: không mở lại tab phiên trước (xóa tệp phiên, đặt mở trang mới; giữ cookie) + quá N tab thì đóng tab cũ nhất, không đóng tab mới mở', async () => {
+  const { forgetSessionDefault } = require('../src/browserHost');
+  const prof = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bh-prof-')), d = path.join(prof, 'Default');
+  fs.mkdirSync(path.join(d, 'Sessions'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'Sessions', 'Session_1'), 'x'); fs.writeFileSync(path.join(d, 'Sessions', 'Tabs_1'), 'x'); fs.writeFileSync(path.join(d, 'Cookies'), 'c');
+  fs.writeFileSync(path.join(d, 'Preferences'), JSON.stringify({ session: { restore_on_startup: 1 }, profile: { exit_type: 'Crashed', name: 'x' } }));
+  assert.equal(forgetSessionDefault(prof), 2);
+  assert.deepEqual(fs.readdirSync(path.join(d, 'Sessions')), []); assert.ok(fs.existsSync(path.join(d, 'Cookies')));
+  const pr = JSON.parse(fs.readFileSync(path.join(d, 'Preferences'), 'utf8')); assert.equal(pr.session.restore_on_startup, 5); assert.equal(pr.profile.exit_type, 'Normal'); assert.equal(pr.profile.name, 'x');
+  assert.equal(forgetSessionDefault(path.join(prof, 'khong-co')), 0);
+
+  let t = 1000; const closed = []; let pages = Array.from({ length: 20 }, (_, i) => ({ id: 'old' + i, type: 'page', url: 'https://youtube.com/' + i }));
+  const host = createBrowserHost({ spawn: () => ({ pid: 1 }), probe: async () => true, listPages: async () => pages.filter((p) => !closed.includes(p.id)), closeTab: async (port, id) => { closed.push(id); return true; }, freePort: async () => 31000, sleep: async () => {}, waitMs: 300, display: ':99', now: () => t, log() {} });
+  await host.ensure('admin', prof);
+  assert.equal(await host.capTabs(15, 600000), 0, 'tab mới thấy lần đầu → chưa đóng');
+  t += 700000; pages = pages.concat(Array.from({ length: 3 }, (_, i) => ({ id: 'new' + i, type: 'page', url: 'https://facebook.com/' + i })));
+  assert.equal(await host.capTabs(15, 600000), 8);
+  assert.ok(closed.every((id) => id.startsWith('old')), 'chỉ đóng tab cũ, không đóng tab vừa mở');
+  assert.equal(await host.capTabs(15, 600000), 0);
+});

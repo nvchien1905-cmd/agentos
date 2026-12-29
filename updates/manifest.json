@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.100",
-  "file": "agentos-update-2026.11.29.100.tar.gz",
-  "size": 2434842,
-  "sha256": "e2ae30f7f98f4e8d081c506a80ec4cda73c947f0d575efd243e6ca8f61991e3e",
+  "version": "2026.11.29.101",
+  "file": "agentos-update-2026.11.29.101.tar.gz",
+  "size": 2435537,
+  "sha256": "dcb4b1beca225ceb2846321fc879ba01ceff0bae69f0015341fd4d7740344564",
   "date": "2026-12-29",
-  "notes": "Bot Zalo: bot đầu tiên thêm lại cho bot quản lý dùng lại trí nhớ của bot Zalo cũ (nhóm, sổ tay, chỉ dẫn)"
+  "notes": "Chrome của bot không mở lại tab phiên trước (từng mở lại 37 tab YouTube/Facebook gây quá tải); quá 15 tab thì tự đóng tab cũ nhất"
 }

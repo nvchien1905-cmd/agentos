@@ -457,6 +457,8 @@ async function main() {
       if (loadWarned.size > 50) loadWarned.clear(); if (longNoted.size > 100) longNoted.clear();
     } catch (e) { /* bỏ qua */ }
   }, 60000).unref();
+  const MAX_TABS = Math.max(3, Number(process.env.BROWSER_MAX_TABS) || 15);                // Chrome của bot quá 15 tab → đóng tab cũ nhất (mỗi tab YouTube/Facebook ngốn CPU)
+  setInterval(() => { browserHost.capTabs(MAX_TABS, 10 * 60000).then((n) => { if (n) log('trình duyệt dùng chung quá ' + MAX_TABS + ' tab → đóng ' + n + ' tab cũ nhất'); }).catch(() => {}); }, 60000).unref();
   setInterval(() => { browserHost.sweepBlank(25000).then((n) => { if (n) log('dọn ' + n + ' tab trắng mồ côi của trình duyệt dùng chung'); }).catch(() => {}); }, 15000).unref();      // tab about:blank bị bỏ lại chất đống      // Chrome của ID thường nhàn rỗi thì tắt cho đỡ tốn RAM
 
   // Khóa API (nếu chủ máy nhập): chỉ khóa của đúng AI được đổi sang biến môi trường mà CLI của hãng đọc (apikeys.js)

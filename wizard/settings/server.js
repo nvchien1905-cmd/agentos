@@ -33,6 +33,7 @@ const qrLib = require('../lib/qr');
 const { createDevices } = require('../../orchestrator/src/devices');
 const mask = require('../lib/mask');
 const zaloBotLib = require('../../orchestrator/src/zaloBot');
+const zaloFleetLib = require('../../orchestrator/src/zaloFleet');
 const { createTailscale } = require('../../orchestrator/src/tailscale');
 const { createUpdater } = require('../../update/updater');
 const { createSummarizer } = require('../../orchestrator/src/summarizer');
@@ -272,6 +273,26 @@ function createSettings(o) {
   // ---------- tệp cấu hình ----------
   const readEnv = () => { try { return fs.readFileSync(o.envFile, 'utf8'); } catch (e) { return null; } };
   const envVal = (text, key) => { const m = String(text || '').match(new RegExp('^' + key + '=(.*)$', 'm')); return m ? m[1].trim() : ''; };
+  // Bot Zalo phụ: xem danh sách (token che), nhóm bot đã thấy (tệp trạng thái zalobot-<id>.json của bộ điều phối), chi nhánh KiotViet để chọn
+  async function zbExtrasView(t) {
+    const dir = o.boardMainDir || '/var/lib/agentos/data';
+    return Promise.all(zaloFleetLib.parseExtra(envVal(t, 'ZALOBOT_EXTRA')).map(async (x) => {
+      let st = {}; try { st = JSON.parse(fs.readFileSync(path.join(dir, 'zalobot-' + x.id + '.json'), 'utf8')) || {}; } catch (e) { st = {}; }
+      const groups = Object.entries(st.chats || {}).filter(([, c]) => String(c.type || '').toUpperCase() === 'GROUP').map(([id, c]) => ({ id, by: c.by || '', at: c.at || 0 })).sort((a, b2) => b2.at - a.at).slice(0, 10);
+      let bot = null, error = ''; try { bot = await zaloBotLib.getMe(x.token, { fetch: fetchImpl }); } catch (e) { error = e.message; }
+      return { id: x.id, label: x.label, branch: x.branch, group: x.group, autoGroup: st.autoGroup || '', groups, token: apikeys.mask(x.token), bot, error };
+    }));
+  }
+  let zbBranchCache = { at: 0, key: '', list: [] };
+  async function zbBranches(t) {
+    const shops = kvLib.shopsFromEnv(t || ''); const key = shops.map((s) => s.retailer).join(',');
+    if (!shops.length) return [];
+    if (zbBranchCache.key === key && Date.now() - zbBranchCache.at < 10 * 60000) return zbBranchCache.list;
+    const out = [];
+    for (const s of shops) { try { const r = await kvLib.check(s, fetchImpl); for (const n of (r.branches || [])) if (!out.includes(n)) out.push(n); } catch (e) { /* gian lỗi: bỏ qua */ } }
+    if (out.length) zbBranchCache = { at: Date.now(), key, list: out };
+    return out;
+  }
   function setEnvLine(text, key, value) {
     if (/[\r\n\0]/.test(String(value))) throw new Error('Giá trị chứa ký tự không hợp lệ');
     const lines = String(text || '').split('\n');
@@ -771,7 +792,39 @@ function createSettings(o) {
       const token = envVal(t, 'ZALOBOT_TOKEN');
       let bot = null, error = ''; if (token) { try { bot = await zaloBotLib.getMe(token, { fetch: fetchImpl }); } catch (e) { error = e.message; } }
       let chats = []; try { chats = Object.entries(JSON.parse(fs.readFileSync(path.join(o.boardMainDir || '/var/lib/agentos/data', 'zalobot.json'), 'utf8')).chats || {}).map(([id, c]) => ({ id, type: c.type || '', by: c.by || '', at: c.at || 0 })).sort((a, b) => b.at - a.at).slice(0, 10); } catch (e) { /* chưa có tin nào */ }
-      return { configured: true, full: !/^(0|false|no|off|tat)$/i.test(envVal(t, 'ZALOBOT_FULL') || '1'), groupOpen: !/^(0|false|no|off|tat)$/i.test(envVal(t, 'ZALOBOT_GROUP_OPEN') || '1'), token: token ? apikeys.mask(token) : null, bot, error, owners: envVal(t, 'ZALOBOT_OWNERS').split(',').filter(Boolean), chats, service: await isActive('agentos-orchestrator') };
+      const extras = await zbExtrasView(t);
+      return { extras, branches: await zbBranches(t), configured: true, full: !/^(0|false|no|off|tat)$/i.test(envVal(t, 'ZALOBOT_FULL') || '1'), groupOpen: !/^(0|false|no|off|tat)$/i.test(envVal(t, 'ZALOBOT_GROUP_OPEN') || '1'), token: token ? apikeys.mask(token) : null, bot, error, owners: envVal(t, 'ZALOBOT_OWNERS').split(',').filter(Boolean), chats, service: await isActive('agentos-orchestrator') };
+    },
+    // ----- Bot Zalo PHỤ (zaloFleet.js): mỗi bot 1 nhóm Zalo + 1 chi nhánh KiotViet, lưu ZALOBOT_EXTRA (JSON một dòng) -----
+    async 'POST /api/zalobot/extra/add'(b) {
+      const token = String(b.token || '').trim(), label = String(b.label || '').trim().slice(0, 60);
+      const t = needEnv(), list = zaloFleetLib.parseExtra(envVal(t, 'ZALOBOT_EXTRA'));
+      if (token === envVal(t, 'ZALOBOT_TOKEN') || list.some((x) => x.token === token)) throw new Error('Token này đã được dùng cho một bot Zalo khác trên máy.');
+      if (list.length >= 30) throw new Error('Tối đa 30 bot Zalo phụ.');
+      const bot = await zaloBotLib.getMe(token, { fetch: fetchImpl });        // kiểm thật với Zalo trước khi lưu
+      let n = 1; while (list.some((x) => x.id === 'z' + n)) n++;
+      const item = { id: 'z' + n, label: label || (bot && bot.name) || ('Bot Zalo ' + n), token, group: '', branch: String(b.branch || '').trim().slice(0, 80) };
+      list.push(item);
+      saveEnv(setEnvLine(t, 'ZALOBOT_EXTRA', JSON.stringify(list)));
+      await restart('agentos-orchestrator');
+      return { id: item.id, bot };
+    },
+    async 'POST /api/zalobot/extra/update'(b) {
+      const t = needEnv(), list = zaloFleetLib.parseExtra(envVal(t, 'ZALOBOT_EXTRA'));
+      const it = list.find((x) => x.id === String(b.id || '')); if (!it) throw new Error('Không có bot này.');
+      if (b.label != null) it.label = String(b.label).trim().slice(0, 60);
+      if (b.branch != null) it.branch = String(b.branch).trim().slice(0, 80);
+      if (b.group != null) { const g = String(b.group).trim(); if (g && !zaloBotLib.ID_RE.test(g)) throw new Error('ID nhóm không đúng dạng.'); it.group = g; }
+      saveEnv(setEnvLine(t, 'ZALOBOT_EXTRA', JSON.stringify(list)));
+      await restart('agentos-orchestrator');
+      return { ok: true };
+    },
+    async 'POST /api/zalobot/extra/remove'(b) {
+      const t = needEnv(), list = zaloFleetLib.parseExtra(envVal(t, 'ZALOBOT_EXTRA'));
+      const left = list.filter((x) => x.id !== String(b.id || '')); if (left.length === list.length) throw new Error('Không có bot này.');
+      saveEnv(setEnvLine(t, 'ZALOBOT_EXTRA', left.length ? JSON.stringify(left) : null));
+      await restart('agentos-orchestrator');
+      return { removed: true };
     },
     async 'POST /api/zalobot/token'(b) {
       const token = String(b.token || '').trim();

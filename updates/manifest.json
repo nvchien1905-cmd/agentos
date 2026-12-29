@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.97",
-  "file": "agentos-update-2026.11.29.97.tar.gz",
-  "size": 2426303,
-  "sha256": "a698ec7eb5ad880a0ca4f71fb41612b0c6745c5226d74a50bb1f7c04d3d6adad",
-  "date": "2026-12-28",
-  "notes": "Bot chờ anh gửi mã OTP/xác minh được đủ 12 phút: bỏ fetch() tự cắt sau 5 phút ở ask_human và cổng duyệt (trước đây bot báo 'lỗi kết nối' rồi bỏ việc)"
+  "version": "2026.11.29.98",
+  "file": "agentos-update-2026.11.29.98.tar.gz",
+  "size": 2434103,
+  "sha256": "bf918647dcb26a2eebd7c9d8774e4c83c6373046686dbc4b6ba6f4274fe69ed7",
+  "date": "2026-12-29",
+  "notes": "Nhiều bot Zalo phụ do bot Telegram quản lý: mỗi bot 1 nhóm Zalo = 1 chi nhánh KiotViet (tự nhận nhóm khi được @nhắc, chọn chi nhánh ở Cài đặt → Bot Zalo); lệnh /zalobot tatca | gui <chi nhánh> | lam <tatca|chi nhánh> | dsbot | chinhanh"
 }

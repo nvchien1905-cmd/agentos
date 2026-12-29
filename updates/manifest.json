@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.101",
-  "file": "agentos-update-2026.11.29.101.tar.gz",
-  "size": 2435537,
-  "sha256": "dcb4b1beca225ceb2846321fc879ba01ceff0bae69f0015341fd4d7740344564",
+  "version": "2026.11.29.102",
+  "file": "agentos-update-2026.11.29.102.tar.gz",
+  "size": 2435788,
+  "sha256": "50da8b5ea0e3dda00908cac6533564a929713fceb9d2292ccb11510c2759599d",
   "date": "2026-12-29",
-  "notes": "Chrome của bot không mở lại tab phiên trước (từng mở lại 37 tab YouTube/Facebook gây quá tải); quá 15 tab thì tự đóng tab cũ nhất"
+  "notes": "Cửa sổ Chrome đăng nhập (Zalo/Facebook của bot) giữ hồ sơ thì bot tự đóng nó và mở Chrome làm việc, giữ lại các trang — không còn lỗi 'Không mở được Chrome dùng chung'"
 }

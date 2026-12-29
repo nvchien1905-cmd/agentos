@@ -289,3 +289,16 @@ test('Chrome của bot: không mở lại tab phiên trước (xóa tệp phiên
   assert.ok(closed.every((id) => id.startsWith('old')), 'chỉ đóng tab cũ, không đóng tab vừa mở');
   assert.equal(await host.capTabs(15, 600000), 0);
 });
+
+test('cửa sổ Chrome đăng nhập (không cổng điều khiển) giữ hồ sơ → đóng nhẹ nhàng rồi mở Chrome làm việc, GIỮ phiên (mở lại trang của cửa sổ đó)', async () => {
+  const prof = fs.mkdtempSync(path.join(require('os').tmpdir(), 'bh-hold-')), d = path.join(prof, 'Default'); fs.mkdirSync(path.join(d, 'Sessions'), { recursive: true });
+  fs.writeFileSync(path.join(d, 'Sessions', 'Session_1'), 'x'); fs.writeFileSync(path.join(d, 'Preferences'), JSON.stringify({ session: { restore_on_startup: 5 } }));
+  const killed = [], logs = []; let held = 777, up = false, forgot = 0;
+  const host = createBrowserHost({ spawn: () => { up = true; return { pid: 1 }; }, probe: async () => up, listPages: async () => [], freePort: async () => 31000, sleep: async () => {}, waitMs: 300, display: ':99',
+    holder: () => held, alive: () => false, kill: (pid, sig) => { killed.push([pid, sig]); held = 0; }, forgetSession: () => { forgot++; return 1; }, log: (m) => logs.push(m) });
+  await host.ensure('admin', prof);
+  assert.deepEqual(killed, [[777, 'SIGTERM']]); assert.equal(forgot, 0, 'không xóa phiên khi tiếp quản cửa sổ đăng nhập');
+  assert.ok(fs.existsSync(path.join(d, 'Sessions', 'Session_1')));
+  assert.equal(JSON.parse(fs.readFileSync(path.join(d, 'Preferences'), 'utf8')).session.restore_on_startup, 1);
+  assert.ok(logs.some((m) => /cửa sổ Chrome đăng nhập/.test(m)));
+});

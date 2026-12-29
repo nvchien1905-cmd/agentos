@@ -82,6 +82,22 @@ function forgetSessionDefault(profile) {
   return n;
 }
 
+// CỬA SỔ ĐĂNG NHẬP giữ hồ sơ: chủ máy mở Zalo/Facebook của bot (/mo zalo, màn hình bot) bằng CÙNG hồ sơ nhưng KHÔNG có cổng điều khiển → Chrome làm việc
+// của bot không mở được (Chrome mới chỉ chuyển "about:blank" sang cửa sổ đó rồi thoát) — việc #629/#630 bot OnnClean lỗi 29/12/2026. Trả pid Chrome chính đang giữ hồ sơ.
+function holderDefault(profile) {
+  if (process.platform !== 'linux' || !profile) return 0;
+  const me = typeof process.getuid === 'function' ? process.getuid() : -1;
+  let pids = []; try { pids = fs.readdirSync('/proc').filter((x) => /^\d+$/.test(x)); } catch (e) { return 0; }
+  for (const pid of pids) {
+    let cmd = ''; try { cmd = fs.readFileSync('/proc/' + pid + '/cmdline', 'utf8').split('\0').join(' '); } catch (e) { continue; }
+    if (/--type=|--remote-debugging-port/.test(cmd) || !/(\/opt\/google\/chrome\/chrome|google-chrome)/.test(cmd.split(' ')[0])) continue;
+    if (!(cmd.includes('--user-data-dir=' + profile + ' ') || cmd.endsWith('--user-data-dir=' + profile))) continue;
+    try { const m = /^Uid:\s+(\d+)/m.exec(fs.readFileSync('/proc/' + pid + '/status', 'utf8')); if (!m || Number(m[1]) !== me) continue; } catch (e) { continue; }
+    return Number(pid);
+  }
+  return 0;
+}
+
 function createBrowserHost(o) {
   o = o || {};
   const chromeBin = o.chromeBin || '/usr/bin/google-chrome-stable', getDisplay = typeof o.display === 'function' ? o.display : () => o.display || ':99';
@@ -103,6 +119,7 @@ function createBrowserHost(o) {
   const waitMs = o.waitMs === undefined ? 20000 : o.waitMs;
   const clearStaleLock = o.clearStaleLock || (o.spawn ? (() => false) : clearStaleLockDefault);
   const forgetSession = o.forgetSession || (o.spawn ? (() => 0) : forgetSessionDefault);
+  const holder = o.holder || (o.spawn ? (() => 0) : holderDefault), alive = o.alive || ((pid) => { try { process.kill(pid, 0); return true; } catch (e) { return false; } });
   const startTries = o.startTries || 3, retryMs = o.startRetryMs === undefined ? 15000 : o.startRetryMs;   // ngay sau khởi động máy màn hình riêng/ổ đĩa có thể chưa sẵn sàng → thử lại vài lần trước khi báo lỗi
   const hosts = new Map();                                              // key -> { key, port, profile, pid, lastUse, starting }
 
@@ -116,6 +133,7 @@ function createBrowserHost(o) {
 
   async function launch(h, noSandbox) {
     fs.mkdirSync(h.profile, { recursive: true, mode: 0o700 });
+    if (h.restore) { try { const pf = path.join(h.profile, 'Default', 'Preferences'), j = JSON.parse(fs.readFileSync(pf, 'utf8')); j.session = j.session || {}; j.session.restore_on_startup = 1; fs.writeFileSync(pf, JSON.stringify(j)); } catch (e) { /* bỏ qua */ } }
     const args = ['--user-data-dir=' + h.profile, '--remote-debugging-port=' + h.port, '--remote-debugging-address=127.0.0.1', '--no-first-run', '--no-default-browser-check', '--password-store=basic', '--disable-session-crashed-bubble', '--hide-crash-restore-bubble'];
     if (noSandbox) args.push('--no-sandbox');
     if (o.headless) args.push('--headless=new');                          // chỉ dùng khi thử nghiệm (không có màn hình)
@@ -135,8 +153,20 @@ function createBrowserHost(o) {
     for (let n = 1; n <= startTries; n++) {
       if (n > 1) { log('trình duyệt dùng chung "' + h.key + '": mở Chrome chưa được, thử lại lần ' + n + '/' + startTries); await sleep(retryMs); }
       try { if (clearStaleLock(h.profile)) log('trình duyệt dùng chung "' + h.key + '": gỡ khóa hồ sơ Chrome còn sót (máy tắt đột ngột)'); } catch (e) { /* bỏ qua */ }
-      try { if (forgetSession(h.profile)) log('trình duyệt dùng chung "' + h.key + '": bỏ các tab của phiên trước (không mở lại tab cũ)'); } catch (e) { /* bỏ qua */ }
+      let took = false;
+      try {
+        const hp = holder(h.profile);
+        if (hp) {
+          // Đóng nhẹ nhàng (SIGTERM: Chrome lưu phiên + đăng nhập) rồi mở Chrome làm việc, MỞ LẠI các trang của cửa sổ đó (không xóa phiên lần này)
+          log('trình duyệt dùng chung "' + h.key + '": cửa sổ Chrome đăng nhập (pid ' + hp + ') đang giữ hồ sơ → đóng nó, mở Chrome làm việc và giữ lại các trang đang mở');
+          kill(hp, 'SIGTERM'); for (let t = 0; t < 15000 && alive(hp); t += 250) await sleep(250);
+          if (alive(hp)) kill(hp, 'SIGKILL');
+          took = true;
+        }
+      } catch (e) { /* bỏ qua */ }
+      if (!took) try { if (forgetSession(h.profile)) log('trình duyệt dùng chung "' + h.key + '": bỏ các tab của phiên trước (không mở lại tab cũ)'); } catch (e) { /* bỏ qua */ }
       log('trình duyệt dùng chung "' + h.key + '": khởi động Chrome (cổng ' + h.port + ')');
+      h.restore = took;
       if (await launch(h, !!o.noSandbox)) return true;
       if (!o.noSandbox && await launch(h, true)) { log('trình duyệt dùng chung "' + h.key + '": phải chạy với --no-sandbox'); return true; }
     }
@@ -272,4 +302,4 @@ function createBrowserHost(o) {
   return { ensure, stop, stopAll, reap, sweepBlank, capTabs, status, endpoint, openTab, closeTabs, relocate };
 }
 
-module.exports = { clearStaleLockDefault, forgetSessionDefault, createBrowserHost, cdpRange, ownsDefault };
+module.exports = { clearStaleLockDefault, forgetSessionDefault, holderDefault, createBrowserHost, cdpRange, ownsDefault };

@@ -190,7 +190,8 @@ test('settings: bot Telegram — đổi token (kiểm getMe), ID chủ máy, ch�
 });
 
 test('settings: bot Zalo — danh sách ngang hàng: thêm (kiểm thật với Zalo), bot Telegram chủ, người được hỏi + công tắc RIÊNG từng bot, xóa; bản cũ tự chuyển; token không lộ', async () => {
-  const S = await boot();
+  const mainDir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'zbmain-'));
+  const S = await boot({ boardMainDir: mainDir });
   try {
     const tk0 = '123456780:' + 'Y'.repeat(30);
     fs.appendFileSync(S.envFile, 'ZALOBOT_TOKEN=' + tk0 + '\nZALOBOT_OWNERS=6ede9afa66b88fe6d6a9\nZALOBOT_GROUP_OPEN=0\n');
@@ -213,6 +214,10 @@ test('settings: bot Zalo — danh sách ngang hàng: thêm (kiểm thật với 
     assert.ok(g.body.owners_choices.some((x) => x.id === 'main'));
     assert.equal((await S.call('POST', 'zalobot/remove', { id: 'z0' })).status, 200);
     assert.deepEqual((await S.call('GET', 'zalobot')).body.bots.map((b) => b.id), ['z1']);
+    // trí nhớ bot cũ còn (zalobot.json) mà không bot nào dùng → bot thêm tiếp cho bot quản lý nhận lại mã z0; bot sau đó thì không
+    fs.writeFileSync(path.join(mainDir, 'zalobot.json'), '{"chats":{}}');
+    const r2 = await S.call('POST', 'zalobot/add', { token: '123456782:' + 'W'.repeat(30) }); assert.equal(r2.status, 200, r2.text); assert.equal(r2.body.id, 'z0'); assert.equal(r2.body.reusedMemory, true);
+    const r3 = await S.call('POST', 'zalobot/add', { token: '123456783:' + 'V'.repeat(30) }); assert.equal(r3.body.id, 'z2'); assert.equal(r3.body.reusedMemory, false);
     const page = await fetch('http://127.0.0.1:' + S.port + '/'); const html = await page.text(); assert.match(html, /Bot Telegram chủ/); assert.match(html, /zalobot\/add/);
   } finally { await S.s.close(); }
   const N = await boot({ noEnv: true });

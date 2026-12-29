@@ -825,10 +825,12 @@ function createSettings(o) {
       if (list.length >= 50) throw new Error('Tối đa 50 bot Zalo.');
       const bot = await zaloBotLib.getMe(token, { fetch: fetchImpl });        // kiểm thật với Zalo trước khi lưu
       let n = 1; while (list.some((x) => x.id === 'z' + n)) n++;
-      const item = { id: 'z' + n, label: label || (bot && bot.name) || ('Bot Zalo ' + n), token, owner, group: '', branch: String(b.branch || '').trim().slice(0, 80), owners: [], full: true, groupOpen: true };
+      // Trí nhớ của bot Zalo cũ (zalobot.json: nhóm, sổ tay, chỉ dẫn) còn mà chưa bot nào dùng → bot đầu tiên thêm cho bot quản lý nhận lại (mã z0)
+      const reuse = owner === 'main' && !list.some((x) => x.id === 'z0') && fs.existsSync(path.join(zbDataDir('main'), 'zalobot.json'));
+      const item = { id: reuse ? 'z0' : 'z' + n, label: label || (bot && bot.name) || ('Bot Zalo ' + n), token, owner, group: '', branch: String(b.branch || '').trim().slice(0, 80), owners: [], full: true, groupOpen: true };
       list.push(item); zbSave(list);
       const warn = await zbApply([owner]);
-      return { id: item.id, bot, warn };
+      return { id: item.id, bot, warn, reusedMemory: reuse };
     },
     async 'POST /api/zalobot/update'(b) {
       const list = zbList(), it = list.find((x) => x.id === String(b.id || '')); if (!it) throw new Error('Không có bot Zalo này.');

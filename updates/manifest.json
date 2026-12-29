@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.99",
-  "file": "agentos-update-2026.11.29.99.tar.gz",
-  "size": 2434744,
-  "sha256": "6df02b0f207337d8505fa984e44c6da257dc215519e4dc06789f5f1c2e873c77",
+  "version": "2026.11.29.100",
+  "file": "agentos-update-2026.11.29.100.tar.gz",
+  "size": 2434842,
+  "sha256": "e2ae30f7f98f4e8d081c506a80ec4cda73c947f0d575efd243e6ca8f61991e3e",
   "date": "2026-12-29",
-  "notes": "Bot Zalo ngang hàng: mỗi bot Zalo chọn bot Telegram chủ (1 bot Telegram làm chủ nhiều bot Zalo), 1 nhóm + 1 chi nhánh KiotViet, người được hỏi + công tắc riêng từng bot; bot cũ tự chuyển vào danh sách"
+  "notes": "Bot Zalo: bot đầu tiên thêm lại cho bot quản lý dùng lại trí nhớ của bot Zalo cũ (nhóm, sổ tay, chỉ dẫn)"
 }

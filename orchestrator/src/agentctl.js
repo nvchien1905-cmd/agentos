@@ -259,6 +259,15 @@ function envText(id, meta, token, mainEnvText, ai) {
     const mine = m ? JSON.parse(m[1]).filter((s) => s && Array.isArray(s.bots) && s.bots.includes(id)) : [];
     if (mine.length) lines.push('KIOTVIET_SHOPS=' + JSON.stringify(mine));
   } catch (e) { /* cấu hình gian hàng hỏng: agent không có KiotViet */ }
+  // Bot Zalo mà chủ máy chọn "bot Telegram chủ" = agent này (Cài đặt → Bot Zalo): chỉ phần của agent (kèm token, người được hỏi, công tắc của từng bot)
+  try {
+    const mine = require('./zaloFleet').listFromEnv(parseEnv(mainEnvText)).filter((b) => b.owner === id);
+    if (mine.length) {
+      lines.push('ZALOBOT_LIST=' + JSON.stringify(mine));                 // mỗi mục đã có danh sách người được hỏi + công tắc RIÊNG của bot đó
+      const me = parseEnv(mainEnvText);
+      for (const k of ['ZALOBOT_MAX_PER_HOUR', 'ZALOBOT_MAX_PER_SENDER']) if (me[k] !== undefined && !/[\r\n\0]/.test(me[k])) lines.push(k + '=' + me[k]);
+    }
+  } catch (e) { /* danh sách bot Zalo hỏng: agent không có bot Zalo */ }
   return { text: lines.join('\n') + '\n', shared };
 }
 

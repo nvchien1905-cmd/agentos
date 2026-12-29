@@ -75,18 +75,20 @@ async function downloadImage(url, destBase, opts) {
 function createZaloBot(o) {
   const log = o.log || (() => {}), now = o.now || Date.now, sleep = o.sleep || ((ms) => new Promise((r) => setTimeout(r, ms)));
   const env = () => o.env || process.env;
-  // BOT ZALO PHỤ (o.extra): mỗi bot ở 1 nhóm Zalo, gắn 1 chi nhánh KiotViet (Cài đặt → Bot Zalo → Bot Zalo phụ). Token + nhóm + chi nhánh do o.token()/o.bind() đưa vào.
-  // Chủ máy ra lệnh ở bot Telegram quản lý (/zalobot tatca | …, /zalobot lam <chi nhánh|tatca> | …); chat riêng với bot phụ không điều khiển máy.
+  // BOT TRONG ĐỘI (o.extra, zaloFleet.js): mọi bot Zalo ngang hàng, mỗi bot có 1 bot Telegram CHỦ, 1 nhóm "nhà" (tự nhận nhóm đầu tiên được @nhắc hoặc chọn ở Cài đặt) và 1 chi nhánh KiotViet.
+  // Token + nhóm + chi nhánh do o.token()/o.bind() đưa vào. Chủ máy ra lệnh ở bot Telegram chủ (/zalobot tatca | …, /zalobot lam <chi nhánh|tatca> | …).
   const extra = !!o.extra;
   const token = () => (o.token ? String(o.token() || '') : String(env().ZALOBOT_TOKEN || '')).trim();
   const bindCfg = () => { try { return (o.bind && o.bind()) || {}; } catch (e) { return {}; } };
-  const owners = () => new Set(String(env().ZALOBOT_OWNERS || '').split(',').map((x) => x.trim()).filter(Boolean));
+  const owners = () => { const b = o.bind ? bindCfg() : {}; return new Set(Array.isArray(b.owners) ? b.owners : String(env().ZALOBOT_OWNERS || '').split(',').map((x) => x.trim()).filter(Boolean)); };   // bot trong đội: danh sách RIÊNG của bot
   const perHour = () => Math.max(1, Number(env().ZALOBOT_MAX_PER_HOUR) || 300);                // mỗi nhóm/chat
   const perSender = () => Math.max(1, Number(env().ZALOBOT_MAX_PER_SENDER) || 100);            // mỗi người LẠ trong nhóm
-  const fullOn = () => !/^(0|false|no|off|tat)$/i.test(String(env().ZALOBOT_FULL === undefined ? '1' : env().ZALOBOT_FULL).trim());   // chat RIÊNG của chủ máy dùng được toàn bộ tính năng như bot Telegram
-  const groupOpen = () => !/^(0|false|no|off|tat)$/i.test(String(env().ZALOBOT_GROUP_OPEN === undefined ? '1' : env().ZALOBOT_GROUP_OPEN).trim());
+  const fullOn = () => (o.bind && typeof bindCfg().full === 'boolean') ? bindCfg().full : !/^(0|false|no|off|tat)$/i.test(String(env().ZALOBOT_FULL === undefined ? '1' : env().ZALOBOT_FULL).trim());   // chat RIÊNG của chủ máy dùng được toàn bộ tính năng như bot Telegram
+  const groupOpen = () => (o.bind && typeof bindCfg().groupOpen === 'boolean') ? bindCfg().groupOpen : !/^(0|false|no|off|tat)$/i.test(String(env().ZALOBOT_GROUP_OPEN === undefined ? '1' : env().ZALOBOT_GROUP_OPEN).trim());
   let state = null;
-  const load = () => { if (state) return state; try { state = JSON.parse(fs.readFileSync(o.file, 'utf8')); } catch (e) { state = null; } if (!state || typeof state !== 'object') state = {}; state.chats = state.chats || {}; state.unknown = state.unknown || {}; state.log = state.log || {}; state.alias = state.alias || {}; state.instr = state.instr || {}; state.notes = state.notes || {}; state.sum = state.sum || {}; state.pend = state.pend || {}; state.branch = state.branch || {}; return state; };
+  const load = () => { if (state) return state; try { state = JSON.parse(fs.readFileSync(o.file, 'utf8')); } catch (e) { state = null; } if (!state || typeof state !== 'object') state = {}; state.chats = state.chats || {}; state.unknown = state.unknown || {}; state.log = state.log || {}; state.alias = state.alias || {}; state.instr = state.instr || {}; state.notes = state.notes || {}; state.sum = state.sum || {}; state.pend = state.pend || {}; state.branch = state.branch || {};
+    if (o.extra && !state.autoGroup) { const g = Object.keys(state.chats).filter((id) => String(state.chats[id].type).toUpperCase() === 'GROUP').sort((a, b) => (state.chats[b].at || 0) - (state.chats[a].at || 0))[0]; if (g) state.autoGroup = g; }   // bot cũ đã ở sẵn nhóm: lấy nhóm gần nhất làm nhóm nhà
+    return state; };
   const save = () => { if (!o.file) return; try { fs.mkdirSync(path.dirname(o.file), { recursive: true }); const tmp = o.file + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(state)); fs.renameSync(tmp, o.file); } catch (e) { log('bot Zalo: không lưu được trạng thái: ' + e.message); } };
   const seen = []; const used = new Map();       // chống xử lý trùng một tin; đếm lượt theo chat
   let running = false, stopping = false, busy = Promise.resolve(), fails = 0, alerted = false, lastOk = 0, lastErr = '', handled = 0;
@@ -221,7 +223,7 @@ function createZaloBot(o) {
     if (sub === 'chinhanh') {
       if (!two) return 'Cách dùng: /zalobot chinhanh <nhóm> | <tên chi nhánh KiotViet>   (để trống tên = bỏ gắn)';
       const c = resolveChat(two[1]); if (!c) return 'Không thấy nhóm "' + two[1].trim() + '". Xem /zalobot nhom.';
-      if (extra && c.id === homeGroup() && bindCfg().branch) return 'Nhóm này của bot phụ đã gắn chi nhánh "' + bindCfg().branch + '" ở Cài đặt → Bot Zalo; đổi ở đó.';
+      if (extra && c.id === homeGroup() && bindCfg().branch) return 'Nhóm này đã gắn chi nhánh "' + bindCfg().branch + '" ở Cài đặt → Bot Zalo; đổi ở đó.';
       const t = clip(two[2].trim(), 80); if (!t) { delete st.branch[c.id]; save(); return '✅ Đã bỏ gắn chi nhánh của ' + (c.name || c.id) + '.'; }
       st.branch[c.id] = t; save(); return '✅ Nhóm ' + (c.name || c.id) + ' gắn chi nhánh KiotViet "' + t + '": bot trả lời số liệu mặc định theo chi nhánh này.';
     }
@@ -304,7 +306,7 @@ function createZaloBot(o) {
     if (cid) { st.chats[cid] = { type: chat.chat_type || '', at: now(), by: clip(from.display_name || '', 40) }; save(); }
     if (extra && cid && String(chat.chat_type || '').toUpperCase() === 'GROUP' && !bindCfg().group && !st.autoGroup) {
       st.autoGroup = cid; save();
-      if (o.notify) o.notify('🟦 Bot Zalo phụ "' + (bindCfg().label || 'chưa đặt tên') + '" đã NHẬN NHÓM (ID ' + cid + ', người nhắn: ' + clip(from.display_name || '?', 40) + ').\nVào Cài đặt → Bot Zalo → Bot Zalo phụ để chọn chi nhánh KiotViet cho nhóm này' + (bindCfg().branch ? ' (đang gắn: ' + bindCfg().branch + ')' : '') + '.').catch(() => {});
+      if (o.notify) o.notify('🟦 Bot Zalo "' + (bindCfg().label || 'chưa đặt tên') + '" đã NHẬN NHÓM (ID ' + cid + ', người nhắn: ' + clip(from.display_name || '?', 40) + ').\nVào Cài đặt → Bot Zalo để chọn chi nhánh KiotViet cho nhóm này' + (bindCfg().branch ? ' (đang gắn: ' + bindCfg().branch + ')' : '') + '.').catch(() => {});
     }
     if ((!text && !img) || !cid) return 'rong';
     if (!img && ASKS_ID(text)) { await send(cid, 'ID Zalo của ' + (from.display_name || 'anh/chị') + ': ' + from.id + (chat.chat_type === 'GROUP' ? '\nID nhóm này: ' + cid + (branchOf(cid) ? '\nChi nhánh KiotViet của nhóm: ' + branchOf(cid) : '') : '') + '\nChủ máy dán ID này vào Cài đặt → Bot Zalo để cho phép ra lệnh.'); return 'id'; }
@@ -319,10 +321,6 @@ function createZaloBot(o) {
         if (o.notify) o.notify('👤 ' + (from.display_name || 'Có người') + ' (ID Zalo ' + fid + ') nhắn bot Zalo nhưng chưa được phép ra lệnh. Muốn cho phép: Cài đặt → Bot Zalo → thêm ID này.').catch(() => {});
       }
       return 'khong-duoc-phep';
-    }
-    if (extra && !isGroup && isOwner) {
-      await send(cid, 'Em là bot Zalo phụ' + (bindCfg().label ? ' "' + bindCfg().label + '"' : '') + (branchOf() ? ' của chi nhánh ' + branchOf() : '') + '. Em chỉ làm việc trong nhóm của em; anh ra lệnh cho em ở bot Telegram quản lý (VD: /zalobot tatca | nội dung, hoặc /zalobot lam ' + (branchOf() || '<chi nhánh>') + ' | việc cần làm).');
-      return 'phu-rieng';
     }
     if (isOwner && !isGroup && text && ASKS_GROUPS(noAccent(text))) {
       const l = groupsList();
@@ -420,6 +418,7 @@ function createZaloBot(o) {
   return {
     start() { if (running || !token()) return false; stopping = false; loop().catch((e) => log('bot Zalo dừng: ' + e.message)); return true; },
     stop() { stopping = true; },
+    knows: (cid) => !!load().chats[String(cid)],
     send, onMessage, onUpdate, channel, command, groupsList, resolveChat, digest, groupContext, record, task, homeGroup, branchOf, extra,
     setBranch(cid, name) { const st = load(); if (name) st.branch[String(cid)] = clip(String(name), 80); else delete st.branch[String(cid)]; save(); },
     label: () => bindCfg().label || '',

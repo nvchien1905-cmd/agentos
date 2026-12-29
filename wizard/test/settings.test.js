@@ -189,29 +189,34 @@ test('settings: bot Telegram — đổi token (kiểm getMe), ID chủ máy, ch�
   try { assert.equal((await N.call('GET', 'bot')).body.configured, false); assert.match((await N.call('POST', 'bot/owner', { ids: '5' })).body.error, /chưa cấu hình xong/); } finally { await N.s.close(); }
 });
 
-test('settings: bot Zalo — dán token (kiểm thật với Zalo), ID được phép, xóa token; token không lộ ra giao diện', async () => {
+test('settings: bot Zalo — danh sách ngang hàng: thêm (kiểm thật với Zalo), bot Telegram chủ, người được hỏi + công tắc RIÊNG từng bot, xóa; bản cũ tự chuyển; token không lộ', async () => {
   const S = await boot();
   try {
-    const g0 = await S.call('GET', 'zalobot'); assert.equal(g0.body.configured, true); assert.equal(g0.body.token, null); assert.deepEqual(g0.body.owners, []);
-    assert.equal((await S.call('POST', 'zalobot/token', { token: 'sai' })).status, 400);
-    const bad = '123456789:BADTOKEN' + 'x'.repeat(20); const rb = await S.call('POST', 'zalobot/token', { token: bad }); assert.equal(rb.status, 400); assert.doesNotMatch(S.env(), /ZALOBOT_TOKEN/);
+    const tk0 = '123456780:' + 'Y'.repeat(30);
+    fs.appendFileSync(S.envFile, 'ZALOBOT_TOKEN=' + tk0 + '\nZALOBOT_OWNERS=6ede9afa66b88fe6d6a9\nZALOBOT_GROUP_OPEN=0\n');
+    const g0 = await S.call('GET', 'zalobot'); assert.equal(g0.body.configured, true);
+    assert.deepEqual(g0.body.bots.map((b) => [b.id, b.owner, b.owners.join(','), b.full, b.groupOpen]), [['z0', 'main', '6ede9afa66b88fe6d6a9', true, false]], 'bot cũ + cài đặt chung → bot z0 có cài đặt riêng');
+    assert.doesNotMatch(S.env(), /^ZALOBOT_(TOKEN|OWNERS|GROUP_OPEN)=/m); assert.match(S.env(), /^ZALOBOT_LIST=/m);
+    assert.equal((await S.call('POST', 'zalobot/add', { token: 'sai' })).status, 400);
+    const bad = '123456789:BADTOKEN' + 'x'.repeat(20); assert.equal((await S.call('POST', 'zalobot/add', { token: bad })).status, 400);
+    assert.equal((await S.call('POST', 'zalobot/add', { token: tk0 })).status, 400, 'token trùng');
+    assert.equal((await S.call('POST', 'zalobot/add', { token: '123456789:' + 'Z'.repeat(30), owner: 'a9' })).status, 400, 'bot Telegram chủ không có');
     const tk = '123456789:' + 'Z'.repeat(30); S.calls.length = 0;
-    const ok = await S.call('POST', 'zalobot/token', { token: tk }); assert.equal(ok.status, 200); assert.equal(ok.body.bot.name, 'Bot quản gia'); assert.match(S.env(), new RegExp('^ZALOBOT_TOKEN=' + tk + '$', 'm'));
+    const ok = await S.call('POST', 'zalobot/add', { token: tk, label: 'Phương Đình', branch: 'Phương Đình', owner: 'main' }); assert.equal(ok.status, 200, ok.text); assert.equal(ok.body.id, 'z1');
     assert.ok(S.calls.some((c) => c[0] === 'systemctl' && c[1] === 'restart' && c[2] === 'agentos-orchestrator.service'));
-    const g = await S.call('GET', 'zalobot'); assert.ok(g.body.token); assert.equal(g.body.bot.name, 'Bot quản gia'); assert.doesNotMatch(JSON.stringify(g.body), new RegExp(tk));
-    assert.equal((await S.call('POST', 'zalobot/owners', { ids: 'xin chao!' })).status, 400);
-    assert.equal((await S.call('POST', 'zalobot/owners', { ids: '6ede9afa66b88fe6d6a9, abc123def456' })).status, 200); assert.match(S.env(), /^ZALOBOT_OWNERS=6ede9afa66b88fe6d6a9,abc123def456$/m);
-    assert.deepEqual((await S.call('GET', 'zalobot')).body.owners, ['6ede9afa66b88fe6d6a9', 'abc123def456']);
-    assert.equal((await S.call('POST', 'zalobot/owners', { ids: '' })).status, 200); assert.doesNotMatch(S.env(), /ZALOBOT_OWNERS/);
-    assert.equal((await S.call('GET', 'zalobot')).body.groupOpen, true); assert.equal((await S.call('POST', 'zalobot/group-open', { open: false })).status, 200); assert.match(S.env(), /^ZALOBOT_GROUP_OPEN=0$/m); assert.equal((await S.call('GET', 'zalobot')).body.groupOpen, false);
-    assert.equal((await S.call('POST', 'zalobot/group-open', { open: true })).status, 200); assert.match(S.env(), /^ZALOBOT_GROUP_OPEN=1$/m);
-    assert.equal((await S.call('GET', 'zalobot')).body.full, true); assert.equal((await S.call('POST', 'zalobot/full', { on: false })).status, 200); assert.match(S.env(), /^ZALOBOT_FULL=0$/m); assert.equal((await S.call('GET', 'zalobot')).body.full, false);
-    assert.equal((await S.call('POST', 'zalobot/full', { on: true })).status, 200); assert.match(S.env(), /^ZALOBOT_FULL=1$/m);
-    assert.equal((await S.call('POST', 'zalobot/clear', {})).status, 200); assert.doesNotMatch(S.env(), /ZALOBOT_TOKEN/); assert.match(S.env(), /^TELEGRAM_TOKEN=/m);
-    const page = await fetch('http://127.0.0.1:' + S.port + '/'); const html = await page.text(); assert.match(html, /Bot Zalo/); assert.match(html, /zalobot\/token/);
+    assert.equal((await S.call('POST', 'zalobot/update', { id: 'z1', owners: 'xin chao!' })).status, 400);
+    assert.equal((await S.call('POST', 'zalobot/update', { id: 'z1', owners: 'abc123def456, 99887766aabb', full: false, groupOpen: true })).status, 200);
+    const g = await S.call('GET', 'zalobot'); const z1 = g.body.bots.find((b) => b.id === 'z1');
+    assert.deepEqual([z1.label, z1.branch, z1.owners, z1.full, z1.groupOpen], ['Phương Đình', 'Phương Đình', ['abc123def456', '99887766aabb'], false, true]);
+    assert.deepEqual(g.body.bots.find((b) => b.id === 'z0').owners, ['6ede9afa66b88fe6d6a9'], 'bot khác không đổi');
+    assert.doesNotMatch(JSON.stringify(g.body), new RegExp(tk)); assert.doesNotMatch(JSON.stringify(g.body), new RegExp(tk0));
+    assert.ok(g.body.owners_choices.some((x) => x.id === 'main'));
+    assert.equal((await S.call('POST', 'zalobot/remove', { id: 'z0' })).status, 200);
+    assert.deepEqual((await S.call('GET', 'zalobot')).body.bots.map((b) => b.id), ['z1']);
+    const page = await fetch('http://127.0.0.1:' + S.port + '/'); const html = await page.text(); assert.match(html, /Bot Telegram chủ/); assert.match(html, /zalobot\/add/);
   } finally { await S.s.close(); }
   const N = await boot({ noEnv: true });
-  try { assert.equal((await N.call('GET', 'zalobot')).body.configured, false); assert.match((await N.call('POST', 'zalobot/owners', { ids: 'abcdef12' })).body.error, /chưa cấu hình xong/); } finally { await N.s.close(); }
+  try { assert.equal((await N.call('GET', 'zalobot')).body.configured, false); } finally { await N.s.close(); }
 });
 
 test('settings: OneDrive — lấy đường dẫn đăng nhập, từ chối địa chỉ lạ, hoàn tất khi có token; Tailscale/mạng/dịch vụ/nhật ký/sao lưu', async () => {

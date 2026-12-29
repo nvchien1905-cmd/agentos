@@ -133,7 +133,7 @@ function createSettings(o) {
     afterSave: (p) => chownAgentos(p),
   }));
   // Danh sách bot để tích quyền dùng khóa KiotViet (bot quản lý + các bot phụ) và đồng bộ khóa xuống cấu hình của bot phụ (agentctl update viết lại tệp cấu hình riêng rồi khởi động lại bot đó)
-  const kvBotList = async () => { const l = await botsLib().list().catch(() => ({ agents: [] })); const zl = envVal(readEnv() || '', 'ZALOBOT_TOKEN') ? [{ key: 'zalobot', name: 'Bot Zalo chính thức', username: 'Zalo' }] : []; return [{ key: 'main', name: 'Bot quản lý' }].concat(zl).concat((l.agents || []).map((a) => ({ key: a.id, name: a.name, username: (a.bot && a.bot.username) || '' }))); };
+  const kvBotList = async () => { const l = await botsLib().list().catch(() => ({ agents: [] })); const zl = zaloFleetLib.listFromEnv({ ZALOBOT_LIST: envVal(readEnv() || '', 'ZALOBOT_LIST'), ZALOBOT_TOKEN: envVal(readEnv() || '', 'ZALOBOT_TOKEN') }).some((x) => x.owner === 'main') ? [{ key: 'zalobot', name: 'Bot Zalo (của bot quản lý)', username: 'Zalo' }] : []; return [{ key: 'main', name: 'Bot quản lý' }].concat(zl).concat((l.agents || []).map((a) => ({ key: a.id, name: a.name, username: (a.bot && a.bot.username) || '' }))); };
   // VPS của chủ máy: đăng nhập bằng mật khẩu MỘT lần, AgentOS tự cài khóa SSH rồi chỉ dùng khóa; tích bot nào được vào + quyền (không / chỉ xem / đủ quyền sudo). Dữ liệu ở /var/lib/agentos (bot quản lý đọc lại mỗi lần chạy, không cần khởi động lại).
   let vpsInst = null;
   const vpsFiles = () => ({ file: o.vpsFile || '/var/lib/agentos/data/vps.json', keyFull: o.vpsKeyFull || '/var/lib/agentos/vps-full.key', keyRo: o.vpsKeyRo || '/var/lib/agentos/vps-ro.key', known: o.vpsKnown || '/var/lib/agentos/vps-known-hosts' });
@@ -273,14 +273,38 @@ function createSettings(o) {
   // ---------- tệp cấu hình ----------
   const readEnv = () => { try { return fs.readFileSync(o.envFile, 'utf8'); } catch (e) { return null; } };
   const envVal = (text, key) => { const m = String(text || '').match(new RegExp('^' + key + '=(.*)$', 'm')); return m ? m[1].trim() : ''; };
-  // Bot Zalo phụ: xem danh sách (token che), nhóm bot đã thấy (tệp trạng thái zalobot-<id>.json của bộ điều phối), chi nhánh KiotViet để chọn
-  async function zbExtrasView(t) {
-    const dir = o.boardMainDir || '/var/lib/agentos/data';
-    return Promise.all(zaloFleetLib.parseExtra(envVal(t, 'ZALOBOT_EXTRA')).map(async (x) => {
-      let st = {}; try { st = JSON.parse(fs.readFileSync(path.join(dir, 'zalobot-' + x.id + '.json'), 'utf8')) || {}; } catch (e) { st = {}; }
+  // BOT ZALO (zaloFleet.js): một danh sách ngang hàng ZALOBOT_LIST, mỗi bot chọn "bot Telegram chủ" (main/a1…). Tệp trạng thái nằm ở thư mục dữ liệu của bot chủ.
+  const zbDataDir = (owner) => (owner === 'main' ? (o.boardMainDir || '/var/lib/agentos/data') : path.join(o.boardAgentsHome || '/var/lib/agentos-agents', owner, 'data'));
+  // Danh sách hiện tại; bản cũ (ZALOBOT_TOKEN / ZALOBOT_EXTRA) được chuyển sang ZALOBOT_LIST một lần (bot cũ thành z0 của bot quản lý, giữ trí nhớ zalobot.json)
+  function zbList() {
+    let t = needEnv(); const list = zaloFleetLib.listFromEnv(zbEnvMap(t));
+    const OLD = ['ZALOBOT_TOKEN', 'ZALOBOT_EXTRA', 'ZALOBOT_OWNERS', 'ZALOBOT_FULL', 'ZALOBOT_GROUP_OPEN'];       // bản cũ: cài đặt chung → nay nằm trong từng bot
+    if (OLD.some((k) => new RegExp('^' + k + '=', 'm').test(t))) {
+      t = setEnvLine(t, 'ZALOBOT_LIST', list.length ? JSON.stringify(list) : null); for (const k of OLD) t = setEnvLine(t, k, null); saveEnv(t);
+    }
+    return list;
+  }
+  const zbEnvMap = (t) => { const m = { ZALOBOT_LIST: envVal(t, 'ZALOBOT_LIST'), ZALOBOT_EXTRA: envVal(t, 'ZALOBOT_EXTRA'), ZALOBOT_TOKEN: envVal(t, 'ZALOBOT_TOKEN'), ZALOBOT_OWNERS: envVal(t, 'ZALOBOT_OWNERS') }; for (const k of ['ZALOBOT_FULL', 'ZALOBOT_GROUP_OPEN']) if (new RegExp('^' + k + '=', 'm').test(t)) m[k] = envVal(t, k); return m; };
+  const zbSave = (list) => saveEnv(setEnvLine(needEnv(), 'ZALOBOT_LIST', list.length ? JSON.stringify(list) : null));
+  // Áp thay đổi: bot quản lý khởi động lại bộ điều phối; bot phụ được viết lại tệp cấu hình riêng (agentctl) rồi khởi động lại
+  async function zbApply(owners) {
+    const warn = [];
+    for (const ow of [...new Set(owners)]) {
+      if (ow === 'main') { await restart('agentos-orchestrator'); continue; }
+      try { await botsLib().update({ id: ow }); } catch (e) { warn.push(ow + ': ' + String(e.message || e).slice(0, 160)); }
+    }
+    return warn;
+  }
+  async function zbOwnerChoices() {
+    const l = await botsLib().list().catch(() => ({ agents: [] }));
+    return [{ id: 'main', name: 'Bot quản lý' }].concat((l.agents || []).map((a) => ({ id: a.id, name: a.name + (a.bot && a.bot.username ? ' (@' + a.bot.username + ')' : '') })));
+  }
+  async function zbView(list) {
+    return Promise.all(list.map(async (x) => {
+      let st = {}; try { st = JSON.parse(fs.readFileSync(path.join(zbDataDir(x.owner), x.id === 'z0' ? 'zalobot.json' : 'zalobot-' + x.id + '.json'), 'utf8')) || {}; } catch (e) { st = {}; }
       const groups = Object.entries(st.chats || {}).filter(([, c]) => String(c.type || '').toUpperCase() === 'GROUP').map(([id, c]) => ({ id, by: c.by || '', at: c.at || 0 })).sort((a, b2) => b2.at - a.at).slice(0, 10);
       let bot = null, error = ''; try { bot = await zaloBotLib.getMe(x.token, { fetch: fetchImpl }); } catch (e) { error = e.message; }
-      return { id: x.id, label: x.label, branch: x.branch, group: x.group, autoGroup: st.autoGroup || '', groups, token: apikeys.mask(x.token), bot, error };
+      return { id: x.id, label: x.label, owner: x.owner, owners: x.owners || [], full: x.full !== false, groupOpen: x.groupOpen !== false, branch: x.branch, group: x.group, autoGroup: st.autoGroup || (groups[0] && groups[0].id) || '', groups, token: apikeys.mask(x.token), bot, error };
     }));
   }
   let zbBranchCache = { at: 0, key: '', list: [] };
@@ -786,74 +810,49 @@ function createSettings(o) {
       await restart('agentos-orchestrator');
       return { bot: { username: bot.username }, masked: apikeys.mask(token) };
     },
-    // ----- Bot Zalo chính thức (orchestrator/src/zaloBot.js): token + ID Zalo được phép ra lệnh -----
+    // ----- BOT ZALO (orchestrator/src/zaloFleet.js): danh sách bot ngang hàng, mỗi bot 1 bot Telegram chủ + 1 nhóm + 1 chi nhánh KiotViet; ID Zalo của chủ máy + công tắc chung -----
     async 'GET /api/zalobot'() {
       const t = readEnv(); if (t == null) return { configured: false };
-      const token = envVal(t, 'ZALOBOT_TOKEN');
-      let bot = null, error = ''; if (token) { try { bot = await zaloBotLib.getMe(token, { fetch: fetchImpl }); } catch (e) { error = e.message; } }
-      let chats = []; try { chats = Object.entries(JSON.parse(fs.readFileSync(path.join(o.boardMainDir || '/var/lib/agentos/data', 'zalobot.json'), 'utf8')).chats || {}).map(([id, c]) => ({ id, type: c.type || '', by: c.by || '', at: c.at || 0 })).sort((a, b) => b.at - a.at).slice(0, 10); } catch (e) { /* chưa có tin nào */ }
-      const extras = await zbExtrasView(t);
-      return { extras, branches: await zbBranches(t), configured: true, full: !/^(0|false|no|off|tat)$/i.test(envVal(t, 'ZALOBOT_FULL') || '1'), groupOpen: !/^(0|false|no|off|tat)$/i.test(envVal(t, 'ZALOBOT_GROUP_OPEN') || '1'), token: token ? apikeys.mask(token) : null, bot, error, owners: envVal(t, 'ZALOBOT_OWNERS').split(',').filter(Boolean), chats, service: await isActive('agentos-orchestrator') };
+      const list = zbList(), t2 = readEnv() || '';
+      return { configured: true, bots: await zbView(list), owners_choices: await zbOwnerChoices(), branches: await zbBranches(t2), service: await isActive('agentos-orchestrator') };
     },
-    // ----- Bot Zalo PHỤ (zaloFleet.js): mỗi bot 1 nhóm Zalo + 1 chi nhánh KiotViet, lưu ZALOBOT_EXTRA (JSON một dòng) -----
-    async 'POST /api/zalobot/extra/add'(b) {
-      const token = String(b.token || '').trim(), label = String(b.label || '').trim().slice(0, 60);
-      const t = needEnv(), list = zaloFleetLib.parseExtra(envVal(t, 'ZALOBOT_EXTRA'));
-      if (token === envVal(t, 'ZALOBOT_TOKEN') || list.some((x) => x.token === token)) throw new Error('Token này đã được dùng cho một bot Zalo khác trên máy.');
-      if (list.length >= 30) throw new Error('Tối đa 30 bot Zalo phụ.');
+    async 'POST /api/zalobot/add'(b) {
+      const token = String(b.token || '').trim(), label = String(b.label || '').trim().slice(0, 60), owner = String(b.owner || 'main');
+      if (!zaloFleetLib.OWNER_RE.test(owner)) throw new Error('Bot Telegram chủ không hợp lệ.');
+      if (owner !== 'main' && !(await zbOwnerChoices()).some((x) => x.id === owner)) throw new Error('Không có bot Telegram ' + owner + '.');
+      const list = zbList();
+      if (list.some((x) => x.token === token)) throw new Error('Token này đã có trong danh sách bot Zalo.');
+      if (list.length >= 50) throw new Error('Tối đa 50 bot Zalo.');
       const bot = await zaloBotLib.getMe(token, { fetch: fetchImpl });        // kiểm thật với Zalo trước khi lưu
       let n = 1; while (list.some((x) => x.id === 'z' + n)) n++;
-      const item = { id: 'z' + n, label: label || (bot && bot.name) || ('Bot Zalo ' + n), token, group: '', branch: String(b.branch || '').trim().slice(0, 80) };
-      list.push(item);
-      saveEnv(setEnvLine(t, 'ZALOBOT_EXTRA', JSON.stringify(list)));
-      await restart('agentos-orchestrator');
-      return { id: item.id, bot };
+      const item = { id: 'z' + n, label: label || (bot && bot.name) || ('Bot Zalo ' + n), token, owner, group: '', branch: String(b.branch || '').trim().slice(0, 80), owners: [], full: true, groupOpen: true };
+      list.push(item); zbSave(list);
+      const warn = await zbApply([owner]);
+      return { id: item.id, bot, warn };
     },
-    async 'POST /api/zalobot/extra/update'(b) {
-      const t = needEnv(), list = zaloFleetLib.parseExtra(envVal(t, 'ZALOBOT_EXTRA'));
-      const it = list.find((x) => x.id === String(b.id || '')); if (!it) throw new Error('Không có bot này.');
+    async 'POST /api/zalobot/update'(b) {
+      const list = zbList(), it = list.find((x) => x.id === String(b.id || '')); if (!it) throw new Error('Không có bot Zalo này.');
+      const before = it.owner;
       if (b.label != null) it.label = String(b.label).trim().slice(0, 60);
       if (b.branch != null) it.branch = String(b.branch).trim().slice(0, 80);
       if (b.group != null) { const g = String(b.group).trim(); if (g && !zaloBotLib.ID_RE.test(g)) throw new Error('ID nhóm không đúng dạng.'); it.group = g; }
-      saveEnv(setEnvLine(t, 'ZALOBOT_EXTRA', JSON.stringify(list)));
-      await restart('agentos-orchestrator');
-      return { ok: true };
+      if (b.owners != null) {
+        const ids = (Array.isArray(b.owners) ? b.owners : String(b.owners).split(/[,\s]+/)).map((x) => String(x).trim()).filter(Boolean);
+        if (ids.some((x) => !zaloFleetLib.ZID_RE.test(x))) throw new Error('ID Zalo không đúng dạng. Trong nhóm gõ "@tên bot id" để biết ID (dạng 6ede9afa66b88fe6d6a9). Nhiều ID ngăn cách bằng dấu phẩy.');
+        it.owners = [...new Set(ids)].slice(0, 50);
+      }
+      if (typeof b.full === 'boolean') it.full = b.full;
+      if (typeof b.groupOpen === 'boolean') it.groupOpen = b.groupOpen;
+      if (b.owner != null) { const ow = String(b.owner); if (!zaloFleetLib.OWNER_RE.test(ow) || (ow !== 'main' && !(await zbOwnerChoices()).some((x) => x.id === ow))) throw new Error('Bot Telegram chủ không hợp lệ.'); it.owner = ow; }
+      zbSave(list);
+      const warn = await zbApply([before, it.owner]);
+      return { ok: true, warn, moved: before !== it.owner };
     },
-    async 'POST /api/zalobot/extra/remove'(b) {
-      const t = needEnv(), list = zaloFleetLib.parseExtra(envVal(t, 'ZALOBOT_EXTRA'));
-      const left = list.filter((x) => x.id !== String(b.id || '')); if (left.length === list.length) throw new Error('Không có bot này.');
-      saveEnv(setEnvLine(t, 'ZALOBOT_EXTRA', left.length ? JSON.stringify(left) : null));
-      await restart('agentos-orchestrator');
-      return { removed: true };
-    },
-    async 'POST /api/zalobot/token'(b) {
-      const token = String(b.token || '').trim();
-      const bot = await zaloBotLib.getMe(token, { fetch: fetchImpl });        // kiểm thật với Zalo trước khi lưu
-      saveEnv(setEnvLine(needEnv(), 'ZALOBOT_TOKEN', token));
-      await restart('agentos-orchestrator');
-      return { bot, masked: apikeys.mask(token) };
-    },
-    async 'POST /api/zalobot/owners'(b) {
-      const ids = String(b.ids || '').split(/[,\s]+/).filter(Boolean);
-      if (ids.some((x) => !zaloBotLib.ID_RE.test(x))) throw new Error('ID Zalo không đúng dạng. Nhắn "id" cho bot trong nhóm để biết ID (dạng 6ede9afa66b88fe6d6a9). Nhiều ID ngăn cách bằng dấu phẩy.');
-      saveEnv(setEnvLine(needEnv(), 'ZALOBOT_OWNERS', ids.length ? ids.join(',') : null));
-      await restart('agentos-orchestrator');
-      return { owners: ids };
-    },
-    async 'POST /api/zalobot/group-open'(b) {
-      saveEnv(setEnvLine(needEnv(), 'ZALOBOT_GROUP_OPEN', b.open === false ? '0' : '1'));
-      await restart('agentos-orchestrator');
-      return { groupOpen: b.open !== false };
-    },
-    async 'POST /api/zalobot/full'(b) {
-      saveEnv(setEnvLine(needEnv(), 'ZALOBOT_FULL', b.on === false ? '0' : '1'));
-      await restart('agentos-orchestrator');
-      return { full: b.on !== false };
-    },
-    async 'POST /api/zalobot/clear'() {
-      let t = setEnvLine(needEnv(), 'ZALOBOT_TOKEN', null);
-      saveEnv(t); await restart('agentos-orchestrator');
-      return { cleared: true };
+    async 'POST /api/zalobot/remove'(b) {
+      const list = zbList(), it = list.find((x) => x.id === String(b.id || '')); if (!it) throw new Error('Không có bot Zalo này.');
+      zbSave(list.filter((x) => x !== it));
+      const warn = await zbApply([it.owner]);
+      return { removed: true, warn };
     },
     async 'POST /api/bot/owner'(b) {
       const ids = String(b.ids || '').split(/[,\s]+/).filter(Boolean);

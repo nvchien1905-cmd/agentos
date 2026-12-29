@@ -126,7 +126,7 @@ test('Cài đặt: có token bot Zalo thì hiện ô "Bot Zalo chính thức" đ
     let r = await S.call('POST', 'kiotviet/save', { name: 'Huyền Anh', retailer: 'huyenanh', clientId: 'cid-0123456789', clientSecret: 'csec-0123456789' }); assert.equal(r.status, 200, r.text);
     r = await S.call('GET', 'kiotviet'); assert.deepEqual(r.body.bots.map((b) => b.key), ['main'], 'chưa có bot Zalo thì không hiện ô');
     fs.appendFileSync(S.envFile, 'ZALOBOT_TOKEN=123456789:' + 'Z'.repeat(30) + '\n');
-    r = await S.call('GET', 'kiotviet'); assert.deepEqual(r.body.bots.map((b) => b.key), ['main', 'zalobot']); assert.equal(r.body.bots[1].name, 'Bot Zalo chính thức');
+    r = await S.call('GET', 'kiotviet'); assert.deepEqual(r.body.bots.map((b) => b.key), ['main', 'zalobot']); assert.equal(r.body.bots[1].name, 'Bot Zalo (của bot quản lý)');
     S.reqs.length = 0; S.calls.length = 0;
     r = await S.call('POST', 'kiotviet/bots', { retailer: 'huyenanh', bots: ['zalobot'] }); assert.equal(r.status, 200, r.text);
     assert.deepEqual(r.body.bots, ['zalobot']); assert.deepEqual(r.body.changed.sort(), ['main', 'zalobot']); assert.deepEqual(r.body.warn, []);

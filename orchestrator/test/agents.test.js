@@ -419,7 +419,11 @@ test('tài nguyên chung: bot không có trần riêng, nằm trong nhóm chung;
   assert.equal((await create(w)).ok, true);
   const unit = fs.readFileSync(path.join(w.paths.units, 'agentos-agent-a1.service'), 'utf8');
   assert.match(unit, /^Slice=agentos-bots\.slice$/m); assert.match(unit, /^CPUWeight=100$/m);
-  assert.doesNotMatch(unit, /MemoryMax|MemoryHigh|CPUQuota/);
+  assert.doesNotMatch(unit, /MemoryMax|MemoryHigh/);
+  // chống quá tải: 1 bot tối đa ¾ số nhân (ít nhất 200%), thư viện tính toán bị giới hạn luồng (¼ số nhân, ít nhất 2)
+  const cores = require('os').cpus().length;
+  assert.match(unit, new RegExp('^CPUQuota=' + Math.max(200, Math.round(cores * 0.75) * 100) + '%$', 'm'));
+  assert.match(unit, new RegExp('^Environment=OMP_NUM_THREADS=' + Math.max(2, Math.floor(cores / 4)) + '$', 'm'));
   // 8192 - max(1024, 15%=1229) = 6963 MB cho cả nhóm
   const r = await w.ctl.handle({ rid: RID, action: 'balance' });
   assert.equal(r.ok, true); assert.equal(r.maxMb, 6963);
@@ -437,6 +441,7 @@ test('tài nguyên chung: bot không có trần riêng, nằm trong nhóm chung;
   assert.match(fs.readFileSync(path.join(w.paths.units, 'agentos-bots.slice'), 'utf8'), /^MemoryMax=infinity$/m);
   const drop = path.join(w.paths.units, 'agentos-orchestrator.service.d', '20-pool.conf');
   assert.match(fs.readFileSync(drop, 'utf8'), /^Slice=agentos-bots\.slice$/m);
+  assert.match(fs.readFileSync(drop, 'utf8'), /^CPUQuota=\d+%$/m); assert.match(fs.readFileSync(drop, 'utf8'), /^Environment=OMP_NUM_THREADS=\d+$/m);
   // tắt: về giới hạn riêng, gỡ nhóm + cấu hình bot quản lý, bot được khởi động lại với tệp mới
   w.cmds.length = 0;
   const off = await w.ctl.handle({ rid: RID, action: 'pool', enabled: false }); assert.equal(off.ok, true);

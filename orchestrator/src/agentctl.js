@@ -9,6 +9,19 @@
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
+const os = require('os');
+
+// CHỐNG QUÁ TẢI (30/12/2026: bot làm video chạy 4 tiến trình tạo giọng cùng lúc, mỗi tiến trình mở luồng tính toán bằng SỐ NHÂN của máy → tải 60/16, cả máy đơ).
+// (1) Thư viện tính toán (PyTorch/NumPy/OpenBLAS/MKL/onnxruntime…) mỗi tiến trình chỉ dùng tối đa ¼ số nhân (ít nhất 2) luồng.
+// (2) Ở chế độ tài nguyên chung, MỘT bot dùng tối đa ¾ số nhân → luôn còn ¼ máy cho bot khác, bot quản lý và màn hình của chủ máy.
+function cpuCount() { return Math.max(1, (os.cpus() || []).length || 1); }
+function cpuThreads() { return Math.max(2, Math.floor(cpuCount() / 4)); }
+function botCpuQuota() { return Math.max(200, Math.round(cpuCount() * 0.75) * 100); }
+function threadEnv() {
+  const n = cpuThreads();
+  return ['OMP_NUM_THREADS', 'MKL_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'NUMEXPR_NUM_THREADS', 'NUMEXPR_MAX_THREADS', 'VECLIB_MAXIMUM_THREADS', 'BLIS_NUM_THREADS', 'RAYON_NUM_THREADS', 'TF_NUM_INTRAOP_THREADS', 'TF_NUM_INTEROP_THREADS']
+    .map((k) => 'Environment=' + k + '=' + n);
+}
 
 const ID_RE = /^a\d{1,3}$/;
 const RID_RE = /^[a-f0-9]{16}$/;
@@ -171,16 +184,18 @@ function unitText(id, meta, pool) {
     'WorkingDirectory=' + PATHS.appDir,
     'EnvironmentFile=' + PATHS.etc + '/agents/' + id + '.env',
     'Environment=HOME=' + home,
+  ].concat(threadEnv()).concat([
     'ExecStart=' + PATHS.node + ' src/index.js',
     'Restart=always',
     'RestartSec=5',
     'TimeoutStopSec=30',
     'KillMode=control-group',
-  ].concat(pool && pool.enabled ? [
+  ]).concat(pool && pool.enabled ? [
     // TÀI NGUYÊN CHUNG: mọi bot nằm trong một nhóm (agentos-bots.slice) có trần RAM chung; không đặt trần riêng nên bot chạy một mình dùng được cả nhóm.
     // Khi nhiều bot cùng chạy, agentctl 'balance' đặt MemoryLow = phần chia đều cho mỗi bot đang chạy (hết RAM thì phần vượt mức bị thu hồi trước); CPU chia theo trọng số bằng nhau.
     'Slice=agentos-bots.slice',
     'CPUWeight=100',
+    'CPUQuota=' + botCpuQuota() + '%',
   ] : [
     // Giới hạn tài nguyên RIÊNG của agent: chạy lỗi/ngốn máy chỉ làm chính nó chậm hoặc bị khởi động lại
     'MemoryHigh=' + Math.round(meta.ramMb * 0.85) + 'M',
@@ -530,7 +545,7 @@ function createAgentCtl(deps) {
       const sz = poolSizes(pool);
       F.writeFileSync(sliceF, ['# Tạo bởi agentos-agentctl: tài nguyên chung cho mọi bot (Cài đặt → Bot Telegram → Tài nguyên chung)', '[Unit]', 'Description=AgentOS - tài nguyên chung cho mọi bot', '[Slice]',
         '# KHO CHUNG: không đặt trần RAM/CPU cho nhóm (chủ máy muốn dùng hết máy khi cần)', 'MemoryHigh=infinity', 'MemoryMax=infinity', 'CPUWeight=100', ''].join('\n'), { mode: 0o644 });
-      const want = ['# Tạo bởi agentos-agentctl: bot quản lý dùng chung nhóm tài nguyên với các bot khác', '[Service]', 'Slice=agentos-bots.slice', 'MemoryHigh=infinity', 'MemoryMax=infinity', 'CPUWeight=100', ''].join('\n');
+      const want = ['# Tạo bởi agentos-agentctl: bot quản lý dùng chung nhóm tài nguyên với các bot khác', '[Service]', 'Slice=agentos-bots.slice', 'MemoryHigh=infinity', 'MemoryMax=infinity', 'CPUWeight=100', 'CPUQuota=' + botCpuQuota() + '%'].concat(threadEnv()).concat(['']).join('\n');
       let cur = ''; try { cur = F.readFileSync(dropF, 'utf8'); } catch (e) { /* chưa có */ }
       if (cur !== want) { F.mkdirSync(dropDir, { recursive: true }); F.writeFileSync(dropF, want, { mode: 0o644 }); mainChanged = true; }
     } else {
@@ -547,6 +562,8 @@ function createAgentCtl(deps) {
     }
     if (moved) await sc('daemon-reload');
     if (moved) for (const b of botUnits().slice(1)) await restartWhenIdle(b.unit.replace(/^agentos-agent-/, ''));   // bot đang bận: khởi động lại khi xong việc
+    if (moved) for (const b of botUnits().slice(1)) await liveCpu(b.unit);
+    if (mainChanged) await liveCpu(P.mainUnit);
     if (mainChanged && opts.restartMain !== false) await sc('restart', '--no-block', P.mainUnit);
     await balance();
     return ok(pool.enabled ? 'Đã bật tài nguyên chung.' : 'Đã tắt tài nguyên chung (mỗi bot dùng giới hạn riêng).', { moved, mainChanged });
@@ -584,7 +601,7 @@ function createAgentCtl(deps) {
       if (envChanged) F.writeFileSync(envFile, envNew, { mode: 0o600 });
       const uf = P.units + '/' + unitName(id) + '.service', text = withPaths(() => unitText(id, meta, readPool()));
       let old = ''; try { old = F.readFileSync(uf, 'utf8'); } catch (e) { /* chưa có */ }
-      if (old !== text || envChanged) { F.writeFileSync(uf, text, { mode: 0o644 }); moved++; await sc('daemon-reload'); await sc('restart', unitName(id)); }
+      if (old !== text || envChanged) { F.writeFileSync(uf, text, { mode: 0o644 }); moved++; await sc('daemon-reload'); await liveCpu(unitName(id)); await restartWhenIdle(id); }   // trần CPU có hiệu lực NGAY; khởi động lại (nhận biến môi trường mới) chỉ khi bot rảnh — không cắt ngang việc đang làm
     }
     await applyPool({ restartMain: false });
     return ok('Đã chuẩn bị thư mục cho agent.' + (moved ? ' Đã nâng cấp ' + moved + ' agent (thêm hộp thư giao việc).' : ''));
@@ -691,6 +708,8 @@ function createAgentCtl(deps) {
       try { return db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('running','queued')").get().n; } finally { db.close(); }
     } catch (e) { return 0; }
   }
+  // Đặt trần CPU cho dịch vụ đang chạy mà KHÔNG khởi động lại (systemd áp ngay vào nhóm cgroup)
+  async function liveCpu(unit) { if (readPool().enabled) await sc('set-property', '--runtime', unit, 'CPUQuota=' + botCpuQuota() + '%'); }
   async function restartWhenIdle(id) {
     const a = await sc('is-active', unitName(id)); if (a.code !== 0) return 'off';
     const mark = P.homes + '/' + id + '/.restart-pending';

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.102",
-  "file": "agentos-update-2026.11.29.102.tar.gz",
-  "size": 2435788,
-  "sha256": "50da8b5ea0e3dda00908cac6533564a929713fceb9d2292ccb11510c2759599d",
-  "date": "2026-12-29",
-  "notes": "Cửa sổ Chrome đăng nhập (Zalo/Facebook của bot) giữ hồ sơ thì bot tự đóng nó và mở Chrome làm việc, giữ lại các trang — không còn lỗi 'Không mở được Chrome dùng chung'"
+  "version": "2026.11.29.103",
+  "file": "agentos-update-2026.11.29.103.tar.gz",
+  "size": 2436147,
+  "sha256": "81af8fb5650d99273ab32f3c82ad8621fda170f3ecc8152e2e7eec58788620fc",
+  "date": "2026-12-30",
+  "notes": "Chống quá tải: mỗi bot tối đa 3/4 CPU, thư viện tính toán (tạo giọng, nhận dạng tiếng) giới hạn luồng; cập nhật không cắt ngang việc đang làm"
 }

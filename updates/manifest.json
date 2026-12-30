@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.103",
-  "file": "agentos-update-2026.11.29.103.tar.gz",
-  "size": 2436147,
-  "sha256": "81af8fb5650d99273ab32f3c82ad8621fda170f3ecc8152e2e7eec58788620fc",
+  "version": "2026.11.29.104",
+  "file": "agentos-update-2026.11.29.104.tar.gz",
+  "size": 2436263,
+  "sha256": "fd7b6102d602c2d5db51d7eeef70f9b13a650243e102ca780484282d7067e6ca",
   "date": "2026-12-30",
-  "notes": "Chống quá tải: mỗi bot tối đa 3/4 CPU, thư viện tính toán (tạo giọng, nhận dạng tiếng) giới hạn luồng; cập nhật không cắt ngang việc đang làm"
+  "notes": "Việc đọc Zalo/sự kiện: kết nối AI kẹt thì cắt sau 8 phút và tự chạy lại 1 lần (trước đây treo 15 phút rồi lỗi)"
 }

@@ -41,6 +41,20 @@ test('worker: AI kẹt (stalled) → bỏ phiên cũ, chạy lại KHÔNG kèm p
   assert.equal(resumes.length, 2, 'chỉ thử lại đúng một lần');
   assert.equal(db.getJob(id).status, 'error');
   assert.ok(msgs.some((m) => /im lặng quá lâu, chạy lại vẫn vậy/.test(m)));
+
+  // việc KHÔNG có phiên (đọc Zalo định kỳ, 30/12/2026): kẹt một lần thì cũng chạy lại một lần, không nhắn chủ máy
+  resumes.length = 0; msgs.length = 0; mode = 'stall-once';
+  id = db.addJob('8', 'đọc zalo', null, null, 'main', null);   // cuộc trò chuyện mới: chưa có phiên
+  await worker.wake();
+  assert.deepEqual(resumes, [null, null], 'không có phiên vẫn được chạy lại một lần');
+  assert.equal(db.getJob(id).status, 'done');
+  assert.ok(!msgs.some((m) => /im lặng quá lâu/.test(m)), 'không báo chủ máy khi chỉ chạy lại việc không có phiên');
+});
+
+test('việc sự kiện: thời gian im lặng tối đa riêng (mặc định 8 phút), ngắn hơn việc chính', () => {
+  const c = require('../src/config').load({});
+  assert.equal(c.jobIdleEventMs, 8 * 60000); assert.ok(c.jobIdleEventMs < c.jobIdleMs);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'src', 'index.js'), 'utf8'), /job\.lane === 'event' && cfg\.jobIdleEventMs/);
 });
 
 test('đăng nhập: AI in "CẦN ĐĂNG NHẬP" → câu trả lời kèm cách đăng nhập (/mo webbot)', async () => {

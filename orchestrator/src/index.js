@@ -470,7 +470,7 @@ async function main() {
   // Việc nền (/nen) được chạy lâu hơn việc trò chuyện thường: mặc định 4 giờ (JOB_TIMEOUT_BG_SEC), để việc dài nhiều giờ không bị dừng giữa chừng.
   const timeoutFor = (job) => (job && job.lane === 'bg' ? cfg.jobTimeoutBgMs : cfg.jobTimeoutMs);
   const extendLog = (job) => (ran) => log('việc #' + job.id + ' đã chạy ' + Math.round(ran / 3600000) + ' giờ, AI vẫn đang làm → gia hạn (trần ' + Math.round(cfg.jobMaxMs / 86400000) + ' ngày)');
-  const idleFor = (job) => (job && job.lane === 'bg' ? cfg.jobIdleBgMs : cfg.jobIdleMs);
+  const idleFor = (job) => (job && job.lane === 'bg' ? cfg.jobIdleBgMs : job && job.lane === 'event' && cfg.jobIdleEventMs ? cfg.jobIdleEventMs : cfg.jobIdleMs);
   const claudeRun = (name, { job, prompt, resumeId, onProgress }) => {
       const kenv = keyEnv(name);
       const onDelta = onProgress && traced(job) ? (t) => trace.delta(job, t) : undefined;          // chữ AI đang gõ → màn hình Việc AI

@@ -53,6 +53,8 @@ function load(env) {
     jobIdleMs: (Number(env.JOB_IDLE_SEC) || 15 * 60) * 1000,
     jobMaxMs: (Number(env.JOB_MAX_SEC) || 7 * 24 * 3600) * 1000,                                // hết hạn 1 việc mà AI vẫn đang làm thì tự gia hạn; trần an toàn mặc định 7 ngày                                   // AI không in gì quá chừng này (mặc định 15 phút) -> coi là kẹt, cắt và chạy lại không kèm phiên cũ
     jobIdleBgMs: (Number(env.JOB_IDLE_BG_SEC) || 60 * 60) * 1000,
+    // Việc SỰ KIỆN (đọc Zalo định kỳ, hóa đơn mới…) thường xong trong 1–2 phút: AI im 8 phút là kết nối AI đã kẹt (30/12: lượt đọc Zalo treo 15 phút rồi lỗi) → cắt sớm và chạy lại
+    jobIdleEventMs: (Number(env.JOB_IDLE_EVENT_SEC) || 8 * 60) * 1000,
     // Trợ lý phụ (subagents.js): AI chính giao việc cho AI phụ chạy song song. SUBAGENTS=0 để tắt
     subagents: { enabled: env.SUBAGENTS !== '0', perJob: Math.max(1, Math.min(8, Number(env.SUB_PER_JOB) || 4)), total: Math.max(1, Math.min(20, Number(env.SUB_TOTAL) || 8)) },
     // Mốc khôi phục (checkpoints.js): chụp thư mục dự án trước mỗi việc, /hoantac quay về. CHECKPOINTS=0 để tắt; CHECKPOINT_KEEP = số mốc giữ cho mỗi dự án

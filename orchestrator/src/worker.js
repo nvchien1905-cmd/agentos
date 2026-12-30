@@ -107,10 +107,14 @@ function createWorker({ db, engines, order, notify, log, cooldownMs, now, outbox
     for (let i = 0; i < 3; i++) {
       res = await runWithRetry(job, eng, resumeId);
       // AI im lặng quá lâu (mạng chết giữa chừng, phiên quá nặng): bỏ phiên cũ rồi làm lại không kèm phiên (một lần) thay vì để việc treo hàng đợi.
-      if (res.stalled && resumeId && !stalledOnce) {
-        stalledOnce = true; db.kvDel(sessionKey(scope, eng)); resumeId = null;
-        log(name(eng) + ' im lặng quá lâu ở việc #' + job.id + ', bỏ phiên cũ và chạy lại');
-        await safeNotify(job.chat_id, '⏱️ ' + name(eng) + ' im lặng quá lâu ở việc #' + job.id + ' (nghi mạng chập chờn). Em bỏ phiên cũ và chạy lại một lần.');
+      // Việc KHÔNG có phiên (đọc Zalo định kỳ, việc sự kiện): kết nối AI kẹt giữa chừng thì cũng chạy lại một lần (trước đây báo lỗi luôn), không nhắn chủ máy cho đỡ ồn.
+      if (res.stalled && !stalledOnce && !res.cancelled) {
+        stalledOnce = true;
+        if (resumeId) {
+          db.kvDel(sessionKey(scope, eng)); resumeId = null;
+          log(name(eng) + ' im lặng quá lâu ở việc #' + job.id + ', bỏ phiên cũ và chạy lại');
+          await safeNotify(job.chat_id, '⏱️ ' + name(eng) + ' im lặng quá lâu ở việc #' + job.id + ' (nghi mạng chập chờn). Em bỏ phiên cũ và chạy lại một lần.');
+        } else log(name(eng) + ' im lặng quá lâu ở việc #' + job.id + ' (không có phiên), chạy lại một lần');
         continue;
       }
       // Phiên cũ không còn -> làm lại không kèm phiên (một lần).

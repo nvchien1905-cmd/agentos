@@ -42,6 +42,7 @@ test('bot phụ: lệnh màn hình chạy ở màn hình ảo riêng :73 bằng 
   const xv = E.detached.find((d) => d.args.includes('Xvfb'));
   assert.deepEqual(xv.args.slice(0, 4), ['-u', 'agentos-a3', '--', 'Xvfb']);
   assert.equal(xv.args[4], ':73');
+  assert.ok(xv.args.includes('-dpms') && xv.args.includes('-s'), 'màn hình ảo không tự tắt (không bảo vệ màn hình, không tiết kiệm điện)');
   const clk = E.calls.find((c) => c.cmd === 'runuser' && c.args.includes('xdotool') && c.args.includes('click'));
   assert.ok(clk && clk.args.includes('DISPLAY=:73') && clk.args.includes('agentos-a3'), 'bấm chuột bằng tài khoản của bot trên :73');
   assert.equal(E.calls.some((c) => c.args && c.args.some && c.args.includes('DISPLAY=:0')), false, 'không có lệnh nào ở màn hình thật');

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.105",
-  "file": "agentos-update-2026.11.29.105.tar.gz",
-  "size": 2436624,
-  "sha256": "777fd459da0ea5f130079d19473d04e3dba633aabd92bd6f3736a3b8eb0321e1",
+  "version": "2026.11.29.106",
+  "file": "agentos-update-2026.11.29.106.tar.gz",
+  "size": 2436664,
+  "sha256": "c59b6ec09cf581603cf6eac4306da737fecff97fea9c0ea308d416fc1cd15af5",
   "date": "2026-12-30",
-  "notes": "Bot thu hồi tin/tệp trên Zalo Web theo đúng quy trình (rê chuột, bấm nút …, kiểm lại), không bấm hụt"
+  "notes": "Màn hình ảo của bot không tự tắt (tắt cả chế độ tiết kiệm điện DPMS)"
 }

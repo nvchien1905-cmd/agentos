@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.104",
-  "file": "agentos-update-2026.11.29.104.tar.gz",
-  "size": 2436263,
-  "sha256": "fd7b6102d602c2d5db51d7eeef70f9b13a650243e102ca780484282d7067e6ca",
+  "version": "2026.11.29.105",
+  "file": "agentos-update-2026.11.29.105.tar.gz",
+  "size": 2436624,
+  "sha256": "777fd459da0ea5f130079d19473d04e3dba633aabd92bd6f3736a3b8eb0321e1",
   "date": "2026-12-30",
-  "notes": "Việc đọc Zalo/sự kiện: kết nối AI kẹt thì cắt sau 8 phút và tự chạy lại 1 lần (trước đây treo 15 phút rồi lỗi)"
+  "notes": "Bot thu hồi tin/tệp trên Zalo Web theo đúng quy trình (rê chuột, bấm nút …, kiểm lại), không bấm hụt"
 }

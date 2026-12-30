@@ -1,0 +1,585 @@
+#!/usr/bin/env node
+'use strict';
+// agentos-zalo: thao tác TỆP trên Zalo Web CHÍNH XÁC (theo tên tệp, đọc cấu trúc trang) thay cho bấm toạ độ / dò điểm ảnh.
+// Nối vào Chrome của chính bot (CDP), dùng lại tab Zalo đang mở. Sinh ra 30/12/2026 sau các lỗi: thu hồi nhầm cả bộ mới, bấm vào tên tệp làm mở xem trước,
+// gửi nhầm nhóm, báo "xong" mà không kiểm lại.
+//
+//   agentos-zalo dangmo                              tài khoản Zalo + tên cuộc trò chuyện đang mở
+//   agentos-zalo mo "<tên nhóm/người>"               mở đúng cuộc trò chuyện (tìm theo tên, kiểm tên khớp)
+//   agentos-zalo tep [--nhom "<tên>"] [--cuon 15]    liệt kê tệp/ảnh trong cuộc trò chuyện (cuộn lên tải tin cũ): của mình/người khác, đã thu hồi chưa
+//   agentos-zalo thuhoi --ten "<mẫu>" [--tru "<mẫu>"] [--nhom "<tên>"] [--anh] [--cuon 15] [--that]
+//                                                    thu hồi TỆP CỦA MÌNH có tên khớp mẫu (bỏ các tệp khớp --tru). Mặc định CHỈ IN danh sách sẽ thu hồi;
+//                                                    thêm --that mới làm. Xong tự đếm lại: báo tệp nào còn, tệp nào đã thu hồi.
+//                                                    Mẫu: chuỗi con không phân biệt hoa thường (vd "r3"), nhiều mẫu cách nhau dấu phẩy, hoặc /biểu thức/.
+//                                                    --anh: thu hồi cả ẢNH của mình (ảnh không có tên: dùng --ten "*" cùng --sau HH:MM / --truoc HH:MM)
+//   agentos-zalo gui <tệp...> --nhom "<tên>"         gửi tệp vào ĐÚNG nhóm: kiểm tên nhóm trước MỖI tệp, theo hàng rào gửi Zalo (giờ trực, hạn mức, tài khoản),
+//                                                    đợi tệp hiện "đã gửi" rồi mới gửi tệp sau; cuối cùng liệt kê lại để đối chiếu
+//   agentos-zalo do                                  in cấu trúc trang (để chẩn đoán khi Zalo đổi giao diện)
+// Mã thoát: 0 = ổn, 3 = có việc chưa xong/không khớp (đọc dòng ⚠️), 1 = lỗi.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const cp = require('child_process');
+
+const ROOT = process.env.AGENTOS_DIR || '/opt/agentos';
+const TOOLS = process.env.AGENTOS_TOOLS_DIR || path.join(ROOT, 'tools');
+const ZALO_URL = 'https://chat.zalo.me/';
+
+// ---------- tham số ----------
+function parseArgs(argv) {
+  const FLAGS = new Set(['that', 'anh', 'json', 'chu']);
+  const opts = {}, pos = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith('--')) { const k = a.slice(2); if (FLAGS.has(k) || i + 1 >= argv.length) opts[k] = true; else opts[k] = argv[++i]; }
+    else pos.push(a);
+  }
+  return { opts, pos };
+}
+
+// ---------- so khớp tên (dùng chung với thử nghiệm) ----------
+const noAccent = (s) => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/\s+/g, ' ').trim();
+// Mẫu: "/re/" = biểu thức; "*" = mọi tên; còn lại: danh sách chuỗi con (cách nhau dấu phẩy), không phân biệt hoa thường/dấu
+function matcher(spec) {
+  if (spec === undefined || spec === null || spec === true || String(spec).trim() === '') return null;
+  const s = String(spec).trim();
+  if (s === '*') return () => true;
+  const re = /^\/(.+)\/([a-z]*)$/.exec(s);
+  if (re) { const r = new RegExp(re[1], re[2].includes('i') ? re[2] : re[2] + 'i'); return (name) => r.test(String(name || '')); }
+  const parts = s.split(',').map(noAccent).filter(Boolean);
+  return (name) => { const n = noAccent(name); return parts.some((p) => n.includes(p)); };
+}
+// Tên nhóm: khớp hẳn, hoặc tên thật = tên gọi tắt + phần trong ngoặc / sau dấu gạch (vd "Sản xuất tem ( OnnClean - An Thành)" ~ "sản xuất tem")
+const sameName = (a, b) => { const x = noAccent(a), y = noAccent(b); if (!x || !y) return false; if (x === y) return true; return x.startsWith(y) && /^\s*[(\-–|:]/.test(x.slice(y.length)); };
+const hhmmNum = (s) => { const m = /^(\d{1,2})[:h](\d{2})$/.exec(String(s || '').trim()); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
+
+// Chọn tệp cần thu hồi từ danh sách đã đọc. items: [{name, mine, recalled, kind, time}]
+function pickRecall(items, o) {
+  const inc = matcher(o.ten), exc = matcher(o.tru);
+  if (!inc) throw new Error('cần --ten "<mẫu>" (vd --ten "r3" hoặc --ten "/-r[0-3]-/"). Dùng --ten "*" nếu muốn mọi tệp của mình.');
+  const after = hhmmNum(o.sau), before = hhmmNum(o.truoc);
+  return items.filter((it) => {
+    if (!it.mine || it.recalled) return false;
+    if (it.kind === 'image' && !o.anh) return false;
+    if (it.kind !== 'image' && !inc(it.name)) return false;
+    if (it.kind === 'image' && String(o.ten).trim() !== '*' && !inc(it.name)) return false;
+    if (exc && exc(it.name)) return false;
+    const t = hhmmNum(it.time);
+    if (after !== null && (t === null || t < after)) return false;
+    if (before !== null && (t === null || t > before)) return false;
+    return true;
+  });
+}
+
+// ---------- chạy TRONG trang Zalo (page.evaluate): phải tự đủ ----------
+// Không dựa vào tên class (Zalo hay đổi): vùng tin = <article>/[role=article] (hoặc khối cuộn lớn nhất bên phải); tệp = phần tử có title là tên tệp;
+// ảnh = <img> lớn trong vùng tin; "của mình" = bong bóng nằm lệch PHẢI; tên cuộc trò chuyện = chữ to nhất ngay trên vùng tin.
+function scanPage(tagPrefix) {
+  const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none'; };
+  const txt = (e) => String(e.innerText || e.textContent || '').replace(/\s+/g, ' ').trim();
+  const out = { title: document.title || '', url: location.href, header: '', items: [], area: null, loggedOut: false };
+  let area = document.querySelector('article') || document.querySelector('[role="article"]');
+  if (!area || !vis(area)) {
+    let best = null, bestA = 0;
+    for (const e of document.querySelectorAll('div')) {
+      const cs = getComputedStyle(e); if (!/(auto|scroll)/.test(cs.overflowY) || e.scrollHeight <= e.clientHeight + 20) continue;
+      const r = e.getBoundingClientRect(); if (r.left < innerWidth * 0.2) continue; const a = r.width * r.height; if (a > bestA) { best = e; bestA = a; }
+    }
+    area = best;
+  }
+  if (!area) { out.loggedOut = /id\.zalo\.me|login/.test(location.href) || (!/^(\(\d+\+?\)\s*)?Zalo\s*[-–]\s*\S/.test(document.title) && !document.querySelector('#contact-search-input')); out.noConv = !out.loggedOut; return out; }
+  const A = area.getBoundingClientRect();
+  out.area = { left: A.left, right: A.right, top: A.top, bottom: A.bottom };
+  // Tên cuộc trò chuyện: chữ (lá) to nhất nằm trong dải 100px phía trên vùng tin, cùng cột
+  let hdr = null, hs = 0;
+  for (const e of document.querySelectorAll('body *')) {
+    if (e.children.length || !vis(e)) continue; const t = txt(e); if (!t || t.length > 80) continue;
+    const r = e.getBoundingClientRect(); if (r.bottom > A.top + 4 || r.top < A.top - 110 || r.left < A.left - 10 || r.left > A.left + A.width * 0.7) continue;
+    const fs0 = parseFloat(getComputedStyle(e).fontSize) || 0, w = getComputedStyle(e).fontWeight; const score = fs0 * 10 + (Number(w) >= 600 ? 5 : 0) - r.left / 1000;
+    if (score > hs) { hs = score; hdr = t; }
+  }
+  out.header = hdr || '';
+  // Ngăn tin: tổ tiên của phần tử đến khi rộng ≥ 85% vùng tin
+  const rowOf = (e) => { let x = e; while (x && x.parentElement && x.parentElement !== area) { const r = x.getBoundingClientRect(); if (r.width >= A.width * 0.85) return x; x = x.parentElement; } return x; };
+  // Bong bóng: tổ tiên gần nhất có nền/viền hoặc bo góc, không rộng quá 80% vùng tin
+  const bubbleOf = (e) => { let x = e; for (let i = 0; i < 8 && x && x !== area; i++) { const r = x.getBoundingClientRect(), cs = getComputedStyle(x); if (r.width < A.width * 0.8 && (parseFloat(cs.borderRadius) > 2 || (cs.backgroundColor && !/rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor)))) return x; x = x.parentElement; } return e; };
+  const timeIn = (row) => { const m = (row.innerText || '').match(/(^|\s)(\d{1,2}:\d{2})(\s|$)/g); return m ? m[m.length - 1].trim() : ''; };
+  const seen = new Set(); let k = 0;
+  const push = (el, kind, name) => {
+    const row = rowOf(el), bub = bubbleOf(el), R = bub.getBoundingClientRect();
+    if (seen.has(row) && kind === 'file') { /* nhiều tệp một ngăn hiếm; vẫn ghi */ }
+    seen.add(row);
+    const mine = (R.left + R.right) / 2 > (A.left + A.right) / 2 + A.width * 0.05;
+    const id = tagPrefix + (k++); el.setAttribute('data-agz', id); bub.setAttribute('data-agz-b', id); row.setAttribute('data-agz-r', id);
+    out.items.push({ id, kind, name, mine, recalled: false, time: timeIn(row), y: Math.round(R.top), x: Math.round(R.left) });
+  };
+  // Tệp: phần tử có title giống tên tệp (đuôi 2–5 ký tự), lấy phần tử trong cùng
+  const fileEls = [...area.querySelectorAll('[title]')].filter((e) => /\.[A-Za-z0-9]{2,5}$/.test(e.getAttribute('title') || '') && vis(e));
+  for (const e of fileEls.filter((e) => !fileEls.some((o) => o !== e && e.contains(o)))) push(e, 'file', e.getAttribute('title').trim());
+  // Ảnh: <img> lớn (≥ 60px) trong vùng tin, không phải ảnh đại diện (tròn, nhỏ)
+  for (const img of area.querySelectorAll('img')) {
+    if (!vis(img)) continue; const r = img.getBoundingClientRect(); if (r.width < 60 || r.height < 60) continue;
+    if (img.closest('[data-agz-b]') && img.closest('[data-agz-b]').querySelector('[data-agz]')) continue;
+    push(img, 'image', 'Ảnh' + (img.getAttribute('alt') ? ' ' + img.getAttribute('alt') : ''));
+  }
+  // Tin đã thu hồi (để báo đếm)
+  out.recalledCount = [...area.querySelectorAll('*')].filter((e) => !e.children.length && /^Tin nhắn đã được thu hồi$/.test(txt(e))).length;
+  out.items.sort((a, b) => a.y - b.y);
+  return out;
+}
+
+// ---------- trình duyệt ----------
+function findCdp() {
+  if (process.env.AGENTOS_CDP) return process.env.AGENTOS_CDP;
+  const uid = typeof process.getuid === 'function' ? process.getuid() : -1;
+  const r = cp.spawnSync('ps', ['-eo', 'uid=,args='], { encoding: 'utf8' });
+  for (const l of String(r.stdout || '').split('\n')) {
+    const m = /^\s*(\d+)\s+(.*)$/.exec(l); if (!m || Number(m[1]) !== uid) continue;
+    if (/--type=/.test(m[2]) || !/chrome/.test(m[2])) continue;
+    const p = /--remote-debugging-port=(\d+)/.exec(m[2]); if (p) return 'http://127.0.0.1:' + p[1];
+  }
+  throw new Error('không thấy Chrome của bot (có --remote-debugging-port). Mở Chrome/Zalo của bot trước.');
+}
+const load = () => require(require.resolve('playwright-core', { paths: [TOOLS, path.join(TOOLS, 'node_modules')] }));
+
+async function withZalo(fn) {
+  const pw = load();
+  const browser = await pw.chromium.connectOverCDP(findCdp(), { timeout: 30000 });
+  try {
+    const ctx = browser.contexts()[0] || await browser.newContext();
+    const tabs = ctx.pages().filter((p) => { try { return p.url().startsWith('https://chat.zalo.me'); } catch (e) { return false; } });
+    let page = tabs[0];
+    if (!page) { page = await ctx.newPage(); await page.goto(ZALO_URL, { waitUntil: 'domcontentloaded', timeout: 30000 }); await page.waitForTimeout(6000); }
+    if (tabs.length > 1) console.log('⚠️ Có ' + tabs.length + ' tab Zalo — Zalo chỉ cho 1 tab hoạt động. Em dùng tab đầu; nên đóng bớt tab thừa.');
+    try { await page.bringToFront(); } catch (e) { /* bỏ qua */ }
+    await fixZoom(page);
+    return await fn(page);
+  } finally { try { await browser.close(); } catch (e) { /* chỉ ngắt kết nối */ } }
+}
+// Chrome của bot có thể đang THU/PHÓNG trang (Ctrl -/+): toạ độ đo trong trang (getBoundingClientRect) khác toạ độ chuột thật
+// → bấm lệch. Đo hệ số (khung thật / khung trong trang) rồi quy đổi MỌI cú rê/bấm chuột của công cụ theo toạ độ trong trang.
+async function fixZoom(page) {
+  let f = 1;
+  try {
+    const h = await page.$('body'); const bb = h && await h.boundingBox();
+    const m = await page.evaluate(() => ({ w: document.body.getBoundingClientRect().width, dpr: window.devicePixelRatio || 1, ow: window.outerWidth, iw: window.innerWidth }));
+    const r = bb && m.w > 0 && bb.width > 0 ? bb.width / m.w : 1;
+    // Máy bot là màn hình ảo (không HiDPI) → devicePixelRatio ≈ mức thu/phóng của trang; outerWidth/innerWidth để kiểm chéo
+    f = Math.abs(r - 1) >= 0.01 ? r : (Math.abs(m.dpr - 1) >= 0.01 && m.iw > 0 && Math.abs(m.ow / m.iw - m.dpr) < 0.15 ? m.dpr : 1);
+    page.__agzZoomInfo = { boxRatio: +r.toFixed(3), dpr: m.dpr, outer: m.ow, inner: m.iw };
+  } catch (e) { f = 1; }
+  if (!isFinite(f) || f <= 0.2 || f > 5 || Math.abs(f - 1) < 0.01) f = 1;
+  page.__agzZoom = f;
+  return f;
+}
+// Khung của phần tử theo toạ độ TRONG TRANG (cùng hệ với page.mouse đã quy đổi)
+const cssBox = (loc) => loc.evaluate((e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? { x: r.left, y: r.top, width: r.width, height: r.height } : null; }).catch(() => null);
+// Bấm/rê bằng PHẦN TỬ (Playwright tự tính vị trí đúng cả khi trang thu/phóng) — KHÔNG dùng page.mouse theo toạ độ:
+// với Chrome nối qua CDP đang thu/phóng, toạ độ đo trong trang lệch so với chuột thật → bấm nhầm hội thoại bên cạnh.
+async function act(page, sel, how, opt) {
+  const loc = page.locator(sel).first();
+  try { await loc[how](Object.assign({ timeout: 5000 }, opt || {})); return true; }
+  catch (e) { try { await loc[how](Object.assign({ timeout: 3000, force: true }, opt || {})); return true; } catch (e2) { return false; } }
+}
+const account = (title) => { const m = /^(?:\(\d+\+?\)\s*)?Zalo\s*[-–]\s*(.+)$/.exec(String(title || '').trim()); return m ? m[1].trim() : ''; };
+
+async function scan(page) { return page.evaluate(scanPage, 'z' + Date.now().toString(36) + '-'); }
+
+// Cuộn vùng tin LÊN để tải tin cũ, gộp danh sách (theo tên + giờ + mình/người khác)
+async function collect(page, rounds) {
+  const all = new Map(); let s = await scan(page), stall = 0;
+  const add = (x) => { for (const it of x.items) { const key = it.kind + '|' + it.name + '|' + it.time + '|' + it.mine; if (!all.has(key)) all.set(key, it); } };
+  add(s);
+  for (let i = 0; i < rounds; i++) {
+    const moved = await page.evaluate(() => {
+      let area = document.querySelector('article') || document.querySelector('[role="article"]');
+      let sc = area; while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+      if (!sc || sc === document.body) return -1; const before = sc.scrollTop; sc.scrollTop = Math.max(0, before - sc.clientHeight * 0.8); return before;
+    });
+    if (moved <= 0) { stall++; if (stall >= 2) break; }
+    await page.waitForTimeout(900);
+    s = await scan(page); add(s);
+  }
+  return { header: s.header, title: s.title, items: [...all.values()], recalledVisible: s.recalledCount };
+}
+async function scrollToBottom(page) {
+  await page.evaluate(() => {
+    let area = document.querySelector('article') || document.querySelector('[role="article"]');
+    let sc = area; while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    if (sc && sc !== document.body) sc.scrollTop = sc.scrollHeight;
+  });
+  await page.waitForTimeout(700);
+}
+
+function checkGroup(s, want) {
+  if (s.loggedOut) return 'Zalo Web chưa đăng nhập.';
+  if (!want) return s.noConv ? 'Chưa mở cuộc trò chuyện nào. Mở trước: agentos-zalo mo "<tên>"' : null;
+  if (!sameName(s.header, want)) return 'Cuộc trò chuyện đang mở là "' + (s.header || '?') + '", KHÔNG phải "' + want + '". Mở đúng nhóm trước: agentos-zalo mo "' + want + '"';
+  return null;
+}
+
+// ---------- thao tác trên một tin ----------
+// Tìm lại tin theo tên + giờ + mình (sau khi cuộn, mã data-agz đổi): cuộn tới khi thấy
+async function locate(page, it, rounds) {
+  for (let i = 0; i <= rounds; i++) {
+    const s = await scan(page);
+    const hit = s.items.find((x) => x.kind === it.kind && x.name === it.name && x.mine === it.mine && (!it.time || x.time === it.time));
+    if (hit) return hit;
+    await page.evaluate(() => {
+      let sc = document.querySelector('article') || document.querySelector('[role="article"]');
+      while (sc && sc !== document.body && !(sc.scrollHeight > sc.clientHeight + 20 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+      if (sc && sc !== document.body) sc.scrollTop = Math.max(0, sc.scrollTop - sc.clientHeight * 0.8);
+    });
+    await page.waitForTimeout(800);
+  }
+  return null;
+}
+// Phần tử hiện trên trang có chữ/ title đúng `words`, gần toạ độ y (nếu có)
+// xr = {min, max}: CHỈ nhận nút có tâm nằm trong khoảng ngang này (vd khung tin nhắn) — tránh bấm nhầm nút "…" của danh sách hội thoại bên trái
+async function findControl(page, re, nearY, within, xr) {
+  return page.evaluate(([src, flags, nearY, within, xr]) => {
+    const R = new RegExp(src, flags);
+    const vis = (e) => { const r = e.getBoundingClientRect(); const cs = getComputedStyle(e); return r.width > 2 && r.height > 2 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05; };
+    const label = (e) => [e.getAttribute('title'), e.getAttribute('aria-label'), e.getAttribute('data-translate-title'), e.getAttribute('data-tooltip'), e.children.length ? '' : (e.innerText || e.textContent || '')].filter(Boolean).map((x) => String(x).normalize('NFC').replace(/\s+/g, ' ').trim());
+    let best = null, bd = 1e9;
+    for (const e of document.querySelectorAll('body *')) {
+      if (!vis(e) || !label(e).some((l) => R.test(l))) continue;
+      const r = e.getBoundingClientRect(); const cy = (r.top + r.bottom) / 2, cx = (r.left + r.right) / 2;
+      if (xr && (cx < xr.min || cx > xr.max)) continue;
+      if (within && nearY !== null && Math.abs(cy - nearY) > within) continue;
+      const d = nearY === null ? -r.top * 0 : Math.abs(cy - nearY);
+      if (d < bd) { bd = d; best = { x: (r.left + r.right) / 2, y: cy, w: r.width, h: r.height, text: label(e).join(' | ').slice(0, 60), el: e }; }
+    }
+    if (!best) return null;
+    const tok = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    document.querySelectorAll('[data-agz-c]').forEach((x) => x.removeAttribute('data-agz-c'));
+    best.el.setAttribute('data-agz-c', tok); delete best.el; best.sel = '[data-agz-c="' + tok + '"]';
+    return best;
+  }, [re.source, re.flags, nearY === undefined ? null : nearY, within || 0, xr || null]);
+}
+async function shot(page, tag) {
+  const dir = path.join(os.tmpdir(), 'agentos-zalo-anh-' + (typeof process.getuid === 'function' ? process.getuid() : 'u'));
+  try { fs.mkdirSync(dir, { recursive: true }); } catch (e) { return ''; }
+  const f = path.join(dir, tag + '-' + Date.now() + '.png'); try { await page.screenshot({ path: f }); return f; } catch (e) { return ''; }
+}
+
+async function recallOne(page, it) {
+  const hit = await locate(page, it, 12);
+  if (!hit) return { ok: false, why: 'không tìm lại được tin trên trang' };
+  const bub = page.locator('[data-agz-b="' + hit.id + '"]').first();
+  await bub.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+  await page.waitForTimeout(500);
+  const box = await cssBox(bub);
+  if (!box) return { ok: false, why: 'tin không hiển thị' };
+  // Rê chuột vào MÉP bong bóng (không bấm vào tên tệp/ảnh: bấm sẽ mở xem trước)
+  await act(page, '[data-agz-b="' + hit.id + '"]', 'hover', { position: { x: 6, y: Math.max(2, box.height / 2) } });
+  await page.waitForTimeout(250);
+  await act(page, '[data-agz-b="' + hit.id + '"]', 'hover', { position: { x: 10, y: Math.max(2, box.height / 2 + 2) } });
+  await page.waitForTimeout(600);
+  const cy = box.y + box.height / 2;
+  // Khung tin nhắn (article): nút "Thêm" của tin chỉ nằm trong khung này
+  const art = await page.evaluate(() => { const a = document.querySelector('article') || document.querySelector('[role="article"]'); if (!a) return null; const r = a.getBoundingClientRect(); return { min: r.left, max: r.right }; });
+  if (!art) return { ok: false, why: 'không thấy khung tin nhắn' };
+  let more = await findControl(page, /^(Thêm|More|STR_MORE)$/i, cy, Math.max(60, box.height / 2 + 40), art);
+  if (!more) { await act(page, '[data-agz-b="' + hit.id + '"]', 'hover', { position: { x: Math.max(2, box.width - 6), y: Math.max(2, box.height / 2) } }); await page.waitForTimeout(600); more = await findControl(page, /^(Thêm|More|STR_MORE)$/i, cy, Math.max(60, box.height / 2 + 40), art); }
+  if (!more) return { ok: false, why: 'không thấy nút "Thêm" (…) khi rê chuột', shot: await shot(page, 'khong-thay-them') };
+  await act(page, more.sel, 'hover'); await page.waitForTimeout(150);
+  if (!(await act(page, more.sel, 'click'))) return { ok: false, why: 'không bấm được nút "Thêm"', shot: await shot(page, 'khong-bam-them') };
+  await page.waitForTimeout(700);
+  // Mục "Thu hồi" trong menu vừa mở: gần nút "Thêm", không nằm ở cột danh sách bên trái
+  const item = await findControl(page, /^Thu hồi$/i, more.y, 420, { min: art.min - 40, max: art.max + 40 });
+  if (!item) {
+    const sh = await shot(page, 'khong-co-thu-hoi');          // chụp TRƯỚC khi đóng menu
+    const menu = await page.evaluate(() => [...document.querySelectorAll('[class*="popover"] *, [class*="menu"] *, [role="menu"] *, [role="menuitem"]')].filter((e) => !e.children.length && e.getBoundingClientRect().width > 2).map((e) => String(e.innerText || '').trim()).filter(Boolean).slice(0, 20)).catch(() => []);
+    await page.keyboard.press('Escape');
+    return { ok: false, why: 'menu không có "Thu hồi" (không phải tin của mình, đã quá hạn, hoặc cuộc này không cho thu hồi)' + (menu.length ? ' — menu đang có: ' + menu.join(' | ') : ' — không thấy menu mở ra') + (/My Documents|Cloud của tôi/i.test((await scan(page)).header) ? ' (My Documents/Cloud của tôi KHÔNG có thu hồi, chỉ có Xóa)' : ''), shot: sh };
+  }
+  if (!(await act(page, item.sel, 'click'))) { await page.keyboard.press('Escape'); return { ok: false, why: 'không bấm được mục "Thu hồi"', shot: await shot(page, 'khong-bam-thu-hoi') }; }
+  await page.waitForTimeout(800);
+  // Hộp xác nhận: nút "Thu hồi" (khác vị trí mục menu vừa bấm)
+  const conf = await page.evaluate(() => {
+    const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== 'hidden'; };
+    const btns = [...document.querySelectorAll('button, [role="button"], div, span')].filter((e) => vis(e) && /^Thu hồi$/i.test(String(e.innerText || '').normalize('NFC').trim()) && ![...e.children].some((c) => /^Thu hồi$/i.test(String(c.innerText || '').normalize('NFC').trim())));
+    const dlg = btns.filter((e) => e.closest('[role="dialog"], [class*="modal"], [class*="popup"], [class*="dialog"]'));
+    const e = (dlg.length ? dlg : btns).slice(-1)[0]; if (!e) return null;
+    const tok = 'k' + Date.now().toString(36); e.setAttribute('data-agz-k', tok); return '[data-agz-k="' + tok + '"]';
+  });
+  if (conf) { await act(page, conf, 'click'); await page.waitForTimeout(1200); }
+  // Kiểm: tin đó không còn hoặc ngăn tin đó đã thành "Tin nhắn đã được thu hồi"
+  for (let i = 0; i < 6; i++) {
+    const st = await page.evaluate((id) => {
+      const r = document.querySelector('[data-agz-r="' + id + '"]'); const el = document.querySelector('[data-agz="' + id + '"]');
+      if (r && /Tin nhắn đã được thu hồi/.test(r.innerText || '')) return 'recalled';
+      if (!el || !document.contains(el)) return 'gone';
+      return 'still';
+    }, hit.id);
+    if (st !== 'still') return { ok: true };
+    await page.waitForTimeout(700);
+  }
+  await page.keyboard.press('Escape').catch(() => {});
+  return { ok: false, why: 'đã bấm Thu hồi nhưng tin vẫn còn', shot: await shot(page, 'van-con') };
+}
+
+// ---------- hàng rào gửi (dùng chung quy tắc trong zalo.js của bộ điều phối) ----------
+function zaloFile() {
+  if (process.env.AGENTOS_ZALO_FILE) return process.env.AGENTOS_ZALO_FILE;
+  const c = [];
+  if (process.env.DB_PATH) c.push(path.join(path.dirname(process.env.DB_PATH), 'zalo.json'));
+  if (process.env.HOME) c.push(path.join(process.env.HOME, 'data', 'zalo.json'));
+  c.push('/var/lib/agentos/data/zalo.json');
+  return c.find((f) => fs.existsSync(f)) || c[0];
+}
+function gateSend(to, fileName, chu) {
+  let Z; try { Z = require(path.join(process.env.AGENTOS_DIR || ROOT, 'orchestrator/src/zalo.js')); } catch (e) { try { Z = require(path.join(__dirname, '../../../../../../orchestrator/src/zalo.js')); } catch (e2) { return { ok: false, reason: 'không nạp được quy tắc gửi Zalo' }; } }
+  const file = zaloFile(); if (!fs.existsSync(file)) return { ok: false, reason: 'không thấy cấu hình Zalo của bot (' + file + ')' };
+  const st = Z.makeStore(file, Date.now); let out;
+  st.mut((c) => {
+    const t = Date.now(); const d = Z.decide(c, to, '[Tệp] ' + fileName, t, { byOwner: !!chu });
+    if (!d.ok && !(d.needApproval && c.noApproval)) { out = d; return; }
+    c.history = (c.history || []).concat([{ at: t, to: Z.cleanName(to), text: '[Tệp] ' + String(fileName).slice(0, 200), by: 'agentos-zalo' }]).slice(-300);
+    out = { ok: true };
+  });
+  return out;
+}
+
+// ---------- lệnh ----------
+function printItems(items) {
+  const mine = items.filter((x) => x.mine && !x.recalled), other = items.filter((x) => !x.mine);
+  console.log('Tệp/ảnh CỦA MÌNH còn trong cuộc (' + mine.length + '):');
+  for (const it of mine) console.log('  ' + (it.time || '--:--') + '  ' + (it.kind === 'image' ? '🖼 ' : '📄 ') + it.name);
+  if (other.length) { console.log('Của người khác (' + other.length + ', không thu hồi được):'); for (const it of other.slice(-15)) console.log('  ' + (it.time || '--:--') + '  ' + it.name); }
+}
+
+async function cmdDangmo() {
+  return withZalo(async (page) => {
+    const s = await scan(page);
+    console.log('Tài khoản Zalo: ' + (account(s.title) || '(không đọc được tiêu đề tab: "' + s.title + '")'));
+    console.log('Cuộc trò chuyện đang mở: ' + (s.header || '(chưa mở cuộc nào)'));
+    if (s.loggedOut) { console.log('⚠️ Zalo Web chưa đăng nhập.'); process.exitCode = 3; }
+    else if (s.noConv) console.log('(Chưa mở cuộc trò chuyện nào — mở bằng: agentos-zalo mo "<tên>")');
+  });
+}
+
+async function cmdMo(name) {
+  if (!name) throw new Error('cần tên: agentos-zalo mo "<tên nhóm>"');
+  return withZalo(async (page) => {
+    let s = await scan(page);
+    if (sameName(s.header, name)) { console.log('✓ Đang mở đúng "' + s.header + '".'); return; }
+    // Bấm đúng dòng trong danh sách hội thoại nếu đang hiện; không thì tìm
+    const clickRow = async () => {
+      const p = await page.evaluate((want) => {
+        const norm = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim();
+        const exact = [], loose = [];
+        // Kết quả tìm tô đậm phần khớp nên tên bị tách nhiều thẻ ("My" | "Documents"): so CHỮ GỘP của phần tử, lấy phần tử trong cùng còn khớp
+        const w = norm(want), hit = (e) => { const n = norm(e.innerText || e.textContent || ''); return n === w ? 2 : n.startsWith(w) && /^\s*[(\-–|:]/.test(n.slice(w.length)) ? 1 : 0; };
+        for (const e of document.querySelectorAll('body *')) {
+          const h = hit(e); if (!h) continue;
+          if ([...e.children].some((c) => hit(c))) continue;
+          const r = e.getBoundingClientRect(); if (r.width < 2 || r.height < 2 || r.left > innerWidth * 0.45) continue;   // chỉ cột danh sách bên trái
+          if (e.closest('input, textarea')) continue;
+          (h === 2 ? exact : loose).push({ el: e, t: String(e.innerText || '').trim() });
+        }
+        const tag = (x) => { if (!x) return null; const tok = 'r' + Date.now().toString(36); x.el.setAttribute('data-agz-o', tok); return { sel: '[data-agz-o="' + tok + '"]', t: x.t }; };
+        if (exact.length) return tag(exact[0]);
+        const names = [...new Set(loose.map((x) => x.t))];
+        if (names.length > 1) return { many: names };
+        return tag(loose[0]);
+      }, name);
+      if (p && p.many) throw new Error('có nhiều cuộc trò chuyện bắt đầu bằng "' + name + '": ' + p.many.join(' | ') + ' — ghi đủ tên');
+      if (p) { if (!(await act(page, p.sel, 'click'))) return false; await page.waitForTimeout(2500); return true; } return false;
+    };
+    if (!(await clickRow())) {
+      const box = await page.$('#contact-search-input, input[placeholder*="Tìm"], input[type="search"]');
+      if (!box) throw new Error('không thấy ô tìm kiếm của Zalo');
+      await box.click(); await page.keyboard.press('Control+A'); await page.keyboard.type(name, { delay: 60 }); await page.waitForTimeout(2500);
+      if (!(await clickRow())) {
+        const seen = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => !e.children.length && e.getBoundingClientRect().left < innerWidth * 0.45 && e.getBoundingClientRect().width > 2 && String(e.innerText || '').trim()).map((e) => String(e.innerText).trim().slice(0, 40)).slice(0, 25));
+        const sh = await shot(page, 'mo-khong-thay');
+        const val = await box.evaluate((e) => e.value).catch(() => '?');
+        await page.keyboard.press('Escape');
+        throw new Error('không thấy cuộc trò chuyện tên đúng "' + name + '" trong kết quả tìm (ô tìm đang có "' + val + '"). Cột trái đang hiện: ' + seen.join(' | ') + (sh ? ' — ảnh: ' + sh : ''));
+      }
+    }
+    s = await scan(page);
+    if (!sameName(s.header, name)) { console.log('⚠️ Đã bấm nhưng cuộc đang mở là "' + s.header + '", không phải "' + name + '".'); process.exitCode = 3; return; }
+    console.log('✓ Đã mở đúng "' + s.header + '".');
+  });
+}
+
+async function cmdTep(o) {
+  return withZalo(async (page) => {
+    const s0 = await scan(page); const bad = checkGroup(s0, o.nhom); if (bad) { console.log('⚠️ ' + bad); process.exitCode = 3; return; }
+    const r = await collect(page, Number(o.cuon) || 15);
+    await scrollToBottom(page);
+    console.log('Cuộc trò chuyện: ' + (r.header || '?') + '  (tài khoản ' + (account(r.title) || '?') + ')');
+    if (o.json) { console.log(JSON.stringify(r.items)); return; }
+    printItems(r.items);
+  });
+}
+
+async function cmdThuhoi(o) {
+  return withZalo(async (page) => {
+    const s0 = await scan(page); const bad = checkGroup(s0, o.nhom); if (bad) { console.log('⚠️ ' + bad); process.exitCode = 3; return; }
+    const rounds = Number(o.cuon) || 15;
+    const r = await collect(page, rounds);
+    const list = pickRecall(r.items, o);
+    console.log('Cuộc trò chuyện: ' + (r.header || '?'));
+    const keep = r.items.filter((x) => x.mine && !list.includes(x));
+    console.log('SẼ THU HỒI (' + list.length + '):'); for (const it of list) console.log('  ' + (it.time || '--:--') + '  ' + it.name);
+    console.log('GIỮ LẠI — tệp của mình không khớp mẫu (' + keep.length + '):'); for (const it of keep) console.log('  ' + (it.time || '--:--') + '  ' + it.name);
+    if (!o.that) { console.log('\n(Chưa làm gì. Kiểm danh sách trên; đúng thì chạy lại lệnh với --that.)'); await scrollToBottom(page); return; }
+    if (!list.length) { console.log('Không có tệp nào khớp.'); await scrollToBottom(page); return; }
+    let done = 0, failRun = 0; const failed = [];
+    const startHeader = (await scan(page)).header;
+    for (const it of list.slice().reverse()) {                  // từ dưới lên: tin phía trên không bị xô lệch
+      const h = (await scan(page)).header;                      // vẫn đúng cuộc trò chuyện ban đầu? lệch là DỪNG ngay
+      if (!sameName(h, startHeader)) { await page.keyboard.press('Escape').catch(() => {}); console.log('⛔ Cuộc trò chuyện đang mở đã đổi thành "' + h + '" (ban đầu "' + startHeader + '") — DỪNG, không bấm gì thêm.'); break; }
+      const res = await recallOne(page, it).catch((e) => ({ ok: false, why: e.message }));
+      if (res.ok) { done++; failRun = 0; console.log('✓ Đã thu hồi: ' + it.name + (it.time ? ' (' + it.time + ')' : '')); }
+      else { failed.push(it); failRun++; console.log('✗ Chưa thu hồi được ' + it.name + ': ' + res.why + (res.shot ? ' — ảnh: ' + res.shot : '')); if (failRun >= 3) { console.log('⚠️ Hỏng 3 lần liền — DỪNG để khỏi bấm sai. Xem ảnh lỗi ở trên.'); break; } }
+      await page.waitForTimeout(600 + Math.round(Math.random() * 600));
+    }
+    // Đếm lại thật trên trang
+    await scrollToBottom(page);
+    const after = await collect(page, rounds); await scrollToBottom(page);
+    const left = pickRecall(after.items, o);
+    console.log('\nKIỂM LẠI SAU KHI LÀM: đã thu hồi ' + done + '/' + list.length + '; tệp khớp mẫu CÒN trong cuộc: ' + left.length);
+    for (const it of left) console.log('  còn: ' + (it.time || '--:--') + '  ' + it.name);
+    const kept = after.items.filter((x) => x.mine && !x.recalled && !left.includes(x));
+    console.log('Tệp của mình còn lại (không khớp mẫu, giữ nguyên): ' + kept.length);
+    if (keep.length && kept.length < keep.length) { console.log('⚠️ Số tệp GIỮ LẠI giảm từ ' + keep.length + ' xuống ' + kept.length + ' — kiểm lại xem có thu hồi nhầm không.'); process.exitCode = 3; }
+    if (left.length) process.exitCode = 3;
+  });
+}
+
+async function cmdGui(files, o) {
+  if (!files.length) throw new Error('cần tệp: agentos-zalo gui <tệp...> --nhom "<tên>"');
+  if (!o.nhom) throw new Error('cần --nhom "<tên nhóm>" để kiểm đúng nơi nhận');
+  for (const f of files) if (!fs.existsSync(f) || !fs.statSync(f).isFile()) throw new Error('không có tệp: ' + f);
+  return withZalo(async (page) => {
+    let sent = 0;
+    await page.keyboard.press('Escape').catch(() => {});        // đóng hộp thoại cũ còn treo (vd hộp "Gửi dưới dạng file" của lần trước)
+    for (const f of files) {
+      const s = await scan(page); const bad = checkGroup(s, o.nhom);
+      if (bad) { console.log('⚠️ DỪNG trước "' + path.basename(f) + '": ' + bad); process.exitCode = 3; break; }
+      if (o.nhom && account(s.title) === '') console.log('⚠️ Không đọc được tên tài khoản Zalo ở tiêu đề tab.');
+      let g = gateSend(o.nhom, path.basename(f), o.chu);
+      // Chỉ bị chặn vì gửi quá dồn (khoảng cách tối thiểu, ≤ 3 phút): chờ đúng thời gian hàng rào yêu cầu rồi gửi tiếp
+      for (let w = 0; w < 3 && !g.ok && g.retryInSec && g.retryInSec <= 180; w++) {
+        console.log('  (chờ ' + g.retryInSec + ' giây theo hàng rào gửi Zalo rồi gửi tiếp…)');
+        await page.waitForTimeout((g.retryInSec + 1 + Math.round(Math.random() * 3)) * 1000);
+        g = gateSend(o.nhom, path.basename(f), o.chu);
+      }
+      if (!g.ok) { console.log('⛔ Hàng rào gửi Zalo từ chối: ' + g.reason + (g.retryInSec ? ' (thử lại sau ' + g.retryInSec + ' giây)' : '')); process.exitCode = 3; break; }
+      // Ô chọn tệp của khung soạn tin: ưu tiên ô KHÔNG giới hạn kiểu ảnh (gửi dạng tệp, giữ nguyên chất lượng)
+      const inputs = await page.$$('input[type="file"]');
+      let input = null;
+      for (const h of inputs) { const acc = (await h.getAttribute('accept')) || ''; if (!/image\//.test(acc) || o.anh) { input = h; if (!acc || o.anh === undefined) break; } }
+      const name = path.basename(f);
+      if (input) await input.setInputFiles(f);
+      else {
+        // Zalo tạo ô chọn tệp khi bấm nút "Đính kèm File" (có thể hiện menu "Chọn File"): bắt hộp chọn tệp của Chrome rồi đặt tệp
+        const btn = await findControl(page, /^(Đính kèm File|Đính kèm tệp|Gửi File|Attach file|Đính kèm)$/i, null, 0);
+        if (!btn) { console.log('⚠️ Không thấy nút "Đính kèm File" của Zalo (ảnh: ' + await shot(page, 'khong-thay-dinh-kem') + ').'); process.exitCode = 3; break; }
+        let chooser = null;
+        const wait1 = page.waitForEvent('filechooser', { timeout: 2500 }).catch(() => null);
+        await act(page, btn.sel, 'click'); chooser = await wait1;
+        if (!chooser) {
+          const item = await findControl(page, /^(Chọn File|Chọn tệp|Chọn file|File)$/i, null, 0);
+          if (item) { const wait2 = page.waitForEvent('filechooser', { timeout: 4000 }).catch(() => null); await act(page, item.sel, 'click'); chooser = await wait2; }
+        }
+        if (!chooser) { await page.keyboard.press('Escape').catch(() => {}); console.log('⚠️ Bấm "Đính kèm File" nhưng không mở được hộp chọn tệp (ảnh: ' + await shot(page, 'khong-mo-chon-tep') + ').'); process.exitCode = 3; break; }
+        await chooser.setFiles(f);
+      }
+      // Đợi bong bóng tệp của MÌNH có đúng tên hiện ra
+      let ok = false;
+      for (let i = 0; i < 40 && !ok; i++) {
+        await page.waitForTimeout(1000);
+        // Zalo hỏi lại "Gửi dưới dạng file … Tiếp tục gửi?" (PDF chọn qua ô ảnh, tệp lớn…): hộp đó có ĐÚNG tên tệp này thì bấm Tiếp tục gửi
+        const go = await page.evaluate((nm) => {
+          const vis = (e) => { const r = e.getBoundingClientRect(); return r.width > 2 && r.height > 2 && getComputedStyle(e).visibility !== 'hidden'; };
+          const b = [...document.querySelectorAll('button, [role="button"], div, span')].filter((e) => vis(e) && /^(Tiếp tục gửi|Gửi|Send)$/i.test(String(e.innerText || '').normalize('NFC').replace(/\s+/g, ' ').trim()) && ![...e.children].some((c) => /^(Tiếp tục gửi|Gửi|Send)$/i.test(String(c.innerText || '').normalize('NFC').replace(/\s+/g, ' ').trim())));
+          for (const e of b) { let box = e; for (let k = 0; k < 20 && box; k++) { if (String(box.innerText || '').replace(/\s+/g, '').includes(nm.replace(/\s+/g, '')) || /Gửi dưới dạng file/i.test(String(box.innerText || '').normalize('NFC'))) { const r = e.getBoundingClientRect(); return { x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 }; } box = box.parentElement; } }
+          return null;
+        }, name);
+        // Cách chính: nút có chữ đúng "Tiếp tục gửi", nằm trong hộp có tên tệp này
+        let clicked = false;
+        try {
+          const btn = page.getByText(/^\s*Ti(ế|ê\u0301|e\u0302\u0301)p\s+t(ụ|u\u0323)c\s+g(ử|ư\u0309|u\u031b\u0309)i\s*$/).last();
+          if (await btn.isVisible({ timeout: 300 })) {
+            const inDlg = await btn.evaluate((e, nm) => { let b = e; for (let k = 0; k < 20 && b; k++) { const t = String(b.innerText || ''); if (t.replace(/\s+/g, '').includes(nm.replace(/\s+/g, '')) || /Gửi dưới dạng file/i.test(t.normalize('NFC'))) return true; b = b.parentElement; } return false; }, name);
+            if (inDlg) { await btn.click({ timeout: 3000 }); clicked = true; console.log('  (Zalo hỏi "Gửi dưới dạng file" → đã bấm Tiếp tục gửi)'); }
+          }
+        } catch (e) { /* thử cách dưới */ }
+
+        // Hộp thoại Zalo (zl-modal) có tên tệp này: bấm nút chính (btn-primary) bằng sự kiện trong trang — không phụ thuộc toạ độ/thu phóng
+        const js = await page.evaluate((nm) => {
+          for (const b of document.querySelectorAll('.zl-modal .btn-primary, [class*="modal"] .btn-primary, [role="dialog"] .btn-primary')) {
+            let box = b; for (let k = 0; k < 20 && box; k++) { const t = String(box.innerText || ''); if (t.replace(/\s+/g, '').includes(nm.replace(/\s+/g, '')) || /Gửi dưới dạng file/i.test(t.normalize('NFC'))) break; box = box.parentElement; }
+            if (!box) continue;
+            const t = String(b.innerText || '').normalize('NFC').trim(); if (!/Ti.{0,2}p t.{0,2}c|^G.{0,2}i$|Send/i.test(t)) continue;
+            ['pointerdown', 'mousedown', 'pointerup', 'mouseup'].forEach((ty) => b.dispatchEvent(new (ty.startsWith('pointer') ? PointerEvent : MouseEvent)(ty, { bubbles: true, cancelable: true, view: window })));
+            b.click(); return t;
+          }
+          return '';
+        }, name).catch(() => '');
+        if (js && !clicked) console.log('  (Zalo hỏi "Gửi dưới dạng file" → đã bấm "' + js + '")');
+        if (js) clicked = true;
+        if (clicked) await page.waitForTimeout(2000);
+        const t = await scan(page); ok = t.items.some((x) => x.mine && x.name === name);
+      }
+      if (!ok) {
+        const dlg = await page.evaluate(() => [...document.querySelectorAll('body *')].filter((e) => /Ti.{0,3}p t.{0,3}c/i.test(String(e.innerText || '').normalize('NFC')) && e.children.length <= 2).slice(-4).map((e) => e.tagName + '.' + String(e.className).slice(0, 40) + ' txt=' + JSON.stringify(String(e.innerText).slice(0, 30)) + ' nfc=' + (String(e.innerText) === String(e.innerText).normalize('NFC')) + ' vis=' + Math.round(e.getBoundingClientRect().width)));
+        if (dlg.length) console.log('  [chẩn đoán] ' + dlg.join(' || '));
+        const mt = await page.evaluate(() => { const m = document.querySelector('.zl-modal'); return m ? JSON.stringify(String(m.innerText).slice(0, 200)) : '(không có .zl-modal)'; }).catch((e) => 'lỗi ' + e.message);
+        console.log('  [chẩn đoán] hộp thoại: ' + mt);
+      }
+      if (!ok) { console.log('⚠️ Đã chọn "' + name + '" nhưng 40 giây chưa thấy tệp hiện trong cuộc — kiểm lại màn hình (ảnh: ' + await shot(page, 'gui-chua-thay') + ').'); process.exitCode = 3; break; }
+      sent++; console.log('✓ Đã gửi ' + name + ' vào "' + s.header + '"');
+      if (sent < files.length) await page.waitForTimeout(2500 + Math.round(Math.random() * 2500));
+    }
+    await scrollToBottom(page);
+    const r = await collect(page, 3); await scrollToBottom(page);
+    const names = new Set(r.items.filter((x) => x.mine && !x.recalled).map((x) => x.name));
+    const miss = files.map((f) => path.basename(f)).filter((n) => !names.has(n));
+    console.log('\nKIỂM LẠI: đã gửi ' + sent + '/' + files.length + '; tệp chưa thấy trong cuộc: ' + (miss.length ? miss.join(', ') : 'không'));
+    if (miss.length) process.exitCode = 3;
+  });
+}
+
+async function cmdDo() {
+  return withZalo(async (page) => {
+    console.log('Thu/phóng trang: ×' + page.__agzZoom + ' ' + JSON.stringify(page.__agzZoomInfo || {}));
+    const s = await scan(page);
+    const extra = await page.evaluate(() => {
+      const area = document.querySelector('article') || document.querySelector('[role="article"]');
+      const rows = area ? [...area.querySelectorAll('[data-agz-r]')].slice(-6) : [];
+      const desc = (e) => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') + (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).slice(0, 4).join('.') : '');
+      return {
+        area: area ? desc(area) : null,
+        rows: rows.map((r) => ({ row: desc(r), chain: (() => { const id = r.getAttribute('data-agz-r'); const el = document.querySelector('[data-agz="' + id + '"]'); const c = []; let x = el; while (x && x !== r && c.length < 10) { c.push(desc(x)); x = x.parentElement; } return c; })() })),
+        inputs: [...document.querySelectorAll('input[type="file"]')].map((i) => ({ accept: i.getAttribute('accept'), multiple: i.multiple, id: i.id })),
+        search: !!document.querySelector('#contact-search-input'),
+        scrollers: [...document.querySelectorAll('div')].filter((e) => /(auto|scroll)/.test(getComputedStyle(e).overflowY) && e.scrollHeight > e.clientHeight + 20).map((e) => { const r = e.getBoundingClientRect(); return desc(e) + ' @' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height); }).slice(0, 12),
+        titled: [...document.querySelectorAll('[title]')].filter((e) => e.getBoundingClientRect().left > innerWidth * 0.3).slice(-12).map((e) => desc(e) + ' title=' + String(e.getAttribute('title')).slice(0, 50)),
+        roles: [...new Set([...document.querySelectorAll('[role]')].map((e) => e.getAttribute('role')))],
+      };
+    });
+    console.log(JSON.stringify({ title: s.title, header: s.header, area: s.area, items: s.items.slice(-10), recalledVisible: s.recalledCount, extra }, null, 1));
+  });
+}
+
+async function main(argv) {
+  const { opts, pos } = parseArgs(argv);
+  const cmd = pos.shift();
+  if (cmd === 'dangmo') return cmdDangmo();
+  if (cmd === 'mo') return cmdMo(pos.join(' ') || opts.nhom);
+  if (cmd === 'tep') return cmdTep(opts);
+  if (cmd === 'thuhoi') return cmdThuhoi(opts);
+  if (cmd === 'gui') return cmdGui(pos, opts);
+  if (cmd === 'do') return cmdDo();
+  console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter((l) => l.startsWith('//')).slice(0, 19).map((l) => l.slice(3)).join('\n'));
+}
+
+if (require.main === module) main(process.argv.slice(2)).catch((e) => { console.error('Lỗi: ' + (e && e.message ? e.message : e)); process.exit(1); });
+module.exports = { matcher, pickRecall, noAccent, sameName, account, parseArgs, gateSend, zaloFile };

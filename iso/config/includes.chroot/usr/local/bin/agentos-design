@@ -12,6 +12,10 @@
 //   agentos-design kiemtra <tệp.pdf|png|jpg> [--size 75x112mm] [--bleed 2] [--dpi 300]
 //                                                báo khổ, phông nhúng, ảnh thiếu ppi, chữ trích ra; cắt 6 ô phóng to vào _kiemtra/ để MỞ XEM từng ô
 //   agentos-design mau <ảnh> [--n 8]             lấy bảng màu chủ đạo (mã HEX) của ảnh mẫu
+//   agentos-design soat <tệp|thư mục...> [--size 75x112mm]
+//                                                SOÁT TRƯỚC KHI GỬI cả bộ: mở được không, khổ, lớp trong suốt (iPhone vẽ sai), so 2 trình xem, lề lệch, lẫn phiên bản;
+//                                                xuất ảnh TỔNG HỢP mọi trang để xem một lượt. BẮT BUỘC chạy và đạt trước khi gửi tệp cho người khác
+//   agentos-design phang <tệp.pdf> [--dpi 400]    làm phẳng PDF (hết lớp trong suốt) khi soat báo iPhone dễ vẽ sai
 //   agentos-design vidu [thư mục]                chép các trang MẪU chuẩn (tem in 75×112 mm có tràn lề, bài Facebook 1080×1350) để sửa tiếp
 const fs = require('fs');
 const os = require('os');
@@ -136,13 +140,31 @@ async function layoutIssues(page, safeMm) {
       if (!top || top === a.el || a.el.contains(top) || top.contains(a.el) || seenC.has(a.t)) continue;
       seenC.add(a.t); covered.push('"' + a.t + '" bị che bởi khung/hình khác');
     }
-    return { overlaps: overlaps.concat(covered).slice(0, 12), edges: edges.slice(0, 12) };
-  }, safeMm).catch(() => ({ overlaps: [], edges: [] }));
+    // KHUNG THỪA / CHỮ LỆCH TRONG KHUNG (chủ máy nhắc 30/12: "kéo khung vừa vặn với chữ"): phần tử có nền hoặc viền riêng, chứa chữ, nhỏ hơn 40% trang
+    const boxes = [], mmPx = 96 / 25.4, pageArea = P.width * P.height;
+    const solid = (c) => c && !/rgba\(\d+, \d+, \d+, 0\)|transparent/.test(c);
+    for (const el of document.querySelectorAll('.page *')) {
+      const cs = getComputedStyle(el); if (cs.display === 'none' || cs.visibility === 'hidden' || el.closest('svg')) continue;
+      const hasBorder = ['Top', 'Right', 'Bottom', 'Left'].filter((s) => parseFloat(cs['border' + s + 'Width']) > 0 && solid(cs['border' + s + 'Color'])).length >= 2;
+      const pbg = el.parentElement ? getComputedStyle(el.parentElement).backgroundColor : '';
+      const hasBg = solid(cs.backgroundColor) && cs.backgroundColor !== pbg;
+      if (!hasBorder && !hasBg) continue;
+      const B = el.getBoundingClientRect(); if (B.width < 8 * mmPx || B.height < 3 * mmPx || B.width * B.height > pageArea * 0.4) continue;
+      const own = items.filter((a) => el.contains(a.el)); if (!own.length) continue;
+      const L = Math.min(...own.map((a) => a.l)), R = Math.max(...own.map((a) => a.r));
+      const gl = L - B.left, gr = B.right - R, slack = (gl + gr) / B.width;
+      const label = '"' + own[0].t.slice(0, 30) + '"';
+      if (slack > 0.45 && gl + gr > 12 * mmPx) boxes.push('khung chứa ' + label + ' rộng hơn chữ nhiều (thừa ' + Math.round((gl + gr) / mmPx) + ' mm ngang) — thu khung vừa chữ');
+      else if (cs.textAlign === 'center' && Math.abs(gl - gr) > Math.max(1.5 * mmPx, 0.3 * Math.max(gl, gr))) boxes.push('chữ ' + label + ' LỆCH trong khung (trái ' + Math.round(gl / mmPx * 10) / 10 + ' mm, phải ' + Math.round(gr / mmPx * 10) / 10 + ' mm)');
+    }
+    return { overlaps: overlaps.concat(covered).slice(0, 12), edges: edges.slice(0, 12), boxes: [...new Set(boxes)].slice(0, 10) };
+  }, safeMm).catch(() => ({ overlaps: [], edges: [], boxes: [] }));
 }
 function printLayout(li) {
   for (const x of li.overlaps) console.log('⚠️ CHỮ CHỒNG NHAU: ' + x);
   for (const x of li.edges) console.log('⚠️ ' + x);
-  return li.overlaps.length + li.edges.length;
+  for (const x of li.boxes || []) console.log('⚠️ KHUNG: ' + x);
+  return li.overlaps.length + li.edges.length + (li.boxes || []).length;
 }
 
 async function cmdPdf() {
@@ -297,6 +319,145 @@ async function check(file) {
   return warn.length;
 }
 
+// ---------- SOÁT TRƯỚC KHI GỬI (30/12/2026: tệp xem trên iPhone bị ô tối, gửi lẫn bản cũ/mới, khung thừa chữ lệch — chủ máy phải nhắc nhiều lần) ----------
+// Nhận tệp hoặc thư mục. Mỗi tệp: mở được không, số trang + khổ từng trang, lớp TRONG SUỐT (iPhone hay vẽ sai thành ô tối), vẽ bằng HAI trình xem khác nhau
+// (poppler + ghostscript) rồi so — lệch nhiều = trình xem điện thoại dễ hiện khác; lề trống trái/phải lệch, quá nhiều khoảng trống. Cả bộ: lẫn phiên bản (r3 lẫn r4),
+// trùng tên. Xuất ẢNH TỔNG HỢP mọi trang để mở xem một lượt + ghi _soat/ket-qua.json (mã băm từng tệp — agentos-zalo gui đối chiếu).
+const sha256 = (f) => require('crypto').createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+function listInputs(args) {
+  const out = [];
+  for (const a of args) {
+    let st; try { st = fs.statSync(a); } catch (e) { die('không có: ' + a); }
+    if (st.isDirectory()) for (const f of fs.readdirSync(a).sort()) { if (/\.(pdf|png|jpe?g)$/i.test(f)) out.push(path.join(a, f)); }
+    else out.push(a);
+  }
+  return out;
+}
+// Lẫn phiên bản: cùng tên gốc nhưng khác số phiên bản (-r3 / -r4, -v2 / -v3), hoặc nhiều số phiên bản trong cùng bộ
+function versionMix(names) {
+  const warn = [], tok = (n) => { const m = String(n).match(/[-_](r|v|ban)(\d+)(?=[-_.])/gi); return m ? m.map((x) => x.slice(1).toLowerCase()) : []; };
+  const rs = new Set(); for (const n of names) for (const t of tok(n)) if (/^r\d+$/.test(t)) rs.add(t);
+  if (rs.size > 1) warn.push('Bộ tệp LẪN nhiều phiên bản: ' + [...rs].sort().join(', ') + ' — chỉ gửi đúng một bản chốt.');
+  const base = new Map();
+  for (const n of names) { const b = String(n).toLowerCase().replace(/[-_](r|v|ban)\d+(?=[-_.])/g, '');  /* giữ đuôi: PDF + PNG cùng tem là bình thường */ base.set(b, (base.get(b) || []).concat([n])); }
+  for (const [, l] of base) if (l.length > 1) warn.push('Cùng một tem/ấn phẩm có ' + l.length + ' tệp: ' + l.join(', '));
+  return warn;
+}
+// Lề trống của nội dung trên ảnh (nền trắng): trả {l,r,t,b} theo mm, null nếu nền không trắng (không đo được)
+function margins(png, dpi) {
+  const id = run('identify', ['-format', '%w %h', png]); if (id.status !== 0) return null;
+  const [W, H] = id.stdout.trim().split(/\s+/).map(Number);
+  const c = run('convert', [png, '-format', '%[pixel:p{1,1}]', 'info:']).stdout || '';
+  if (!/white|srgb\(25[0-5],25[0-5],25[0-5]\)|#FFFFFF|gray\(255\)|graya?\(100%/i.test(c)) return null;
+  const t = run('convert', [png, '-fuzz', '6%', '-trim', '-format', '%@', 'info:']).stdout || '';
+  const m = /(\d+)x(\d+)\+(\d+)\+(\d+)/.exec(t); if (!m) return null;
+  const [w, h, x, y] = m.slice(1).map(Number), k = 25.4 / dpi;
+  return { l: r1(x * k), r: r1((W - x - w) * k), t: r1(y * k), b: r1((H - y - h) * k), fill: (w * h) / (W * H) };
+}
+// Tỉ lệ điểm ảnh KHÁC RÕ (lệch > 25%) giữa hai bản vẽ — viền chữ mịn/thô chỉ ~1%, ô tối/mất hình thì cao hơn hẳn
+function diffRatio(a, b) {
+  const id0 = run('identify', ['-format', '%wx%h', a]); if (id0.status === 0) run('convert', [b, '-resize', id0.stdout.trim() + '!', b]);   // hai trình xem làm tròn khổ lệch 1px
+  const r = run('compare', ['-metric', 'AE', '-fuzz', '25%', a, b, 'null:']);
+  const n = Number(String((r.stderr || '') + (r.stdout || '')).trim().split(/\s+/)[0]);
+  const id = run('identify', ['-format', '%w %h', a]); const [W, H] = String(id.stdout || '').trim().split(/\s+/).map(Number);
+  return n >= 0 && W > 0 ? n / (W * H) : null;
+}
+async function cmdSoat() {
+  const files = listInputs(pos.length ? pos : ['.']);
+  if (!files.length) die('không có tệp .pdf/.png/.jpg nào');
+  const outDir = path.join(path.dirname(path.resolve(files[0])), '_soat');
+  fs.rmSync(outDir, { recursive: true, force: true }); fs.mkdirSync(outDir, { recursive: true });
+  const want = parseSize(opt('size')), dpi = 150, result = { at: new Date().toISOString(), files: {} }, sheet = [];
+  let bad = 0;
+  for (const f of files) {
+    const name = path.basename(f), warn = [], info = [], stem = name.replace(/\.[^.]+$/, '').slice(0, 60);
+    const ext = path.extname(f).toLowerCase();
+    if (ext === '.pdf') {
+      const pi = run('pdfinfo', ['-l', '50', f]);
+      if (pi.status !== 0) { warn.push('HỎNG: không mở được PDF (' + String(pi.stderr || '').split('\n')[0] + ')'); }
+      else {
+        const pages = Number((/Pages:\s+(\d+)/.exec(pi.stdout) || [])[1] || 0);
+        const sizes = [...pi.stdout.matchAll(/Page\s+\d+ size:\s+([\d.]+) x ([\d.]+) pts/g)].map((m) => r1(mm(Number(m[1]))) + '×' + r1(mm(Number(m[2]))));
+        info.push(pages + ' trang: ' + (sizes.length ? sizes.join(', ') + ' mm' : '?'));
+        if (want && want.unit === 'mm' && sizes.length) {
+          const [w0, h0] = sizes[0].split('×').map(Number), ok = (a, b) => Math.abs(a - b) <= 0.6;
+          if (!(ok(w0, want.w) && ok(h0, want.h)) && !(ok(w0, want.w + 4) && ok(h0, want.h + 4))) warn.push('Trang 1 khổ ' + sizes[0] + ' mm, cần ' + want.w + '×' + want.h + ' mm');
+        }
+        const raw = fs.readFileSync(f).toString('latin1');
+        const tr = (raw.match(/\/S\s*\/Transparency/g) || []).length, sm = (raw.match(/\/SMask\s+\d+\s+\d+\s+R/g) || []).length;
+        const ca = (raw.match(/\/(ca|CA)\s+0?\.\d+/g) || []).length;
+        if (tr + ca > 0 && !sm) info.push('có ' + (tr + ca) + ' hiệu ứng mờ vector');
+        if (sm > 0) warn.push('Có ' + sm + ' ẢNH TRONG SUỐT (bóng đổ, quầng sáng, ảnh PNG nền trong) — trình xem iPhone/Zalo hay vẽ sai thành ô tối. Sửa CSS (bỏ opacity/box-shadow/filter/blend/ảnh PNG trong suốt) hoặc làm phẳng: agentos-design phang "' + f + '"');
+        const n = Math.min(pages || 1, 4);
+        for (let p = 1; p <= n; p++) {
+          const a = path.join(outDir, stem + '-t' + p + '-poppler'), b = path.join(outDir, stem + '-t' + p + '-gs.png');
+          run('pdftoppm', ['-r', String(dpi), '-png', '-singlefile', '-f', String(p), '-l', String(p), f, a]);
+          if (have('gs')) run('gs', ['-q', '-dNOPAUSE', '-dBATCH', '-dSAFER', '-sDEVICE=png16m', '-r' + dpi, '-dTextAlphaBits=4', '-dGraphicsAlphaBits=4', '-dFirstPage=' + p, '-dLastPage=' + p, '-sOutputFile=' + b, f]);
+          if (!fs.existsSync(a + '.png')) { warn.push('Trang ' + p + ' không vẽ ra ảnh được'); continue; }
+          sheet.push({ img: a + '.png', label: name.slice(0, 40) + (n > 1 ? ' — tr.' + p : '') });
+          if (fs.existsSync(b)) {
+            const d = diffRatio(a + '.png', b);
+            if (d !== null && d > 0.1) { const sbs = path.join(outDir, stem + '-t' + p + '-SO-SANH.png'); run('convert', [a + '.png', b, '+append', sbs]); warn.push('Trang ' + p + ': hai trình xem PDF vẽ KHÁC nhau ' + Math.round(d * 100) + '% (điện thoại dễ hiện lỗi) — mở xem: ' + sbs); }
+            try { fs.unlinkSync(b); } catch (e) { /* bỏ qua */ }
+          }
+          const mg = margins(a + '.png', dpi);
+          if (mg && mg.fill < 0.02) warn.push('Trang ' + p + ' gần như TRẮNG (không có nội dung)');
+          else if (mg) {
+            info.push('Tr.' + p + ' lề trống trái/phải/trên/dưới: ' + mg.l + '/' + mg.r + '/' + mg.t + '/' + mg.b + ' mm');
+            const big = Math.max(mg.l, mg.r);
+            if (Math.abs(mg.l - mg.r) > Math.max(2, big * 0.35)) warn.push('Trang ' + p + ': nội dung LỆCH ngang (lề trái ' + mg.l + ' mm, phải ' + mg.r + ' mm)');
+            if (mg.fill < 0.45) warn.push('Trang ' + p + ': nội dung chỉ chiếm ' + Math.round(mg.fill * 100) + '% trang — khung/trang thừa nhiều khoảng trống');
+          }
+        }
+      }
+    } else if (['.png', '.jpg', '.jpeg'].includes(ext)) {
+      const id = run('identify', ['-format', '%w %h', f + '[0]']);
+      if (id.status !== 0) warn.push('HỎNG: không mở được ảnh');
+      else {
+        info.push('Ảnh ' + id.stdout.trim().replace(' ', '×') + ' px');
+        const prev = path.join(outDir, stem + '.png'); run('convert', [f + '[0]', '-resize', '1200x1200>', prev]); sheet.push({ img: prev, label: name.slice(0, 40) });
+        const mg = margins(prev, 96); if (mg && Math.abs(mg.l - mg.r) > Math.max(2, Math.max(mg.l, mg.r) * 0.35)) warn.push('Nội dung LỆCH ngang (lề trái/phải khác nhau nhiều)');
+      }
+    } else warn.push('bỏ qua: chỉ soát .pdf .png .jpg');
+    if (warn.length) bad++;
+    result.files[name] = { sha256: sha256(f), ok: !warn.length, warn, size: fs.statSync(f).size };
+    console.log((warn.length ? '⚠️ ' : '✓ ') + name + (info.length ? '  — ' + info.join('; ') : ''));
+    for (const w of warn) console.log('    ⚠️ ' + w);
+  }
+  const mix = versionMix(files.map((f) => path.basename(f)));
+  for (const w of mix) console.log('⚠️ ' + w);
+  result.setWarn = mix;
+  if (sheet.length && have('montage')) {
+    const per = 12;
+    for (let i = 0; i < sheet.length; i += per) {
+      const part = sheet.slice(i, i + per), out = path.join(outDir, 'TONG-HOP-' + (i / per + 1) + '.png');
+      const args = [];
+      for (const s of part) args.push('-label', s.label, s.img);
+      run('montage', args.concat(['-tile', '4x', '-geometry', '420x420+10+10', '-pointsize', '13', '-background', '#e9e9e9', out]));
+      if (fs.existsSync(out)) console.log('Ảnh tổng hợp: ' + out);
+    }
+  }
+  fs.writeFileSync(path.join(outDir, 'ket-qua.json'), JSON.stringify(result, null, 1));
+  console.log('');
+  console.log(bad || mix.length ? '⛔ CHƯA ĐẠT: ' + bad + '/' + files.length + ' tệp có cảnh báo' + (mix.length ? ', bộ tệp có ' + mix.length + ' vấn đề' : '') + '. Sửa xong chạy lại soat; KHÔNG gửi khi còn ⚠️ (trừ khi chủ máy đồng ý).' : '✓ ' + files.length + '/' + files.length + ' tệp đạt phần kiểm tự động.');
+  console.log('BẮT BUỘC: mở xem từng ảnh TONG-HOP ở trên (như người nhận xem trên điện thoại): đúng tệp, đúng thứ tự, không ô tối/vỡ, chữ không tràn, khung vừa chữ.');
+  process.exitCode = bad || mix.length ? 3 : 0;
+}
+// Làm phẳng PDF: vẽ mỗi trang thành ảnh độ phân giải cao rồi ghép lại đúng khổ — hết lớp trong suốt (iPhone vẽ đúng). Chữ thành ảnh (không chọn/sửa được), in vẫn nét ở 400 dpi.
+function cmdPhang() {
+  const f = pos[0]; if (!f || !fs.existsSync(f)) die('cần tệp: agentos-design phang <tệp.pdf> [--dpi 400] [--out x.pdf]');
+  const dpiP = Math.max(200, Math.min(600, Number(opt('dpi', 400)) || 400));
+  const out = opt('out', f.replace(/\.pdf$/i, '') + '-phang.pdf');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'phang-'));
+  const r = run('pdftoppm', ['-r', String(dpiP), '-png', f, path.join(tmp, 'p')]);
+  if (r.status !== 0) die('không vẽ được PDF: ' + r.stderr);
+  const pages = fs.readdirSync(tmp).filter((x) => x.endsWith('.png')).sort().map((x) => path.join(tmp, x));
+  const c = run('convert', pages.concat(['-background', 'white', '-alpha', 'remove', '-alpha', 'off', '-units', 'PixelsPerInch', '-density', String(dpiP), '-compress', 'jpeg', '-quality', '92', out]));
+  fs.rmSync(tmp, { recursive: true, force: true });
+  if (c.status !== 0) die('không ghép được PDF: ' + c.stderr);
+  console.log('Đã làm phẳng: ' + out + ' (' + pages.length + ' trang, ' + dpiP + ' dpi). Chạy lại: agentos-design soat "' + out + '"');
+}
+
 function cmdFonts() {
   const env = fontEnv();
   const r = run('fc-list', [':', 'family', 'lang'], { env });
@@ -330,6 +491,8 @@ function cmdMau() {
     if (cmd === 'png') return await cmdPng();
     if (cmd === 'kiemtra' || cmd === 'check') { const w = await check(pos[0]); process.exitCode = w ? 3 : 0; return; }
     if (cmd === 'mau' || cmd === 'colors') return cmdMau();
+    if (cmd === 'soat') return await cmdSoat();
+    if (cmd === 'phang') return cmdPhang();
     if (cmd === 'vidu' || cmd === 'examples') {
       const src = firstExisting(EXAMPLE_DIRS); if (!src) die('không thấy thư mục mẫu');
       const dst = path.resolve(pos[0] || '.'); fs.mkdirSync(dst, { recursive: true });
@@ -337,6 +500,6 @@ function cmdMau() {
       console.log('Mở tệp mẫu, đổi kích thước/nội dung/màu theo đề bài, lưu thành tên mới (…-v01.html) rồi xuất bằng agentos-design pdf|png.');
       return;
     }
-    console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter((l) => l.startsWith('//')).slice(0, 18).map((l) => l.slice(3)).join('\n'));
+    console.log(fs.readFileSync(__filename, 'utf8').split('\n').filter((l) => l.startsWith('//')).slice(0, 23).map((l) => l.slice(3)).join('\n'));
   } catch (e) { die(e && e.message ? e.message : String(e)); }
 })();

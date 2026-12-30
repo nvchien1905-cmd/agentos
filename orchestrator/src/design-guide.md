@@ -96,6 +96,8 @@ Ghi điểm từng tiêu chí + 3 điểm yếu nhất, sửa đúng 3 điểm �
    - đủ và đúng nguyên văn mọi thông tin bắt buộc.
 3. Đối chiếu lại từng mục của đề bài và từng góp ý của chủ máy. Còn lỗi: sửa trong HTML, xuất lại, kiểm lại TOÀN BỘ (không chỉ chỗ vừa sửa).
 4. Khi gửi: gửi PDF (để in) + PNG (để xem), ghi rõ kích thước, phiên bản, đã kiểm những gì, còn thiếu thông tin gì. Không nói "đã kiểm kỹ" nếu chưa mở xem từng ô.
+5. **SOÁT CẢ BỘ NGAY TRƯỚC KHI GỬI**: gom đúng các tệp SẼ GỬI vào MỘT thư mục riêng (chỉ bản chốt, không để lẫn bản cũ), chạy `agentos-design soat <thư mục> --size <khổ>`. Lệnh báo: tệp hỏng, sai khổ, trang trắng, ẢNH TRONG SUỐT (iPhone/Zalo hay vẽ thành ô tối — sửa CSS bỏ opacity/box-shadow/filter/ảnh PNG nền trong, hoặc `agentos-design phang <tệp.pdf>`), nội dung lệch, khung thừa, LẪN PHIÊN BẢN (r3 lẫn r4), trùng tem. Còn ⚠️ thì KHÔNG gửi. Rồi MỞ XEM từng ảnh `TONG-HOP-*.png` như người nhận xem trên điện thoại.
+6. Gửi/thu hồi tệp trên Zalo: dùng `agentos-zalo` (xem `agentos-zalo` không tham số), KHÔNG bấm tay từng tệp.
 
 ## 8. Tem nhãn hàng hoá bán tại Việt Nam
 Nội dung bắt buộc thường gồm (NĐ 43/2017/NĐ-CP, sửa đổi bởi NĐ 111/2021/NĐ-CP; hãy nhắc chủ máy tự đối chiếu cho từng loại hàng):

@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.106",
-  "file": "agentos-update-2026.11.29.106.tar.gz",
-  "size": 2436664,
-  "sha256": "c59b6ec09cf581603cf6eac4306da737fecff97fea9c0ea308d416fc1cd15af5",
+  "version": "2026.11.29.107",
+  "file": "agentos-update-2026.11.29.107.tar.gz",
+  "size": 2455546,
+  "sha256": "0718cb9066cc6c5faeb0b5839cd814192126226adc4b11d2e8959ba522d11253",
   "date": "2026-12-30",
-  "notes": "Màn hình ảo của bot không tự tắt (tắt cả chế độ tiết kiệm điện DPMS)"
+  "notes": "Công cụ Zalo chuẩn cho bot (agentos-zalo: mở nhóm, gửi nhiều tệp có kiểm tên nhóm, thu hồi theo tên có xem trước, liệt kê tệp còn lại); soát file thiết kế trước khi gửi (agentos-design soat/phang)"
 }

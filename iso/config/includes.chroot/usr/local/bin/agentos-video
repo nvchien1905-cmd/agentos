@@ -1,0 +1,423 @@
+#!/usr/bin/env node
+'use strict';
+// agentos-video — CHUẨN VIDEO "THẬT ĐỈNH" cho AI: sổ tay + máy tự soát trước khi đăng.
+//   agentos-video huongdan                                  in chuẩn làm video (BẮT BUỘC đọc trước khi làm)
+//   agentos-video soat <video.mp4> [--anh bia.jpg] [--mota mo-ta.txt] [--so <thư mục|ảnh bìa cũ...>] [--loai dai|short] [--ra <thư mục>]
+//        đo: độ phân giải, khung/giây, âm lượng (LUFS, đỉnh), im lặng, khung đen, HÌNH ĐỨNG YÊN, số lần đổi cảnh/phút, 5–15 giây mở đầu,
+//        chữ ở vùng phụ đề YouTube (15% đáy), màn cuối 20 giây, chương trong mô tả, ảnh bìa (cỡ, số chữ, cỡ chữ, giống bìa cũ);
+//        xuất _soat/TONG-HOP.jpg (khung mỗi ~10 giây), MO-DAU.jpg (10 giây đầu), MAN-CUOI.jpg, BIA-NHO.png (bìa cỡ điện thoại) để MỞ XEM.
+//        Còn ⚠️ → in "CHƯA ĐẠT", mã thoát 1: sửa rồi soát lại, KHÔNG đăng.
+//   agentos-video chuong <tệp.json>                         in khối CHƯƠNG cho mô tả YouTube từ [{"title","dur"}] hoặc [{"title","start"}]
+//   agentos-video phude <giọng đọc|video> [--kichban kb.txt] [--loai short|dai] [--nhanh] [--ra tên]   phụ đề theo TỪNG TỪ (nghe bằng agentos-nghe):
+//        short → <tên>.ass kiểu Shorts kể chuyện: CHỮ KHOÁ TO giữa màn hình nhảy theo lời (*từ* trong kịch bản = tô vàng) + câu nhỏ phía trên;
+//        luôn kèm <tên>.srt (tải lên YouTube). In chữ lên hình: ffmpeg -i v.mp4 -vf "ass=<tên>.ass" ...
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const cp = require('child_process');
+
+const ROOT = process.env.AGENTOS_DIR || '/opt/agentos';
+const GUIDE = [path.join(ROOT, 'orchestrator/src/video-guide.md'), path.join(__dirname, '../../../../../../orchestrator/src/video-guide.md')];
+
+// ---------- phần tính toán thuần (kiểm thử được) ----------
+function fmtT(s) {
+  s = Math.max(0, Math.floor(s));
+  const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
+  return (h ? h + ':' + String(m).padStart(2, '0') : String(m)) + ':' + String(x).padStart(2, '0');
+}
+function parseT(str) { const p = String(str).split(':').map(Number); if (p.some((n) => !Number.isFinite(n))) return NaN; return p.reduce((a, n) => a * 60 + n, 0); }
+
+// Đọc nhật ký stderr của MỘT lượt ffmpeg (freezedetect, blackdetect, select+showinfo, silencedetect, ebur128)
+function parseLog(err) {
+  const s = String(err || '');
+  const pairs = (reStart, reEnd) => {
+    const out = []; let cur = null;
+    for (const line of s.split('\n')) {
+      const a = reStart.exec(line); if (a) cur = Number(a[1]);
+      const b = reEnd.exec(line); if (b && cur !== null) { out.push([cur, Number(b[1])]); cur = null; }
+    }
+    return { out, open: cur };
+  };
+  const fr = pairs(/freeze_start:\s*([\d.]+)/, /freeze_end:\s*([\d.]+)/);
+  const si = pairs(/silence_start:\s*([\d.]+)/, /silence_end:\s*([\d.]+)/);
+  const blacks = []; for (const m of s.matchAll(/black_start:([\d.]+)\s+black_end:([\d.]+)/g)) blacks.push([Number(m[1]), Number(m[2])]);
+  const scenes = []; for (const m of s.matchAll(/Parsed_showinfo[^\n]*pts_time:([\d.]+)/g)) scenes.push(Number(m[1]));
+  const I = /Integrated loudness:\s*\n\s*I:\s*(-?[\d.]+|-inf)\s*LUFS/.exec(s);
+  const P = /True peak:\s*\n\s*Peak:\s*(-?[\d.]+|-inf)\s*dBFS/.exec(s);
+  return { freezes: fr.out, freezeOpen: fr.open, silences: si.out, silenceOpen: si.open, blacks, scenes, lufs: I ? Number(I[1]) : null, peak: P ? Number(P[1]) : null };
+}
+
+// Mốc chương trong mô tả: dòng bắt đầu bằng m:ss hoặc h:mm:ss
+function parseChapters(desc) {
+  const out = [];
+  for (const line of String(desc || '').split(/\r?\n/)) {
+    const m = /^\s*[-•*]?\s*\(?((?:\d+:)?\d{1,2}:\d{2})\)?\s*[-–—:|.]?\s*(.+)$/.exec(line);
+    if (m) out.push({ t: parseT(m[1]), title: m[2].trim() });
+  }
+  return out;
+}
+function checkChapters(ch, dur) {
+  const bad = [];
+  if (ch.length < 3) bad.push('mô tả chưa có chương (cần ≥ 3 dòng mốc thời gian, dòng đầu 0:00) — tạo bằng `agentos-video chuong`');
+  else {
+    if (ch[0].t !== 0) bad.push('chương đầu phải bắt đầu ở 0:00 (đang ' + fmtT(ch[0].t) + ')');
+    for (let i = 1; i < ch.length; i++) {
+      if (ch[i].t <= ch[i - 1].t) bad.push('mốc chương không tăng dần ở "' + ch[i].title + '"');
+      else if (ch[i].t - ch[i - 1].t < 10) bad.push('chương "' + ch[i - 1].title + '" ngắn hơn 10 giây (YouTube bỏ chương)');
+    }
+    if (dur && ch[ch.length - 1].t >= dur - 10) bad.push('chương cuối bắt đầu quá sát cuối video');
+    const dull = ch.filter((c) => /^(phần|chương|part)\s*\d+\s*$/i.test(c.title));
+    if (dull.length) bad.push(dull.length + ' chương chỉ đặt tên "Phần N" — đặt tên gây tò mò, nói lợi ích');
+  }
+  return bad;
+}
+function chaptersFrom(list) {
+  let t = 0; const lines = [];
+  for (const x of list) {
+    const start = x.start !== undefined ? Number(x.start) : t;
+    lines.push(fmtT(start) + ' ' + String(x.title || '').trim());
+    t = start + (Number(x.dur) || 0);
+  }
+  return lines.join('\n');
+}
+
+// Đánh giá phần hình + tiếng từ số đo. m = {dur, w, h, fps, hasAudio, log(parseLog), loai}
+function evaluate(m) {
+  const F = [], ok = [];
+  const short = m.loai === 'short';
+  const add = (bad, msg) => (bad ? F : ok).push(msg);
+  if (short) add(!(m.w >= 1080 && m.h >= 1920 && m.h > m.w), 'khung ' + m.w + '×' + m.h + (m.w >= 1080 && m.h >= 1920 && m.h > m.w ? '' : ' — Shorts cần dọc 1080×1920'));
+  else add(!(m.w >= 1920 && m.h >= 1080), 'khung ' + m.w + '×' + m.h + (m.w >= 1920 && m.h >= 1080 ? '' : ' — cần ≥ 1920×1080 (Full HD)'));
+  add(!(m.fps >= 24), m.fps + ' khung/giây' + (m.fps >= 24 ? '' : ' — cần ≥ 24 (nên 30)'));
+  if (short) add(m.dur > 60.5, 'dài ' + fmtT(m.dur) + (m.dur > 60.5 ? ' — Shorts tối đa 60 giây' : ''));
+  if (!m.hasAudio) F.push('KHÔNG có tiếng');
+  const L = m.log || {};
+  if (m.hasAudio) {
+    if (L.lufs === null || L.lufs === undefined) F.push('không đo được độ lớn tiếng');
+    else add(Math.abs(L.lufs + 14) > 2, 'độ lớn ' + L.lufs + ' LUFS' + (Math.abs(L.lufs + 14) > 2 ? ' — chỉnh về −14 LUFS (±2), VD ffmpeg -af loudnorm=I=-14:TP=-1.5' : ''));
+    if (L.peak !== null && L.peak !== undefined) add(L.peak > -1, 'đỉnh ' + L.peak + ' dBTP' + (L.peak > -1 ? ' — dễ vỡ tiếng, giữ ≤ −1' : ''));
+    const sil = (L.silences || []).filter(([a, b]) => b - a > 1.5 && a > 0.3 && b < m.dur - 0.5);
+    add(sil.length > 0, sil.length ? sil.length + ' chỗ IM LẶNG > 1,5 giây: ' + sil.slice(0, 5).map(([a, b]) => fmtT(a) + ' (' + (b - a).toFixed(1) + 's)').join(', ') : 'không có im lặng thừa giữa video');
+    const lead = (L.silences || []).find(([a]) => a <= 0.05);
+    if (lead && lead[1] > 0.7) F.push('MỞ ĐẦU im lặng ' + lead[1].toFixed(1) + ' giây — câu móc phải vào ngay');
+    const tailStart = L.silenceOpen !== null && L.silenceOpen !== undefined ? L.silenceOpen : ((L.silences || []).find(([, b]) => b >= m.dur - 0.5) || [null])[0];
+    if (tailStart !== null && tailStart !== undefined && m.dur - tailStart > 3 && !short) F.push('đuôi video im lặng ' + (m.dur - tailStart).toFixed(1) + ' giây (màn cuối nên có lời mời/nhạc)');
+  }
+  const blacks = (L.blacks || []).filter(([a, b]) => b - a >= 0.5 && a > 0.2 && b < m.dur - 0.3);
+  add(blacks.length > 0, blacks.length ? blacks.length + ' đoạn MÀN ĐEN giữa video: ' + blacks.slice(0, 4).map(([a, b]) => fmtT(a) + ' (' + (b - a).toFixed(1) + 's)').join(', ') : 'không có màn đen');
+  // Hình đứng yên: đoạn freeze ≥ 10 giây (Shorts ≥ 4), không tính 20 giây màn cuối
+  const freezes = (L.freezes || []).concat(L.freezeOpen !== null && L.freezeOpen !== undefined ? [[L.freezeOpen, m.dur]] : []);
+  const endZone = short ? m.dur : m.dur - 20;
+  const lim = short ? 4 : 10;
+  const longF = freezes.filter(([a, b]) => a < endZone && Math.min(b, endZone) - a >= lim);
+  const frozen = freezes.reduce((s, [a, b]) => s + Math.max(0, Math.min(b, endZone) - a), 0);
+  const share = endZone > 0 ? frozen / endZone : 0;
+  add(longF.length > 0, longF.length ? longF.length + ' đoạn HÌNH ĐỨNG YÊN ≥ ' + lim + ' giây (người xem bỏ đi): ' + longF.slice(0, 6).map(([a, b]) => fmtT(a) + '–' + fmtT(Math.min(b, endZone))).join(', ') + ' — thêm chuyển động (đẩy chậm, chữ theo lời, đổi cảnh)' : 'không có đoạn hình đứng yên ≥ ' + lim + ' giây');
+  if (share > 0.35) F.push(Math.round(share * 100) + '% thời lượng hình gần như đứng yên — video quá tĩnh');
+  // gộp các lần đổi cách nhau < 1 giây (một lần chuyển cảnh mềm kéo dài vài khung)
+  const sc = (L.scenes || []).filter((t) => t < endZone).sort((a, b) => a - b).filter((t, i, a) => i === 0 || t - a[i - 1] >= 1);
+  const perMin = endZone > 0 ? sc.length / (endZone / 60) : 0;
+  const need = short ? 15 : 5;
+  add(perMin < need, 'đổi cảnh ' + perMin.toFixed(1) + ' lần/phút' + (perMin < need ? ' — cần ≥ ' + need + ' (mỗi cảnh ' + (short ? '2–4' : '4–8') + ' giây)' : ''));
+  const hook = sc.filter((t) => t <= 15).length;
+  add(hook < (short ? 4 : 2), '15 giây đầu đổi hình ' + hook + ' lần' + (hook < (short ? 4 : 2) ? ' — mở đầu phải mạnh, đổi hình ≥ ' + (short ? 4 : 2) + ' lần' : ''));
+  const firstFreeze = freezes.find(([a]) => a < 5);
+  if (firstFreeze && firstFreeze[1] - firstFreeze[0] >= 4) F.push('5 giây ĐẦU hình đứng yên — cảnh mở đầu phải chuyển động');
+  if (!short) add(m.dur < 25, m.dur < 25 ? 'video quá ngắn để có màn cuối 20 giây' : 'đủ thời lượng cho màn cuối 20 giây');
+  return { bad: F, ok };
+}
+
+// aHash 8×8 từ 64 mức xám → chuỗi bit; khoảng cách Hamming
+function aHash(gray) { const avg = gray.reduce((a, b) => a + b, 0) / gray.length; return gray.map((g) => (g > avg ? '1' : '0')).join(''); }
+function hamming(a, b) { let d = 0; for (let i = 0; i < Math.min(a.length, b.length); i++) if (a[i] !== b[i]) d++; return d; }
+
+// Từ TSV của tesseract: các chữ tin cậy (≥ 60), có ít nhất 2 chữ cái
+function ocrWords(tsv) {
+  const out = [];
+  for (const line of String(tsv || '').split('\n').slice(1)) {
+    const c = line.split('\t'); if (c.length < 12) continue;
+    const conf = Number(c[10]), text = (c[11] || '').trim();
+    if (conf >= 60 && (text.match(/\p{L}/gu) || []).length >= 2) out.push({ text, h: Number(c[9]), w: Number(c[8]), x: Number(c[6]), y: Number(c[7]) });
+  }
+  return out;
+}
+
+// ---------- phụ đề theo từng từ ----------
+const strip = (w) => String(w).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().replace(/[^a-z0-9%]/g, '');
+// Kịch bản → danh sách từ (giữ dấu câu để ngắt câu; *từ khoá* đánh dấu)
+function scriptTokens(text) {
+  const out = [];
+  const clean = String(text || '').replace(/^#+.*$/gm, ' ').replace(/\[[^\]]*\]/g, ' ');
+  for (const m of clean.matchAll(/\*([^*]+)\*|(\S+)/g)) {
+    if (m[1]) { const ws = m[1].trim().split(/\s+/); ws.forEach((w, i) => out.push({ w, key: true, end: i === ws.length - 1 && /[.!?…:;]$/.test(w) })); }
+    else if (strip(m[2])) out.push({ w: m[2], key: false, end: /[.!?…:;]$/.test(m[2]) });
+    else if (out.length && /[.!?…:;,]/.test(m[2])) { const l = out[out.length - 1]; l.w += m[2]; if (/[.!?…:;]/.test(m[2])) l.end = true; }
+  }
+  return out;
+}
+// Ghép chữ kịch bản (đúng chính tả) vào mốc thời gian máy nghe được (whisper hay sai dấu)
+function alignScript(heard, script) {
+  const A = heard.map((x) => strip(x.w)), B = script.map((x) => strip(x.w));
+  const n = A.length, m = B.length;
+  if (!n || !m) return script.map((x) => Object.assign({}, x, { t: 0, e: 0 }));
+  // so khớp dãy dài nhất (LCS) — đủ nhanh với vài nghìn từ
+  const W = m + 1, dp = new Uint16Array((n + 1) * W);
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i * W + j] = A[i] === B[j] ? dp[(i + 1) * W + j + 1] + 1 : Math.max(dp[(i + 1) * W + j], dp[i * W + j + 1]);
+  const at = new Array(m).fill(null);
+  for (let i = 0, j = 0; i < n && j < m;) {
+    if (A[i] === B[j]) { at[j] = heard[i]; i++; j++; } else if (dp[(i + 1) * W + j] >= dp[i * W + j + 1]) i++; else j++;
+  }
+  const out = script.map((x, j) => Object.assign({}, x, at[j] ? { t: at[j].t, e: at[j].e } : {}));
+  // từ không khớp: chia đều khoảng giữa hai từ khớp gần nhất
+  for (let j = 0; j < m;) {
+    if (out[j].t !== undefined) { j++; continue; }
+    let k = j; while (k < m && out[k].t === undefined) k++;
+    const t0 = j ? out[j - 1].e : (heard[0].t || 0), t1 = k < m ? out[k].t : Math.max(heard[n - 1].e, t0 + 0.3 * (k - j));
+    const step = Math.max(0.05, (t1 - t0) / (k - j));
+    for (let q = j; q < k; q++) { out[q].t = t0 + (q - j) * step; out[q].e = t0 + (q - j + 1) * step; }
+    j = k;
+  }
+  return out;
+}
+function assT(t) { t = Math.max(0, t); const h = Math.floor(t / 3600), mi = Math.floor((t % 3600) / 60), s = t % 60; return h + ':' + String(mi).padStart(2, '0') + ':' + s.toFixed(2).padStart(5, '0'); }
+function srtT(t) { t = Math.max(0, t); const ms = Math.round(t * 1000); const h = Math.floor(ms / 3600000), mi = Math.floor((ms % 3600000) / 60000), s = Math.floor((ms % 60000) / 1000); return String(h).padStart(2, '0') + ':' + String(mi).padStart(2, '0') + ':' + String(s).padStart(2, '0') + ',' + String(ms % 1000).padStart(3, '0'); }
+// Câu: ngắt ở dấu câu, hoặc ~12 từ / ngắt khi lặng > 0,6 giây
+function sentences(words, maxWords) {
+  const out = []; let cur = [];
+  words.forEach((w, i) => {
+    cur.push(w);
+    const nx = words[i + 1];
+    if (w.end || cur.length >= (maxWords || 12) || !nx || nx.t - w.e > 0.6) { out.push(cur); cur = []; }
+  });
+  return out;
+}
+const esc = (x) => String(x).replace(/[{}]/g, '').replace(/\\/g, '');
+function buildSrt(words) {
+  return sentences(words, 12).map((g, i) => (i + 1) + '\n' + srtT(g[0].t) + ' --> ' + srtT(g[g.length - 1].e + 0.15) + '\n' + g.map((x) => x.w).join(' ').replace(/\*/g, '')).join('\n\n') + '\n';
+}
+// ASS dọc 1080×1920: Key = chữ to giữa màn (1–2 từ một lần, nảy vào), Top = câu nhỏ ở 17% trên cùng
+function buildAss(words) {
+  const head = ['[Script Info]', 'ScriptType: v4.00+', 'PlayResX: 1080', 'PlayResY: 1920', 'WrapStyle: 0', 'ScaledBorderAndShadow: yes', '',
+    '[V4+ Styles]', 'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
+    'Style: Key,Be Vietnam Pro,128,&H00FFFFFF,&H00FFFFFF,&H00000000,&H96000000,-1,0,0,0,100,100,0,0,1,9,4,5,60,60,0,1',
+    'Style: Top,Be Vietnam Pro,46,&H00FFFFFF,&H00FFFFFF,&H64000000,&H64000000,0,0,0,0,100,100,0,0,3,14,0,8,120,120,300,1', '',
+    '[Events]', 'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text'];
+  const ev = [];
+  for (const g of sentences(words, 12)) {
+    ev.push('Dialogue: 0,' + assT(g[0].t) + ',' + assT(g[g.length - 1].e + 0.1) + ',Top,,0,0,0,,' + esc(g.map((x) => x.w).join(' ')));
+    // nhóm 1–2 từ (≤ 14 ký tự) cho chữ to
+    for (let i = 0; i < g.length;) {
+      const grp = [g[i]];
+      if (g[i + 1] && (g[i].w + ' ' + g[i + 1].w).length <= 14 && !!g[i].key === !!g[i + 1].key) grp.push(g[i + 1]);
+      const t0 = grp[0].t, nxt = g[i + grp.length], t1 = nxt ? nxt.t : grp[grp.length - 1].e + 0.15;
+      const txt = grp.map((x) => x.w.replace(/[.,!?…:;"“”]+$/g, '')).join(' ');
+      const col = grp.some((x) => x.key) ? '\\c&H00E5FF&' : '';
+      ev.push('Dialogue: 1,' + assT(t0) + ',' + assT(Math.max(t1, t0 + 0.2)) + ',Key,,0,0,0,,{\\pos(540,1010)' + col + '\\fscx118\\fscy118\\t(0,110,\\fscx100\\fscy100)}' + esc(txt));
+      i += grp.length;
+    }
+  }
+  return head.concat(ev).join('\n') + '\n';
+}
+
+// ---------- phần chạy thật ----------
+function run(cmd, args, opt) { const r = cp.spawnSync(cmd, args, Object.assign({ encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 }, opt || {})); return { code: r.status, out: r.stdout || '', err: r.stderr || '', error: r.error }; }
+function has(cmd) { return !run('sh', ['-c', 'command -v ' + cmd]).code; }
+function probe(file) {
+  const r = run('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type,width,height,avg_frame_rate', '-of', 'json', file]);
+  if (r.code) throw new Error('ffprobe không đọc được tệp: ' + (r.err || '').trim().slice(0, 200));
+  const j = JSON.parse(r.out); const v = (j.streams || []).find((s) => s.codec_type === 'video') || {};
+  const [a, b] = String(v.avg_frame_rate || '0/1').split('/').map(Number);
+  return { dur: Number(j.format && j.format.duration) || 0, w: v.width || 0, h: v.height || 0, fps: b ? Math.round((a / b) * 100) / 100 : 0, hasAudio: (j.streams || []).some((s) => s.codec_type === 'audio') };
+}
+function ocr(img, psm) { if (!has('tesseract')) return []; const r = run('tesseract', [img, 'stdout', '-l', 'vie+eng', '--psm', String(psm || 11), 'tsv']); return r.code ? [] : ocrWords(r.out); }
+function grayHash(img) {
+  const r = cp.spawnSync('convert', [img, '-resize', '8x8!', '-colorspace', 'Gray', '-depth', '8', 'gray:-'], { maxBuffer: 1e6 });
+  if (r.status || !r.stdout || r.stdout.length < 64) return null; return aHash([...r.stdout.subarray(0, 64)]);
+}
+
+function soat(file, o) {
+  const outDir = o.ra || path.join(path.dirname(path.resolve(file)), '_soat');
+  fs.mkdirSync(outDir, { recursive: true });
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agentos-video-'));
+  const loai = o.loai === 'short' ? 'short' : 'dai';
+  const m = probe(file); m.loai = loai;
+  console.log('🎬 ' + path.basename(file) + ' · ' + fmtT(m.dur) + ' · ' + m.w + '×' + m.h + ' · ' + m.fps + ' khung/giây' + (m.hasAudio ? '' : ' · KHÔNG TIẾNG'));
+  // MỘT lượt đọc cả video (thu nhỏ cho nhanh): đứng yên, màn đen, đổi cảnh; tiếng: im lặng + độ lớn
+  const vf = 'scale=320:-2,fps=5,blackdetect=d=0.5:pix_th=0.10,freezedetect=n=0.004:d=' + (loai === 'short' ? 3 : 6) + ",select='gt(scene\\,0.06)',showinfo";
+  const args = ['-hide_banner', '-nostats', '-i', file, '-vf', vf].concat(m.hasAudio ? ['-af', 'silencedetect=noise=-40dB:d=1,ebur128=peak=true'] : ['-an']).concat(['-f', 'null', '-']);
+  console.log('… đang đo hình và tiếng (vài phút với video dài)');
+  const r = run('ffmpeg', args);
+  m.log = parseLog(r.err);
+  const ev = evaluate(m);
+  const bad = ev.bad.slice(), ok = ev.ok.slice();
+
+  // Ảnh để XEM: tổng hợp, mở đầu, màn cuối
+  const step = Math.max(5, Math.round(m.dur / 48));
+  const sheet = (name, ss, len, every, tile) => {   // every = mỗi bao nhiêu giây lấy 1 khung
+    const d = path.join(tmp, name); fs.mkdirSync(d);
+    run('ffmpeg', ['-hide_banner', '-nostats', '-ss', String(ss), '-t', String(len), '-i', file, '-vf', 'fps=1/' + every + ',scale=' + (loai === 'short' ? '270:-2' : '480:-2'), '-q:v', '4', path.join(d, 'f%04d.jpg')]);
+    const frames = fs.readdirSync(d).filter((f) => f.endsWith('.jpg')).sort();
+    if (frames.length && has('montage')) {
+      const lab = frames.flatMap((f, i) => ['-label', fmtT(ss + i * every), path.join(d, f)]);
+      run('montage', lab.concat(['-tile', tile, '-geometry', '+4+4', '-pointsize', '18', '-background', '#111', '-fill', '#fff', path.join(outDir, name + '.jpg')]));
+    }
+    return frames.map((f) => path.join(d, f));
+  };
+  sheet('TONG-HOP', 0, m.dur, step, loai === 'short' ? '8x' : '6x');
+  sheet('MO-DAU', 0, Math.min(10, m.dur), 1, '5x');
+  const endFrames = loai === 'short' ? [] : sheet('MAN-CUOI', Math.max(0, m.dur - 20), 20, 2, '5x');
+
+  // Chữ ở vùng phụ đề (15% đáy) — OCR trên ~24 khung rải đều (bỏ 20 giây cuối)
+  if (has('tesseract') && has('convert') && loai !== 'short') {
+    const d = path.join(tmp, 'day'); fs.mkdirSync(d);
+    const span = Math.max(1, m.dur - 20), n = 24;
+    let hit = 0, total = 0; const where = [];
+    for (let i = 0; i < n; i++) {
+      const t = (span * (i + 0.5)) / n, img = path.join(d, i + '.png');
+      run('ffmpeg', ['-hide_banner', '-nostats', '-ss', t.toFixed(2), '-i', file, '-frames:v', '1', '-vf', 'crop=iw:ih*0.15:0:ih*0.85,scale=1600:-2', img]);
+      if (!fs.existsSync(img)) continue;
+      total++;
+      if (ocr(img, 6).length >= 2) { hit++; where.push(fmtT(t)); }
+    }
+    if (total) {
+      if (hit / total >= 0.2) bad.push('CHỮ nằm trong vùng phụ đề YouTube (15% đáy) ở ' + hit + '/' + total + ' khung (VD ' + where.slice(0, 4).join(', ') + ') — người bật phụ đề bị che: dời dòng chữ lên 68–84% chiều cao');
+      else ok.push('15% đáy trống chữ (' + hit + '/' + total + ' khung có chữ)');
+    }
+  } else if (loai === 'short' && has('tesseract')) {
+    // Shorts kể chuyện: chữ khoá phải có ở giữa màn hình (35–65% chiều cao) phần lớn thời gian
+    const d = path.join(tmp, 'giua'); fs.mkdirSync(d);
+    let hit = 0, total = 0;
+    for (let i = 0; i < 16; i++) {
+      const t = (m.dur * (i + 0.5)) / 16, img = path.join(d, i + '.png');
+      run('ffmpeg', ['-hide_banner', '-nostats', '-ss', t.toFixed(2), '-i', file, '-frames:v', '1', '-vf', 'crop=iw:ih*0.30:0:ih*0.35', img]);
+      if (!fs.existsSync(img)) continue;
+      total++; if (ocr(img, 11).length >= 1) hit++;
+    }
+    if (total) (hit / total < 0.5 ? bad : ok).push('chữ khoá giữa màn hình ở ' + hit + '/' + total + ' khung' + (hit / total < 0.5 ? ' — thiếu chữ khoá to theo lời đọc: agentos-video phude … --loai short' : ''));
+  } else if (loai !== 'short') bad.push('máy thiếu tesseract/ImageMagick — không soát được vùng phụ đề, kiểm bằng mắt ảnh TONG-HOP');
+
+  // Màn cuối: hai ô thẻ video phải trống chữ
+  if (endFrames.length && has('tesseract') && has('convert')) {
+    const slots = [['trái', 0.07, 0.30, 0.38, 0.42], ['phải', 0.55, 0.30, 0.38, 0.42]];
+    const busy = [];
+    for (const [name, x, y, w, h] of slots) {
+      let cnt = 0;
+      for (const f of endFrames.slice(-5)) {
+        const c = f + '.' + name + '.png';
+        const sz = run('identify', ['-format', '%w %h', f]).out.trim().split(' ').map(Number);
+        if (sz.length === 2 && sz[0]) run('convert', [f, '-crop', `${Math.round(w * sz[0])}x${Math.round(h * sz[1])}+${Math.round(x * sz[0])}+${Math.round(y * sz[1])}`, '+repage', '-resize', '300%', c]);
+        if (ocr(c, 6).length >= 2) cnt++;
+      }
+      if (cnt >= 2) busy.push(name);
+    }
+    if (busy.length) bad.push('MÀN CUỐI: ô thẻ video bên ' + busy.join(' và ') + ' còn chữ/nội dung — để trống ô (x 7–45% / 55–93%, y 30–72%) cho thẻ YouTube, không thì thẻ đè chữ');
+    else ok.push('màn cuối chừa trống hai ô thẻ video');
+  }
+
+  // Chương trong mô tả
+  if (o.mota) {
+    let desc = ''; try { desc = fs.readFileSync(o.mota, 'utf8'); } catch (e) { bad.push('không đọc được tệp mô tả ' + o.mota); }
+    if (desc) {
+      const ch = parseChapters(desc); const cb = checkChapters(ch, m.dur);
+      if (cb.length) bad.push(...cb.map((x) => 'CHƯƠNG: ' + x)); else ok.push(ch.length + ' chương hợp lệ');
+      const first = desc.split(/\r?\n/).filter((l) => l.trim()).slice(0, 2).join(' ');
+      if (first.length < 40) bad.push('MÔ TẢ: 2 dòng đầu quá ngắn — đặt câu hấp dẫn nhất lên đầu (hiện trước "xem thêm")');
+      const tags = (desc.match(/#[\p{L}\d_]+/gu) || []).length; if (tags > 3) bad.push('MÔ TẢ: ' + tags + ' hashtag — tối đa 3');
+    }
+  } else if (loai !== 'short') bad.push('chưa soát mô tả/chương: chạy lại với --mota <tệp mô tả>');
+
+  // Ảnh bìa
+  if (o.anh) {
+    const a = o.anh;
+    if (!fs.existsSync(a)) bad.push('không thấy ảnh bìa ' + a);
+    else {
+      const sz = run('identify', ['-format', '%w %h', a + '[0]']).out.trim().split(' ').map(Number);
+      const kb = Math.round(fs.statSync(a).size / 1024);
+      if (sz.length === 2 && sz[0]) {
+        const r169 = Math.abs(sz[0] / sz[1] - 16 / 9) < 0.02;
+        (sz[0] >= 1280 && r169 ? ok : bad).push('BÌA ' + sz[0] + '×' + sz[1] + (sz[0] >= 1280 && r169 ? '' : ' — cần 1280×720 (16:9)'));
+      }
+      if (kb > 2048) bad.push('BÌA nặng ' + kb + ' KB — YouTube giới hạn 2 MB');
+      const words = ocr(a, 11);
+      if (words.length) {
+        const big = words.filter((w) => sz[1] && w.h / sz[1] >= 0.09);
+        if (words.length > 8) bad.push('BÌA có ' + words.length + ' chữ — tối đa ~5 chữ TO, bỏ bớt (cỡ nhỏ trên điện thoại không đọc được)');
+        if (!big.length) bad.push('BÌA không có chữ nào đủ to (cao ≥ 9–12% ảnh)');
+        if (words.length <= 8 && big.length) ok.push('bìa ' + words.length + ' chữ, ' + big.length + ' chữ to');
+        if (words.some((w) => /^(BÀI|HỌC|ĐÚC|RÚT)$/i.test(w.text)) && words.length > 5) bad.push('BÌA lặp khẩu hiệu chung ("BÀI HỌC ĐÚC RÚT…") — thay bằng câu móc riêng của video này');
+      }
+      if (has('convert')) run('convert', [a + '[0]', '-resize', '168x94!', '-filter', 'Lanczos', path.join(outDir, 'BIA-NHO.png')]);
+      if (o.so && o.so.length) {
+        const own = grayHash(a); const others = [];
+        for (const p of o.so) {
+          let list = [p]; try { if (fs.statSync(p).isDirectory()) list = fs.readdirSync(p).filter((f) => /\.(jpe?g|png|webp)$/i.test(f)).map((f) => path.join(p, f)); } catch (e) { list = []; }
+          for (const f of list) if (path.resolve(f) !== path.resolve(a)) others.push(f);
+        }
+        const sim = own ? others.map((f) => ({ f, d: hamming(own, grayHash(f) || '') })).filter((x) => x.d <= 10) : [];
+        if (sim.length) bad.push('BÌA quá GIỐNG ' + sim.length + ' bìa cũ (VD ' + path.basename(sim[0].f) + ') — đổi bố cục/màu/chủ thể cho khác hẳn');
+        else if (others.length) ok.push('bìa khác ' + others.length + ' bìa cũ');
+      }
+    }
+  } else bad.push('chưa soát ảnh bìa: chạy lại với --anh <ảnh bìa>');
+
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* bỏ qua */ }
+  for (const x of ok) console.log('✅ ' + x);
+  for (const x of bad) console.log('⚠️ ' + x);
+  console.log('\nẢnh để MỞ XEM bằng mắt: ' + outDir + '/ (TONG-HOP.jpg, MO-DAU.jpg' + (loai === 'short' ? '' : ', MAN-CUOI.jpg') + (o.anh ? ', BIA-NHO.png' : '') + ')');
+  console.log(bad.length ? '\n❌ CHƯA ĐẠT: ' + bad.length + ' lỗi — sửa rồi soát lại, KHÔNG đăng.' : '\n✅ ĐẠT phần máy đo. Còn: tự chấm điểm theo mục 10 của `agentos-video huongdan` (≥ 8/10) rồi mới đăng.');
+  return bad.length ? 1 : 0;
+}
+
+function opts(argv) {
+  const o = { _: [], so: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--so') { while (argv[i + 1] && !argv[i + 1].startsWith('--')) o.so.push(argv[++i]); continue; }
+    if (/^--(anh|mota|loai|ra|kichban)$/.test(a)) { o[a.slice(2)] = argv[++i]; continue; }
+    if (a === '--nhanh') { o.nhanh = true; continue; }
+    o._.push(a);
+  }
+  return o;
+}
+
+function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const o = opts(rest);
+  if (cmd === 'huongdan') {
+    for (const g of GUIDE) { try { process.stdout.write(fs.readFileSync(g, 'utf8')); return; } catch (e) { /* thử chỗ khác */ } }
+    console.error('Không thấy sổ tay video-guide.md'); process.exit(1);
+  } else if (cmd === 'soat') {
+    if (!o._[0]) { console.error('Cách dùng: agentos-video soat <video.mp4> --anh <bìa.jpg> --mota <mô tả.txt> [--so <thư mục bìa cũ>] [--loai short]'); process.exit(2); }
+    if (!fs.existsSync(o._[0])) { console.error('Không thấy tệp ' + o._[0]); process.exit(2); }
+    process.exit(soat(o._[0], o));
+  } else if (cmd === 'chuong') {
+    let list; try { list = JSON.parse(fs.readFileSync(o._[0], 'utf8')); } catch (e) { console.error('Cách dùng: agentos-video chuong <tệp.json>  (mảng [{"title":"…","dur":giây}] hoặc [{"title":"…","start":giây}])'); process.exit(2); }
+    const txt = chaptersFrom(Array.isArray(list) ? list : list.chapters || []);
+    const bad = checkChapters(parseChapters(txt), 0);
+    console.log(txt);
+    if (bad.length) { console.error('\n⚠️ ' + bad.join('\n⚠️ ')); process.exit(1); }
+  } else if (cmd === 'phude') {
+    const src = o._[0];
+    if (!src || !fs.existsSync(src)) { console.error('Cách dùng: agentos-video phude <giọng đọc|video> [--kichban kb.txt] [--loai short|dai] [--ra tên]'); process.exit(2); }
+    const base = o.ra || src.replace(/\.[^./]+$/, '');
+    const js = base + '.nghe.json';
+    console.log('… đang nghe lời đọc để lấy mốc từng từ (agentos-nghe)');
+    const r = cp.spawnSync('agentos-nghe', [src, '--json', js].concat(o.kichban ? ['--kichban', o.kichban] : [], o.nhanh ? ['--nhanh'] : []), { stdio: ['ignore', 'ignore', 'inherit'] });
+    let heard; try { heard = JSON.parse(fs.readFileSync(js, 'utf8')).tu || []; } catch (e) { heard = []; }
+    if (!heard.length) { console.error('Không lấy được mốc từng từ (agentos-nghe ' + (r.signal ? 'bị dừng ' + r.signal + ' — có thể thiếu RAM, thử --nhanh' : 'lỗi ' + r.status) + ')'); process.exit(1); }
+    let words = heard.map((x) => ({ w: x.w, t: x.t, e: x.e, key: false, end: /[.!?…]$/.test(x.w) }));
+    if (o.kichban) words = alignScript(heard, scriptTokens(fs.readFileSync(o.kichban, 'utf8')));
+    fs.writeFileSync(base + '.srt', buildSrt(words));
+    console.log('✅ ' + base + '.srt (' + words.length + ' từ) — tải lên YouTube làm phụ đề');
+    if (o.loai === 'short') {
+      fs.writeFileSync(base + '.ass', buildAss(words));
+      console.log('✅ ' + base + '.ass — in lên video dọc: ffmpeg -i video.mp4 -vf "ass=' + base + '.ass" -c:a copy ra.mp4  (phông Be Vietnam Pro; thiếu thì: agentos-design fonts)');
+    }
+  } else {
+    console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 14).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+    if (cmd && cmd !== 'help' && cmd !== '-h') process.exit(1);
+  }
+}
+
+if (require.main === module) main();
+module.exports = { scriptTokens, alignScript, buildSrt, buildAss, sentences, parseLog, evaluate, parseChapters, checkChapters, chaptersFrom, aHash, hamming, ocrWords, fmtT, parseT };

@@ -305,6 +305,7 @@ def main():
         return 0
 
     rep = {"tep": a.tep, "am_thanh": info, "loi": [{"t": t, "chu": x} for t, x in lines]}
+    rep["tu"] = [{"t": round(x["t"], 2), "e": round(x["e"], 2), "w": x["w"]} for x in words]  # mốc từng từ: agentos-video phude dùng làm phụ đề
     out = []
     P = out.append
     P("=== NGHE: %s ===" % os.path.basename(a.tep))

@@ -24,7 +24,7 @@ const cp = require('child_process');
 const { pathToFileURL } = require('url');
 
 const ROOT = process.env.AGENTOS_DIR || '/opt/agentos';
-const GUIDE = [path.join(ROOT, 'orchestrator/src/design-guide.md'), path.join(__dirname, '../../../../../orchestrator/src/design-guide.md')];
+const GUIDE = [path.join(ROOT, 'orchestrator/src/design-guide.md'), path.join(__dirname, '../../../../../../orchestrator/src/design-guide.md')];
 const EXAMPLE_DIRS = [path.join(ROOT, "orchestrator/src/design-examples"), path.join(__dirname, "../../../../../orchestrator/src/design-examples")];
 const FONT_DIRS = [path.join(ROOT, 'orchestrator/src/design-fonts'), path.join(__dirname, '../../../../../orchestrator/src/design-fonts')];
 const TOOLS = process.env.AGENTOS_TOOLS_DIR || path.join(ROOT, 'tools');

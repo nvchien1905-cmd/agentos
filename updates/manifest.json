@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.108",
-  "file": "agentos-update-2026.11.29.108.tar.gz",
-  "size": 2463542,
-  "sha256": "338e03fe891f265ec2060313a4c00ce00ccb797e5c70de8d3e5fcbf651c5e950",
+  "version": "2026.11.29.109",
+  "file": "agentos-update-2026.11.29.109.tar.gz",
+  "size": 2481740,
+  "sha256": "b8fb37e058a4c71765eb6aea702d111fe02e926e484af5a640eecc129e4020a2",
   "date": "2026-12-31",
-  "notes": "Việc bot để chạy nền (dựng video, hẹn giờ) hiện thẻ 🔄 Việc chạy nền trong Telegram: tên việc, x/N, đang làm gì; báo khi xong; /chaynen; không tự khởi động lại khi đang dựng"
+  "notes": "Video thật chất lượng: sổ tay chuẩn + agentos-video soat/chuong/phude (Shorts kể chuyện chữ khoá); việc chạy nền hiện trong Telegram"
 }

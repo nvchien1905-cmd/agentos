@@ -1,0 +1,107 @@
+'use strict';
+// agentos-video: chuẩn video + máy soát trước khi đăng (phần tính toán chạy không cần ffmpeg)
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const path = require('path');
+const cp = require('child_process');
+const CLI = path.join(__dirname, '..', '..', 'iso/config/includes.chroot/usr/local/bin/agentos-video');
+const V = require(CLI);
+
+const LOG = [
+  '[freezedetect @ 0x1] lavfi.freezedetect.freeze_start: 0.2', '[freezedetect @ 0x1] lavfi.freezedetect.freeze_duration: 30', '[freezedetect @ 0x1] lavfi.freezedetect.freeze_end: 30.2',
+  '[blackdetect @ 0x2] black_start:40 black_end:41.5 black_duration:1.5',
+  '[Parsed_showinfo_5 @ 0x3] n:   0 pts:  150 pts_time:30.2 duration:1', '[Parsed_showinfo_5 @ 0x3] n:   1 pts:  151 pts_time:30.4 duration:1',
+  '[silencedetect @ 0x4] silence_start: 50', '[silencedetect @ 0x4] silence_end: 53 | silence_duration: 3',
+  '[silencedetect @ 0x4] silence_start: 85',
+  '[Parsed_ebur128_1 @ 0x5] Summary:', '  Integrated loudness:', '    I:         -21.9 LUFS', '  True peak:', '    Peak:      -0.4 dBFS',
+].join('\n');
+
+test('parseLog đọc đứng yên, màn đen, đổi cảnh, im lặng, độ lớn, đỉnh', () => {
+  const L = V.parseLog(LOG);
+  assert.deepEqual(L.freezes, [[0.2, 30.2]]);
+  assert.deepEqual(L.blacks, [[40, 41.5]]);
+  assert.deepEqual(L.scenes, [30.2, 30.4]);
+  assert.deepEqual(L.silences, [[50, 53]]);
+  assert.equal(L.silenceOpen, 85);
+  assert.equal(L.lufs, -21.9); assert.equal(L.peak, -0.4);
+});
+
+test('evaluate: video slide tĩnh bị bắt đủ lỗi', () => {
+  const r = V.evaluate({ dur: 90, w: 1280, h: 720, fps: 30, hasAudio: true, loai: 'dai', log: V.parseLog(LOG) });
+  const all = r.bad.join('\n');
+  for (const k of ['1920×1080', 'LUFS', 'dễ vỡ tiếng', 'IM LẶNG', 'MÀN ĐEN', 'HÌNH ĐỨNG YÊN', 'đổi cảnh', '15 giây đầu', '5 giây ĐẦU', 'đuôi video im lặng']) assert.ok(all.includes(k), 'thiếu lỗi: ' + k + '\n' + all);
+});
+
+test('evaluate: video nhịp tốt thì đạt phần hình/tiếng', () => {
+  const scenes = []; for (let t = 4; t < 60; t += 5) scenes.push(t);
+  const r = V.evaluate({ dur: 80, w: 1920, h: 1080, fps: 30, hasAudio: true, loai: 'dai', log: { freezes: [[60.5, 80]], freezeOpen: null, silences: [], silenceOpen: null, blacks: [], scenes, lufs: -14.2, peak: -2 } });
+  assert.deepEqual(r.bad, []);
+});
+
+test('evaluate: chuyển cảnh mềm nhiều khung liền chỉ tính 1 lần', () => {
+  const r = V.evaluate({ dur: 80, w: 1920, h: 1080, fps: 30, hasAudio: false, loai: 'dai', log: { freezes: [], silences: [], blacks: [], scenes: [10, 10.2, 10.4, 10.6], lufs: null, peak: null } });
+  assert.ok(r.bad.some((x) => /đổi cảnh 1\.0 lần\/phút/.test(x)), r.bad.join('\n'));
+});
+
+test('evaluate Shorts: cần dọc 1080×1920, ≤ 60 giây', () => {
+  const r = V.evaluate({ dur: 75, w: 1920, h: 1080, fps: 30, hasAudio: true, loai: 'short', log: { freezes: [], silences: [], blacks: [], scenes: [], lufs: -14, peak: -2 } });
+  const all = r.bad.join('\n');
+  assert.match(all, /Shorts cần dọc/); assert.match(all, /tối đa 60 giây/);
+});
+
+test('chương: đọc từ mô tả, bắt lỗi thiếu/ngắn/không tăng, tạo từ độ dài đoạn', () => {
+  assert.deepEqual(V.parseChapters('Mở đầu hay\n0:00 Câu hỏi\n1:05 - Tác giả\n(12:30) Kết').map((c) => c.t), [0, 65, 750]);
+  assert.match(V.checkChapters([], 100).join(), /chưa có chương/);
+  assert.match(V.checkChapters(V.parseChapters('0:05 a\n0:20 b\n0:40 c'), 100).join(), /0:00/);
+  assert.match(V.checkChapters(V.parseChapters('0:00 a\n0:05 b\n0:40 c'), 100).join(), /ngắn hơn 10 giây/);
+  assert.match(V.checkChapters(V.parseChapters('0:00 Phần 1\n0:20 Phần 2\n0:40 c'), 100).join(), /Phần N/);
+  assert.deepEqual(V.checkChapters(V.parseChapters('0:00 Câu hỏi\n0:30 Tác giả\n1:10 Bẫy'), 200), []);
+  assert.equal(V.chaptersFrom([{ title: 'Móc', dur: 15 }, { title: 'Ý 1', dur: 62 }, { title: 'Kết', dur: 30 }]), '0:00 Móc\n0:15 Ý 1\n1:17 Kết');
+  assert.equal(V.fmtT(3725), '1:02:05');
+});
+
+test('ảnh bìa: aHash/hamming và lọc chữ OCR', () => {
+  const a = V.aHash(Array.from({ length: 64 }, (_, i) => i)), b = V.aHash(Array.from({ length: 64 }, (_, i) => 63 - i));
+  assert.equal(V.hamming(a, a), 0); assert.equal(V.hamming(a, b), 64);
+  const tsv = 'level\tpage_num\tblock_num\tpar_num\tline_num\tword_num\tleft\ttop\twidth\theight\tconf\ttext\n5\t1\t1\t1\t1\t1\t10\t10\t300\t120\t91\t90%\n5\t1\t1\t1\t1\t2\t10\t10\t300\t120\t95\tTHUA\n5\t1\t1\t1\t1\t3\t1\t1\t5\t5\t20\tzz';
+  assert.deepEqual(V.ocrWords(tsv).map((w) => w.text), ['THUA']);
+});
+
+test('CLI: cú pháp, sổ tay có đủ 6 chuẩn chủ máy duyệt, lệnh chuong', () => {
+  assert.equal(cp.spawnSync(process.execPath, ['--check', CLI]).status, 0);
+  assert.ok(fs.readFileSync(CLI, 'utf8').startsWith('#!/usr/bin/env node'));
+  const g = cp.spawnSync(process.execPath, [CLI, 'huongdan'], { encoding: 'utf8' });
+  assert.equal(g.status, 0);
+  for (const k of ['15% dưới cùng', 'Màn cuối 20 giây', 'Chương', 'Nhịp hình', 'Ảnh bìa', 'MÓC']) assert.ok(g.stdout.includes(k), 'sổ tay thiếu: ' + k);
+  const tmp = path.join(require('os').tmpdir(), 'ch-' + process.pid + '.json');
+  fs.writeFileSync(tmp, JSON.stringify([{ title: 'Câu hỏi khiến ai cũng sai', dur: 20 }, { title: 'Tác giả', dur: 40 }, { title: 'Bẫy cần tránh', dur: 30 }]));
+  const c = cp.spawnSync(process.execPath, [CLI, 'chuong', tmp], { encoding: 'utf8' });
+  assert.equal(c.status, 0, c.stderr); assert.equal(c.stdout.trim(), '0:00 Câu hỏi khiến ai cũng sai\n0:20 Tác giả\n1:00 Bẫy cần tránh');
+  fs.unlinkSync(tmp);
+});
+
+test('phụ đề: ghép chữ kịch bản đúng dấu vào mốc máy nghe, chữ khoá tô vàng, srt + ass dọc', () => {
+  const heard = [['Neu', 0, 0.3], ['ban', 0.3, 0.5], ['ganh', 0.5, 0.8], ['nuoc', 0.8, 1.1], ['duoi', 1.1, 1.3], ['suoi', 1.3, 1.7], ['do', 2.6, 2.8], ['len', 2.8, 3.0], ['ruong', 3.0, 3.5]].map(([w, t, e]) => ({ w, t, e }));
+  const sc = V.scriptTokens('# Tiêu đề\nNếu bạn gánh nước *dưới suối*. Đổ lên [nhạc] ruộng bậc thang!');
+  assert.deepEqual(sc.filter((x) => x.key).map((x) => x.w), ['dưới', 'suối.']);
+  const w = V.alignScript(heard, sc);
+  assert.equal(w[0].w, 'Nếu'); assert.equal(w[4].t, 1.1); assert.equal(w[5].e, 1.7);
+  assert.ok(w[w.length - 2].t >= 3.5 && Math.abs(w[w.length - 1].e - 4.1) < 1e-9, 'từ không nghe được: mỗi từ 0,3 giây sau từ cuối'); // "bậc thang!" không nghe được
+  assert.equal(V.sentences(w).length, 2);
+  const srt = V.buildSrt(w);
+  assert.match(srt, /^1\n00:00:00,000 --> 00:00:01,850\nNếu bạn gánh nước dưới suối\.\n\n2\n00:00:02,600/);
+  const ass = V.buildAss(w);
+  assert.match(ass, /PlayResY: 1920/);
+  assert.match(ass, /Style: Key,Be Vietnam Pro,128/);
+  assert.match(ass, /,Top,,0,0,0,,Nếu bạn gánh nước dưới suối\./);
+  assert.match(ass, /\\c&H00E5FF&[^\n]*\}dưới suối\n/);   // chữ khoá đi cặp, tô vàng
+  assert.match(ass, /\}Nếu bạn\n/);
+});
+
+test('bộ điều phối dặn mọi việc video dùng chuẩn + soát; cập nhật cài lệnh với quyền chạy', () => {
+  const idx = fs.readFileSync(path.join(__dirname, '..', 'src', 'index.js'), 'utf8');
+  for (const k of ['agentos-video huongdan', 'agentos-video soat', 'agentos-video chuong', 'agentos-video phude', 'KHÔNG đăng']) assert.ok(idx.includes(k), 'thiếu lời dặn: ' + k);
+  const apply = fs.readFileSync(path.join(__dirname, '..', '..', 'update', 'apply.sh'), 'utf8');
+  assert.match(apply, /\/usr\/local\/bin\/agentos-video/);
+});

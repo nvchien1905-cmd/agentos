@@ -76,6 +76,7 @@ const { createControl } = require('./control');
 const { createTailscale } = require('./tailscale');
 const { createPrinting } = require('./printing');
 const { createLive } = require('./live');
+const { createBgTasks, wrapTg: wrapBgTg } = require('./bgtasks');
 const { createCheckpoints } = require('./checkpoints');
 const { createJournal } = require('./journal');
 const { createTrace } = require('./trace');
@@ -138,7 +139,10 @@ async function main() {
   // Mỗi bot Zalo có danh sách người được nhắn RIÊNG + công tắc "đủ quyền" của RIÊNG nó: người được bật đủ quyền ở bot nào thì chat riêng với bot đó (zl:<id>) là quản trị viên của bot Telegram chủ.
   const zlFull = !!cfg.token;
   if (zlFull) for (const b of require('./zaloFleet').mineFromEnv(process.env)) if (b.full) for (const id of b.owners || []) { cfg.allowedUserIds.add('zl:' + id); cfg.adminUserIds.add('zl:' + id); }
-  const tg = createChannelRouter(createTelegram(cfg.token), zlRoute, { log });
+  const tgRaw = createChannelRouter(createTelegram(cfg.token), zlRoute, { log });
+  // Mọi tin gửi đi báo cho bộ theo dõi việc chạy nền (bgtasks.js) biết thẻ "🔄 Việc chạy nền" đã bị đẩy lên → lần cập nhật sau đăng lại xuống cuối
+  const bgMark = { fn: null };
+  const tg = wrapBgTg(tgRaw, (c) => { if (bgMark.fn) bgMark.fn(c); });
 
   // Chế độ TOÀN QUYỀN (máy cá nhân của chủ): AI tự làm một mạch, không cổng duyệt, không sandbox, có sudo.
   // Chủ đổi lúc đang chạy bằng /toanquyen và /baove (lưu trong cơ sở dữ liệu, ưu tiên hơn FULL_ACCESS trong .env).
@@ -187,7 +191,8 @@ async function main() {
     'WORD/EXCEL/POWERPOINT: máy KHÔNG có Microsoft Office thật mà có LibreOffice (Writer/Calc/Impress) mở và lưu được .docx .xlsx .pptx. Công cụ nhanh: `agentos-office read <tệp>` (in chữ của Word/Excel/PowerPoint/PDF), `agentos-office replace <tệp> "cũ" "mới"` (thay chữ giữ bố cục, ghi ra bản *-moi), `agentos-office convert <tệp> pdf|docx|xlsx|pptx`. Sửa sâu: python-docx, openpyxl (giữ công thức), python-pptx trong /opt/agentos/office-venv/bin/python; kiểm kết quả bằng cách đọc lại hoặc convert sang PDF rồi xem. Luôn lưu bản MỚI, không ghi đè tệp gốc của chủ máy.';
   // Thiết kế ảnh/ấn phẩm: AI hay vẽ chữ bằng AI rồi vá đè lên ảnh bitmap → mờ, lem (tem OnnClean 12/2026). Bắt dựng bằng HTML/SVG + tự kiểm từng ô phóng to (agentos-design).
   const DESIGN_HINT = " THIẾT KẾ ẢNH/ẤN PHẨM (tem nhãn, bao bì, poster, banner, ảnh quảng cáo, thiệp): TRƯỚC KHI làm phải chạy `agentos-design huongdan` và làm đúng quy trình trong đó: chữ dựng bằng HTML/SVG (chữ thật, vector, phông đẹp có sẵn: `agentos-design fonts`), ảnh AI CHỈ làm hình minh hoạ/nền KHÔNG CÓ CHỮ, TUYỆT ĐỐI không vá/tẩy/đè chữ lên ảnh bitmap; xuất bằng `agentos-design pdf|png <trang.html>`; trước khi gửi chạy `agentos-design kiemtra <tệp> --size <khổ>` và MỞ XEM từng ô phóng to để soát chính tả, dấu, vết lem. NGAY TRƯỚC KHI GỬI cho người khác: gom đúng các tệp sẽ gửi (chỉ bản chốt) vào một thư mục, chạy `agentos-design soat <thư mục> --size <khổ>` — còn ⚠️ (tệp hỏng, ảnh trong suốt iPhone vẽ thành ô tối, lẫn phiên bản, khung thừa, lệch) thì sửa rồi soát lại, KHÔNG gửi; xong mở xem ảnh TONG-HOP. Phải đạt mức XỊN như bao bì hàng hiệu (mục 5b: nhiều lớp, ánh sáng, vật vẽ có khối) và TỰ CHẤM ĐIỂM ít nhất 2 vòng (mục 5c) trước khi gửi.";
-  const ONEDRIVE_HINT = OFFICE_HINT + DESIGN_HINT + ' Dữ liệu và trí nhớ của chủ máy nằm ở OneDrive, tự đồng bộ hai chiều với thư mục ' + cfg.oneDriveDir + '. ' +
+  const BG_HINT = ' VIỆC CHẠY TIẾP SAU KHI TRẢ LỜI (dựng nhiều video, chuỗi script, chờ hẹn giờ đăng bài...): KHÔNG dùng nohup/setsid/& trơn — chạy bằng `agentos-nen chay "<tên việc dễ hiểu cho chủ máy, VD Dựng 43 video giọng Thiện Minh>" --tong <số phần> -- <lệnh>`; trong script, mỗi phần xong gọi `agentos-nen buoc "<xong phần gì>" --them 1` (mã việc có sẵn trong $AGENTOS_NEN_ID). Việc nền đã chạy sẵn: `agentos-nen gan <pid> "<tên>" --tong N --xong <đã xong>`. Chủ máy thấy thẻ "🔄 Việc chạy nền" (tên, x/N, đang làm gì) trong Telegram, hệ thống tự báo khi xong; xem `agentos-nen ds`.';
+  const ONEDRIVE_HINT = OFFICE_HINT + DESIGN_HINT + BG_HINT + ' Dữ liệu và trí nhớ của chủ máy nằm ở OneDrive, tự đồng bộ hai chiều với thư mục ' + cfg.oneDriveDir + '. ' +
     'Hãy đọc dữ liệu cần thiết từ đó. Lưu kết quả, báo cáo và điều đáng nhớ vào ' + cfg.oneDriveDir + '/AgentOS/ (tạo nếu chưa có). ' +
     'SỔ TAY của chủ máy (như một cuốn sách, thư mục ' + cfg.oneDriveDir + '/AgentOS/SO-TAY/): mục lục và chi tiết các chương liên quan đã được gửi kèm đầu câu lệnh khi cần; muốn xem chương khác thì mở tệp chuong-*.md ghi trong mục lục. Khi có điều MỚI đáng nhớ LÂU DÀI (khách, hàng hóa, quy trình, sở thích) hoặc điều CẬP NHẬT thay thông tin cũ, thêm MỘT dòng "- điều cần nhớ" vào cuối ' + cfg.oneDriveDir + '/AgentOS/GHI-NHO.md (hộp thư vào, hệ thống tự xếp vào đúng chương và thay mục cũ); KHÔNG tự sửa tệp chương, KHÔNG ghi mật khẩu/khóa. ' +
     'Không xóa và không ghi đè tệp của chủ máy: chỉ tạo tệp mới (tên có ngày giờ) hoặc thêm vào cuối tệp trong thư mục AgentOS. Tệp lên OneDrive sau khoảng 5 phút (chu kỳ đồng bộ của phần mềm). ' +
@@ -860,6 +865,9 @@ async function main() {
   const iot = createDevices({ file: path.join(dataDir, 'devices.json'), outDir: path.join(cfg.workdir, 'inbox'), log });
   const alerts = createAlerts({ kiotviet, db, notify, admins: [...cfg.adminUserIds], log });
   alerts.start();
+  // VIỆC CHẠY NỀN: tiến trình AI để chạy tiếp sau khi trả lời (nohup/setsid) → thẻ "🔄 Việc chạy nền" trong Telegram của chủ máy, báo khi xong (bgtasks.js)
+  const bgtasks = process.platform === 'linux' && cfg.token ? createBgTasks({ tg: tgRaw, log, stateFile: path.join(dataDir, 'bgtasks.json'), chat: () => [...cfg.adminUserIds].find((id) => !String(id).startsWith('zl:')) || null }) : null;
+  if (bgtasks) { bgMark.fn = bgtasks.noteOutgoing; bgtasks.start(60000); }
   const missions = createMissions({
     db, log, notify, baseDir: path.join(cfg.workdir, 'AgentOS', 'NHIEM-VU'), getJob: (id) => db.getJob(id), cancelJob: (id) => crew.cancelJob(id),
     submit: (chatId, prompt) => { const id = db.addJob(chatId, prompt, null, null, 'bg'); setImmediate(() => crew.wake()); return id; },
@@ -953,7 +961,7 @@ async function main() {
   // Tài nguyên chung: bot nào chạy/dừng thì chia lại RAM bảo đảm cho các bot đang chạy (agentctl 'balance'); đặt lại 5 phút/lần phòng bot tự khởi động lại
   if (agentsReg) { const bal = () => agentsReg.call({ action: 'balance' }).catch(() => {}); const t1 = setTimeout(bal, 90 * 1000), t2 = setInterval(bal, 5 * 60 * 1000); if (t1.unref) t1.unref(); if (t2.unref) t2.unref(); }
   const bot = botRef = createBot({ groups, zaloBot: { command: (a) => zaloFleet.command(a) },
-    db, worker: crew, allowed: cfg.allowedUserIds, profiles: tools.selectable(), isAdmin, approvals,
+    db, worker: crew, allowed: cfg.allowedUserIds, profiles: tools.selectable(), isAdmin, approvals, bgtasks,
     fleet, iot, ketnoi, engineCtl, dongbo, fanpage, facebook, zalo: zaloRef.v, weblogin, vps, deleteMessage: (c, m) => tg.deleteMessage(c, m),
     sandboxLine: () => sandbox.statusText(), checkpoints: cfg.checkpoints.enabled ? checkpoints : null, journal,
     diagnose: async () => {
@@ -1065,7 +1073,7 @@ async function main() {
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   // Đổi cấu hình lúc bot đang bận: agentctl để lại <HOME>/.restart-pending, bot tự khởi động lại khi hết việc (restartPending.js)
   const restartWatch = require('./restartPending').createRestartWatch({ file: process.env.HOME ? path.join(process.env.HOME, '.restart-pending') : null, flag: process.env.AGENT_ID && process.env.HOME ? path.join(process.env.HOME, '.restart-watch') : null, log,
-    busy: () => db.runningJobs().length > 0 || db.queuedCount() > 0, restart: () => shutdown('cấu hình mới (khởi động lại khi rảnh)') });
+    busy: () => db.runningJobs().length > 0 || db.queuedCount() > 0 || !!(bgtasks && bgtasks.busy()), restart: () => shutdown('cấu hình mới (khởi động lại khi rảnh)') });
   setInterval(() => restartWatch.check(), 10000).unref();
 
   // Đổi token sang BOT KHÁC (giữ nguyên dữ liệu): số thứ tự tin của mỗi bot Telegram là riêng → mốc cũ có thể lớn hơn tin của bot mới làm bot bỏ qua mọi tin. Bot đổi → đọc lại từ đầu.

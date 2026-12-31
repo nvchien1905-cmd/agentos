@@ -53,7 +53,7 @@ function helpText(profiles) {
     '/nhatky [tuan] - nhật ký các lần AI xin dùng công cụ và các lệnh điều khiển máy anh đã gõ; /nhatky tuan = báo cáo 7 ngày (ai nhắn, AI làm gì, bị từ chối gì); xem chi tiết trên Cài đặt → Nhật ký\n' +
     '/tuchan [nhanh|ai] - tự chẩn đoán cả máy (bot, AI, đăng nhập, ổ đĩa, màn hình, mạng...) và báo chỗ nào hỏng · /menu - MENU NÚT BẤM (khỏi nhớ lệnh) · /google - kết nối và hỏi nhanh Lịch/Gmail · /daily - quản lý agent (bot Telegram phụ chạy độc lập) · /phancung - kiểm tra phần cứng máy (RAM, ổ đĩa, card mạng/Wi-Fi, đồ họa, firmware) và chỉ cách xử lý · /log [số dòng] - xem nhật ký bộ điều phối (đã che khóa)\n' +
     '/hangrao [bat|tat] - hàng rào cho AI toàn quyền (cấm đọc khóa, hỏi trước khi gửi ra ngoài; việc dính tiền mặc định không hỏi)\n' +
-    '/nen <việc> - giao việc NỀN chạy song song (không chờ hàng đợi), xong báo riêng · /tieptuc [số việc] - làm tiếp việc bị ngắt/lỗi · /sukien - AI tự làm khi có hóa đơn mới, hàng sắp hết, hoặc webhook\n' +
+    '/nen <việc> - giao việc NỀN chạy song song (không chờ hàng đợi), xong báo riêng · /chaynen - xem việc bot đang chạy nền (dựng video, hẹn giờ…), /chaynen dung <số> để dừng · /tieptuc [số việc] - làm tiếp việc bị ngắt/lỗi · /sukien - AI tự làm khi có hóa đơn mới, hàng sắp hết, hoặc webhook\n' +
     '/vaitro - phân vai cho nhân viên/kế toán (chỉ chủ máy); họ nhắn bot được nhưng việc luôn ở chế độ bảo vệ\n' +
     '/dung - NÚT DỪNG KHẨN CẤP: hủy mọi việc và ngắt điều khiển từ xa ngay\n' +
     '/trangthai - hàng đợi và tình trạng hạn mức\n' +
@@ -77,7 +77,7 @@ const ICON = { queued: 'chờ', running: 'đang chạy', waiting: 'chờ hạn m
 // `approvals`: nhận lượt bấm nút duyệt.
 // Lệnh điều khiển máy ghi vào /nhatky (lệnh /go chỉ ghi số ký tự vì có thể là mật khẩu)
 const AUDITED = new Set(['lenh', 'lay', 'go', 'phim', 'bam', 'bamchu', 'chuyen', 'dan', 'tuxa', 'guilen', 'mo', 'dong', 'khoamay', 'khoimay', 'tatmay', 'mokhoa', 'saoluu', 'bat', 'doi', 'thay', 'hangrao', 'tuchan', 'log', 'nen', 'tieptuc', 'saoluudia', 'chiphi', 'canhbao', 'may', 'ketnoi', 'ai', 'dongbo', 'fanpage', 'facebook', 'fb', 'zalo', 'zalobot', 'taikhoan', 'dangnhap', 'vps', 'camera', 'dien', 'vao']);
-function createBot({ groups, zaloBot, vps, weblogin, db, worker, allowed, profiles, isAdmin, approvals, fullAccess, quick, voice, media, memory, send, quietAck, roles, projects, auditlog, hoidap, images, diagnose, fleet, iot, ketnoi, engineCtl, dongbo, fanpage, facebook, zalo, deleteMessage, now, access, pairing, sandboxLine, checkpoints, journal, connectorsUi, pluginsUi, skillsUi, googleStatus, agentsUi, agentMode }) {
+function createBot({ groups, zaloBot, vps, weblogin, db, worker, allowed, profiles, isAdmin, approvals, fullAccess, quick, voice, media, memory, send, quietAck, roles, projects, auditlog, hoidap, images, diagnose, fleet, iot, ketnoi, engineCtl, dongbo, fanpage, facebook, zalo, deleteMessage, now, access, pairing, sandboxLine, checkpoints, journal, connectorsUi, pluginsUi, skillsUi, googleStatus, agentsUi, agentMode, bgtasks }) {
   now = now || Date.now;
   const albums = new Map();                       // media_group_id -> { msgs, timer }: gom các ảnh/video của một album thành MỘT việc
   const ATT_KEYS = { photo: undefined, video: undefined, video_note: undefined, animation: undefined, document: undefined, caption: undefined, media_group_id: undefined };
@@ -544,6 +544,11 @@ function createBot({ groups, zaloBot, vps, weblogin, db, worker, allowed, profil
             const r = await fullAccess.grant(false);
             return '🛡️ ĐÃ BẬT chế độ bảo vệ' + (r && r.ok ? ' và THU HỒI sudo của AI (bot khởi động lại sau ~5 giây)' : ' (chưa thu hồi được sudo: ' + ((r && r.error) || 'không rõ') + ')') + '. AI hỏi bạn trước khi ghi file/chạy lệnh. Gõ /toanquyen để bật lại.';
           })();
+        }
+        case 'chaynen': {                                   // xem / dừng việc AI để chạy nền sau khi đã trả lời (dựng video, script hẹn giờ...)
+          if (!bgtasks) return 'Máy này chưa hỗ trợ xem việc chạy nền.';
+          if (!isAdmin(uid)) return 'Chỉ chủ máy xem được việc chạy nền.';
+          return bgtasks.command(cmd[3]);
         }
         case 'nen': {                                       // việc nền: chạy SONG SONG với hàng đợi chính
           if (roles && !roles.canAsk(uid)) return 'Vai của bạn chỉ xem được báo cáo.';

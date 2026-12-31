@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.107",
-  "file": "agentos-update-2026.11.29.107.tar.gz",
-  "size": 2455546,
-  "sha256": "0718cb9066cc6c5faeb0b5839cd814192126226adc4b11d2e8959ba522d11253",
-  "date": "2026-12-30",
-  "notes": "Công cụ Zalo chuẩn cho bot (agentos-zalo: mở nhóm, gửi nhiều tệp có kiểm tên nhóm, thu hồi theo tên có xem trước, liệt kê tệp còn lại); soát file thiết kế trước khi gửi (agentos-design soat/phang)"
+  "version": "2026.11.29.108",
+  "file": "agentos-update-2026.11.29.108.tar.gz",
+  "size": 2463542,
+  "sha256": "338e03fe891f265ec2060313a4c00ce00ccb797e5c70de8d3e5fcbf651c5e950",
+  "date": "2026-12-31",
+  "notes": "Việc bot để chạy nền (dựng video, hẹn giờ) hiện thẻ 🔄 Việc chạy nền trong Telegram: tên việc, x/N, đang làm gì; báo khi xong; /chaynen; không tự khởi động lại khi đang dựng"
 }

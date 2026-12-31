@@ -1,0 +1,95 @@
+#!/usr/bin/env node
+'use strict';
+// agentos-nen — chạy việc dài Ở NỀN mà chủ máy VẪN THẤY: tên việc, đã xong mấy phần, đang làm gì (thẻ "🔄 Việc chạy nền" trong Telegram).
+//   agentos-nen chay "Dựng 43 video giọng Thiện Minh" --tong 43 -- bash vn/chain.sh     chạy nền (thoát ngay, in mã việc)
+//   agentos-nen buoc "xong v117" --them 1          (trong script: mã việc lấy từ biến AGENTOS_NEN_ID) báo thêm 1 phần xong + ghi chú
+//   agentos-nen buoc --xong 12 --id <mã>            đặt số phần đã xong
+//   agentos-nen gan <pid> "tiêu đề" --tong 43       đặt tên/tổng cho việc nền ĐÃ chạy sẵn (không chạy qua agentos-nen)
+//   agentos-nen ds · agentos-nen xem <mã> · agentos-nen dung <mã>
+// Sổ việc: ~/.agentos-nen/<mã>.json · nhật ký: ~/.agentos-nen/<mã>.log
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const { spawn } = require('child_process');
+
+const DIR = process.env.AGENTOS_NEN_DIR || path.join(os.homedir(), '.agentos-nen');
+const file = (id) => path.join(DIR, id + '.json');
+const read = (id) => { try { return JSON.parse(fs.readFileSync(file(id), 'utf8')); } catch (e) { return null; } };
+function write(id, j) { fs.mkdirSync(DIR, { recursive: true }); const t = file(id) + '.' + process.pid + '.tmp'; fs.writeFileSync(t, JSON.stringify(j, null, 1)); fs.renameSync(t, file(id)); }
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+function die(m) { console.error(m); process.exit(1); }
+
+function opts(argv) {
+  const o = { _: [] };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--') { o.cmd = argv.slice(i + 1); break; }
+    if (/^--(tong|them|xong|id|ghichu)$/.test(a)) { o[a.slice(2)] = argv[++i]; continue; }
+    o._.push(a);
+  }
+  return o;
+}
+function newId() { return Date.now().toString(36).slice(-5) + Math.random().toString(36).slice(2, 5); }
+function line(j) {
+  const run = j.end ? (j.exit === 0 ? 'xong' : 'lỗi mã ' + j.exit) : (alive(j.pid) ? 'đang chạy' : 'đã dừng');
+  return j.id + '  ' + run + '  ' + (j.total ? (j.done || 0) + '/' + j.total + '  ' : (j.done ? (j.done) + ' phần  ' : '')) + j.title + (j.note ? '  · ' + j.note : '');
+}
+
+const [cmd, ...rest] = process.argv.slice(2);
+const o = opts(rest);
+
+if (cmd === 'chay') {
+  const title = o._.join(' ').trim();
+  if (!title || !o.cmd || !o.cmd.length) die('Cách dùng: agentos-nen chay "tên việc dễ hiểu" [--tong N] -- <lệnh> [tham số...]');
+  const id = newId();
+  fs.mkdirSync(DIR, { recursive: true });
+  const log = path.join(DIR, id + '.log');
+  write(id, { id, title, total: Number(o.tong) || 0, done: 0, note: '', cmd: o.cmd.join(' '), cwd: process.cwd(), log, start: Date.now() });
+  const out = fs.openSync(log, 'a');
+  const ch = spawn(process.execPath, [__filename, '__run', id, '--', ...o.cmd], { detached: true, stdio: ['ignore', out, out], env: process.env });
+  ch.unref();
+  const j = read(id); j.pid = ch.pid; write(id, j);
+  console.log('Đã chạy nền việc ' + id + ': ' + title + ' (pid ' + ch.pid + '). Nhật ký: ' + log + '\nTrong script báo tiến độ: agentos-nen buoc "ghi chú" --them 1   (mã việc có sẵn trong $AGENTOS_NEN_ID)');
+} else if (cmd === '__run') {
+  const id = o._[0];
+  const env = Object.assign({}, process.env, { AGENTOS_NEN_ID: id });
+  const ch = spawn(o.cmd[0], o.cmd.slice(1), { stdio: 'inherit', env });
+  const fin = (code) => { const j = read(id) || { id }; j.exit = code; j.end = Date.now(); write(id, j); process.exit(code); };
+  ch.on('error', (e) => { console.error('agentos-nen: không chạy được lệnh: ' + e.message); fin(127); });
+  ch.on('exit', (c, sig) => fin(c === null ? 128 + (sig === 'SIGTERM' ? 15 : 9) : c));
+  for (const s of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(s, () => { try { ch.kill(s); } catch (e) { /* đã thoát */ } });
+} else if (cmd === 'buoc') {
+  const id = o.id || process.env.AGENTOS_NEN_ID;
+  if (!id) die('Thiếu mã việc: chạy trong script do agentos-nen chay khởi động, hoặc thêm --id <mã> (xem agentos-nen ds).');
+  const j = read(id); if (!j) die('Không có việc ' + id);
+  if (o.xong !== undefined) j.done = Number(o.xong) || 0;
+  if (o.them !== undefined) j.done = (Number(j.done) || 0) + (Number(o.them) || 0);
+  if (o.tong !== undefined) j.total = Number(o.tong) || 0;
+  const note = (o.ghichu !== undefined ? o.ghichu : o._.join(' ')).trim();
+  if (note) j.note = note.slice(0, 120);
+  j.at = Date.now(); write(id, j);
+  console.log(line(j));
+} else if (cmd === 'gan') {
+  const pid = Number(o._[0]); const title = o._.slice(1).join(' ').trim();
+  if (!pid || !title) die('Cách dùng: agentos-nen gan <pid gốc của việc nền> "tên việc" [--tong N] [--xong N]');
+  if (!alive(pid)) die('Không có tiến trình ' + pid);
+  let id = null;
+  try { for (const f of fs.readdirSync(DIR)) { const j = read(f.replace(/\.json$/, '')); if (f.endsWith('.json') && j && Number(j.pid) === pid && !j.end) id = j.id; } } catch (e) { /* chưa có sổ */ }
+  id = id || newId();
+  const j = read(id) || { id, pid, start: Date.now(), done: 0, note: '' };
+  j.title = title; if (o.tong !== undefined) j.total = Number(o.tong) || 0; if (o.xong !== undefined) j.done = Number(o.xong) || 0;
+  write(id, j);
+  console.log('Đã gắn tên cho việc nền pid ' + pid + ' (mã ' + id + '). Báo tiến độ: agentos-nen buoc "ghi chú" --them 1 --id ' + id);
+} else if (cmd === 'ds' || cmd === 'xem') {
+  let files = []; try { files = fs.readdirSync(DIR).filter((f) => f.endsWith('.json')); } catch (e) { /* trống */ }
+  const list = files.map((f) => read(f.replace(/\.json$/, ''))).filter(Boolean).filter((j) => cmd === 'ds' || j.id === o._[0]).sort((a, b) => (b.start || 0) - (a.start || 0));
+  if (!list.length) console.log(cmd === 'ds' ? 'Chưa có việc nền nào.' : 'Không có việc ' + o._[0]);
+  for (const j of list.slice(0, 30)) console.log(line(j) + (cmd === 'xem' ? '\n  lệnh: ' + (j.cmd || '?') + '\n  nhật ký: ' + (j.log || '-') : ''));
+} else if (cmd === 'dung') {
+  const j = read(o._[0] || ''); if (!j || !j.pid) die('Không có việc ' + o._[0]);
+  try { process.kill(-j.pid, 'SIGTERM'); } catch (e) { try { process.kill(j.pid, 'SIGTERM'); } catch (e2) { die('Không dừng được: ' + e2.message); } }
+  console.log('Đã dừng việc ' + j.id + ': ' + j.title);
+} else {
+  console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 9).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+  if (cmd && cmd !== 'help' && cmd !== '-h') process.exit(1);
+}

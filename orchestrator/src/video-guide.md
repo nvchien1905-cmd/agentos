@@ -65,6 +65,7 @@ Chủ máy chốt (01/01/2027): mỗi video ra phải THẬT CHẤT LƯỢNG. Vi
 - Nguyên nhân: ghép câu bằng ffmpeg concat với khoảng lặng `-f lavfi -i anullsrc` — anullsrc ra **pcm_u8 (8-bit)** nên concat chọn 8-bit cho CẢ ĐOẠN → giọng còn ~225 mức, tiếng rè đi theo lời. File giọng gốc của TTS vẫn sạch; lọc khử nhiễu sau đó KHÔNG cứu được.
 - Cách đúng: mọi nhánh trước concat thêm `aformat=sample_fmts=fltp:channel_layouts=mono` (cả nhánh giọng lẫn nhánh anullsrc), hoặc tạo khoảng lặng bằng `apad`/`adelay`. Xuất WAV `-c:a pcm_s16le`.
 - Luôn đo `agentos-video giong <file>` sau MỖI bước xử lý tiếng; lỗi ở bước nào thì so với bước trước để khoanh vùng. Không tự nghe được thì tin số đo, đừng đoán.
+- Bước cuối CHỈ `loudnorm` (có thể thêm `lowpass=f=12000`). KHÔNG thêm `acompressor` có makeup hay `alimiter` để "cho dày tiếng": chúng kéo tiếng ồn chỗ nghỉ và tiếng xì dải cao lên theo lời (video 116 ngày 02/01/2027: giọng trước bước cuối −48 dB, sau nén+giới hạn còn −42 → rè).
 - Tốc độ: đo bằng `--kichban` (tiếng/giây tính CẢ chỗ nghỉ). Chủ máy CHỐT 02/01/2027: ≈ 3,0 tiếng/giây (3,85 vẫn "hơi nhanh", 4,3 nhanh).
 
 ### Giọng có NGỮ ĐIỆU, không "đọc như cái máy" (chủ máy chốt 02/01/2027)

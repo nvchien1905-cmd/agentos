@@ -128,7 +128,7 @@ function voiceCheck(s, sr, o) {
     else ok.push('nền ồn chỗ ngắt câu thấp hơn lời ' + (-r) + ' dB');
   }
   if (o.hfRel !== undefined && o.hfRel !== null && sr >= 32000) {
-    if (o.hfRel > -42) warn.push('tiếng XÌ ở dải cao (>13 kHz) chỉ thấp hơn tổng ' + Math.round(-o.hfRel) + ' dB (giọng sạch ≥ 50 dB) → rè. Thường do hạ 8-bit/ghép sai định dạng');
+    if (o.hfRel > -42) warn.push('tiếng XÌ ở dải cao (>13 kHz) chỉ thấp hơn tổng ' + Math.round(-o.hfRel) + ' dB (giọng sạch ≥ 50 dB) → rè. Thường do hạ 8-bit/ghép sai định dạng, hoặc nén (acompressor makeup) + alimiter ở bước cuối — đo từng bước để khoanh vùng');
     else ok.push('dải cao sạch (' + Math.round(o.hfRel) + ' dB)');
   }
   if (o.syllables) {

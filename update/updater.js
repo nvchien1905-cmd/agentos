@@ -198,9 +198,14 @@ function createUpdater(o) {
     opts = opts || {};
     fs.mkdirSync(stateDir, { recursive: true, mode: 0o700 });
     const lock = path.join(stateDir, 'lock');
-    try { if (now() - fs.statSync(lock).mtimeMs > 30 * 60000) fs.rmSync(lock, { force: true }); } catch (e) { /* chưa có */ }
+    // Khoá cũ: quá 30 phút, HOẶC tiến trình giữ khoá đã chết (01/01/2027: cửa sổ Cài đặt khởi động lại giữa lúc cập nhật → khoá sót, lần sau báo 'đang cập nhật' suốt 30 phút)
+    try {
+      const st = fs.statSync(lock); let pid = 0; try { pid = Number(fs.readFileSync(lock, 'utf8').trim()) || 0; } catch (e) { /* khoá rỗng (bản cũ) */ }
+      let alive = false; if (pid) { try { process.kill(pid, 0); alive = true; } catch (e) { alive = e.code === 'EPERM'; } }
+      if (now() - st.mtimeMs > 30 * 60000 || (pid && !alive) || (!pid && now() - st.mtimeMs > 5 * 60000)) fs.rmSync(lock, { force: true });
+    } catch (e) { /* chưa có */ }
     let fd;
-    try { fd = fs.openSync(lock, 'wx'); } catch (e) { return { ok: false, code: 'busy', error: 'Đang có một lần cập nhật khác chạy.' }; }
+    try { fd = fs.openSync(lock, 'wx'); try { fs.writeSync(fd, String(process.pid)); } catch (e) { /* ghi pid lỗi: vẫn giữ khoá */ } } catch (e) { return { ok: false, code: 'busy', error: 'Đang có một lần cập nhật khác chạy.' }; }
     try { return await applyLocked(opts); }
     finally { try { fs.closeSync(fd); } catch (e) { /* đã đóng */ } fs.rmSync(lock, { force: true }); }
   }

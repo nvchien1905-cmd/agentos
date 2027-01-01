@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.114",
-  "file": "agentos-update-2026.11.29.114.tar.gz",
-  "size": 2496976,
-  "sha256": "38ff037d7548276991ec4c4171d297170f427d83284fd53ec1d45db20a06ebe8",
+  "version": "2026.11.29.115",
+  "file": "agentos-update-2026.11.29.115.tar.gz",
+  "size": 2497284,
+  "sha256": "7be91ad0488fffb8ea9ab9b4c3c2716e3b391c330fb4f2ab58d54a701dee8ee9",
   "date": "2027-01-01",
-  "notes": "Soát video: không tính đổi cảnh giả (trượt/lật chính trang cũ rồi hiện lại)"
+  "notes": "Trình cập nhật tự gỡ khoá sót khi lần cập nhật trước bị ngắt"
 }

@@ -4,7 +4,7 @@ Chủ máy chốt (01/01/2027): mỗi video ra phải THẬT CHẤT LƯỢNG. Vi
 
 ## 0. Quy trình (không bỏ bước)
 1. **Kịch bản** có móc câu (mục 1), chia chương rõ (mục 5), mỗi chương 1 ý chính + 1 ví dụ/câu chuyện cụ thể. Soát sự thật, không hứa làm giàu, số liệu giả định thì nói "giả định". Rồi `agentos-video noidung <kịch bản> --so <thư mục kịch bản các video trước>` phải ĐẠT (mục 12) và tự đối chiếu mọi câu 🔎 — TRƯỚC khi tạo giọng (sửa sau khi có giọng rất tốn công).
-2. **Giọng đọc** (TTS) → `agentos-nghe <âm thanh> --kichban <kịch bản.txt>`: sửa chỗ sai/thiếu/nghe không rõ. Ghép/lọc giọng xong BẮT BUỘC `agentos-video giong <giọng đã xử lý.wav> --kichban <kịch bản>` phải ĐẠT (không rè/8-bit, nền ồn thấp, nhịp đọc 3,3–4,15 tiếng/giây tính cả chỗ nghỉ; chủ máy duyệt ≈ 3,85) — TRƯỚC khi dựng hình (mục 7).
+2. **Giọng đọc** (TTS) → `agentos-nghe <âm thanh> --kichban <kịch bản.txt>`: sửa chỗ sai/thiếu/nghe không rõ. Ghép/lọc giọng xong BẮT BUỘC `agentos-video giong <giọng đã xử lý.wav> --kichban <kịch bản>` phải ĐẠT (không rè/8-bit, nền ồn thấp, nhịp đọc 2,6–3,45 tiếng/giây tính cả chỗ nghỉ; chủ máy chốt ≈ 3,0) — TRƯỚC khi dựng hình (mục 7).
 3. **Hình**: lên danh sách CẢNH theo từng câu lời đọc (mục 2) — mỗi cảnh 4–8 giây, có chuyển động.
 4. **Dựng** (ffmpeg — từng video một), nhạc nền nhẹ (mục 7), màn cuối 20 giây (mục 4).
 5. **Soát**: `agentos-video soat <video.mp4> --anh <bia.jpg> --mota <mo-ta.txt> [--so <thư mục ảnh bìa cũ>]` → sửa hết ⚠️ → soát lại tới khi **ĐẠT**. MỞ XEM các ảnh trong thư mục `_soat/` (TONG-HOP, MO-DAU, MAN-CUOI) bằng mắt.
@@ -65,7 +65,13 @@ Chủ máy chốt (01/01/2027): mỗi video ra phải THẬT CHẤT LƯỢNG. Vi
 - Nguyên nhân: ghép câu bằng ffmpeg concat với khoảng lặng `-f lavfi -i anullsrc` — anullsrc ra **pcm_u8 (8-bit)** nên concat chọn 8-bit cho CẢ ĐOẠN → giọng còn ~225 mức, tiếng rè đi theo lời. File giọng gốc của TTS vẫn sạch; lọc khử nhiễu sau đó KHÔNG cứu được.
 - Cách đúng: mọi nhánh trước concat thêm `aformat=sample_fmts=fltp:channel_layouts=mono` (cả nhánh giọng lẫn nhánh anullsrc), hoặc tạo khoảng lặng bằng `apad`/`adelay`. Xuất WAV `-c:a pcm_s16le`.
 - Luôn đo `agentos-video giong <file>` sau MỖI bước xử lý tiếng; lỗi ở bước nào thì so với bước trước để khoanh vùng. Không tự nghe được thì tin số đo, đừng đoán.
-- Tốc độ: đo bằng `--kichban` (tiếng/giây tính CẢ chỗ nghỉ). Chủ máy nghe thử và CHỐT (01/01/2027): VieNeu "Thiện Minh" + `atempo=0.92` + nghỉ 0,55 giây giữa câu, 0,9 giây giữa chương ≈ 3,85 tiếng/giây = "vừa"; 4,3 = "hơi nhanh".
+- Tốc độ: đo bằng `--kichban` (tiếng/giây tính CẢ chỗ nghỉ). Chủ máy CHỐT 02/01/2027: ≈ 3,0 tiếng/giây (3,85 vẫn "hơi nhanh", 4,3 nhanh).
+
+### Giọng có NGỮ ĐIỆU, không "đọc như cái máy" (chủ máy chốt 02/01/2027)
+- Kịch bản phải là **VĂN NÓI**: câu ngắn 8–14 từ, nói với "bạn", có câu hỏi tu từ ("Nghe đơn giản, đúng không?"), câu liệt kê tách thành câu hỏi ngắn ("Du lịch? Ăn ngon? Hay là sách?"), dấu phẩy ở chỗ cần ngừng. Văn viết câu dài 20–25 từ → giọng máy đọc đều đều. `agentos-video noidung` bắt lỗi này.
+- Tạo giọng **TỪNG CÂU MỘT** (không gộp khúc 200 ký tự), cắt lặng đầu/đuôi mỗi câu, rồi chèn nghỉ: 0,55 giây sau câu thường, 0,75 giây sau câu hỏi/"…", 0,9–1 giây giữa chương. Cuối cùng `atempo=0.88` + loudnorm 1 lần.
+- VieNeu: ngữ điệu nằm ở giọng mẫu → chọn giọng "kể chuyện"; temperature 0.95 cho lên xuống tự nhiên hơn mặc định 0.8.
+- Kênh review sách (bot KT YTB): giọng **"Thanh Bình"** (VieNeu, nam Bắc, kể chuyện) — chủ máy nghe thử 4 giọng và chọn (02/01/2027).
 
 ## 8. Tiêu đề
 - ≤ 60 ký tự phần đầu là câu gây tò mò/lợi ích, sau đó `| tên sách`. Có từ khoá người ta tìm. Không giật tít sai sự thật.

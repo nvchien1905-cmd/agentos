@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.117",
-  "file": "agentos-update-2026.11.29.117.tar.gz",
-  "size": 2500649,
-  "sha256": "69b763717fbdc93a524ab44332b09006aac48d22bea92ded3521bb89847e990f",
+  "version": "2026.11.29.118",
+  "file": "agentos-update-2026.11.29.118.tar.gz",
+  "size": 2501540,
+  "sha256": "784711744eea5bf9b23241df4cb46a350584468637e287ab709192fd267d97de",
   "date": "2027-01-01",
-  "notes": "Đo nhịp đọc tính cả chỗ nghỉ, chuẩn ≈ 3,85 tiếng/giây theo chủ máy duyệt"
+  "notes": "Giọng có ngữ điệu: soát văn nói, tạo giọng từng câu, nhịp 3 tiếng/giây"
 }

@@ -46,7 +46,7 @@ const wordsOf = (t) => String(t).toLowerCase().normalize('NFC').replace(/[^\p{L}
 function shingles(t, n) { const w = wordsOf(t), out = new Set(); for (let i = 0; i + n <= w.length; i++) out.add(w.slice(i, i + n).join(' ')); return out; }
 // Soát nội dung: segs = readScript(...), old = [segs của video cũ]. Trả {warn:[], ok:[], facts:[], words, minutes}
 function contentCheck(segs, old, loai) {
-  const warn = [], ok = [], all = segs.map((x) => x.voice).join(' '), W = wordsOf(all), wps = 4.3;   // giọng tiếng Việt ~4,3 tiếng/giây (đo trên 43 video thật: 2.713 tiếng = 10,5 phút)
+  const warn = [], ok = [], all = segs.map((x) => x.voice).join(' '), W = wordsOf(all), wps = 3.0;   // nhịp chủ máy chốt 02/01/2027: ~3,0 tiếng/giây tính cả chỗ nghỉ (4,3 = nhanh, 3,85 = vẫn hơi nhanh)
   const short = loai === 'short', minutes = W.length / wps / 60;
   // 1. Móc câu: 15 giây đầu (~40 từ) phải là câu hỏi / tình huống / con số gây tò mò
   const head40 = W.slice(0, 40).join(' '), first = all.split(/(?<=[.?!…])\s+/).slice(0, 3).join(' ');
@@ -61,6 +61,12 @@ function contentCheck(segs, old, loai) {
   if (segs.length >= 3 && dry.length / segs.length > 0.35) warn.push(dry.length + '/' + segs.length + ' đoạn không có ví dụ/câu chuyện/con số cụ thể (VD: ' + dry.slice(0, 3).map((x) => '"' + (x.head || x.voice.slice(0, 30)) + '"').join(', ') + ') — nghe như giảng bài');
   // 4. Câu quá dài (giọng đọc khó nghe)
   const sents = all.split(/(?<=[.?!…])\s+/), longS = sents.filter((x) => wordsOf(x).length > 45);
+  // 4b. VĂN NÓI (chủ máy 02/01/2027: 'đọc như cái máy, chưa có ngữ điệu'): câu ngắn ~8–14 từ, có câu hỏi/gọi người xem
+  const sw = sents.filter((x) => x.trim()).map((x) => wordsOf(x).length), avgW = sw.length ? sw.reduce((a, b) => a + b, 0) / sw.length : 0;
+  const qs = sents.filter((x) => /\?\s*$/.test(x.trim())).length, needQ = Math.max(2, Math.round(minutes * 0.8));
+  if (!short && avgW > 18) warn.push('câu trung bình ' + avgW.toFixed(1) + ' từ — là VĂN VIẾT, giọng máy đọc lên đều đều như cái máy. Viết lại thành VĂN NÓI: câu ngắn 8–14 từ, nói với "bạn", có câu hỏi tu từ, ngắt bằng dấu phẩy');
+  else if (sw.length) ok.push('văn nói: câu trung bình ' + avgW.toFixed(1) + ' từ');
+  if (!short && minutes >= 2 && qs < needQ) warn.push('chỉ ' + qs + ' câu hỏi trong ~' + minutes.toFixed(0) + ' phút (cần ≥ ' + needQ + ') — thêm câu hỏi tu từ / hỏi người xem ("Nghe đơn giản, đúng không?") để giọng có lên xuống');
   if (longS.length > 2) warn.push(longS.length + ' câu dài > 45 từ — cắt ngắn để nghe dễ (VD: "' + longS[0].slice(0, 70) + '…")');
   // 5. Rào đón quá nhiều
   const hedge = (all.toLowerCase().match(/(tất nhiên|tuy vậy|tuy nhiên|lưu ý|cần cân nhắc|không phải lời khuyên|tự tìm hiểu kỹ|hỏi chuyên gia|mỗi người mỗi khác|hoàn cảnh mỗi người)/g) || []).length;
@@ -93,7 +99,7 @@ function contentCheck(segs, old, loai) {
 //  - bị hạ 8-bit: ffmpeg ghép chung với khoảng lặng `-f lavfi -i anullsrc` (anullsrc ra pcm_u8) → concat chọn u8 cho CẢ ĐOẠN
 //    → chỉ còn ~256 mức, lỗi làm tròn thành tiếng rè đi theo lời đọc. Dấu hiệu: mọi mẫu s16 là bội số của 256.
 //  - nền ồn chỗ ngắt câu cao so với lời (sạch ≈ −35 dB dưới lời; video rè ≈ −21 dB); tiếng xì > 13 kHz (đo ở ngoài, hfRel).
-//  - nhịp đọc: tiếng/giây tính cả chỗ nghỉ; chủ máy duyệt ≈ 3,85 (3,3–4,15 đạt), 4,3 là "hơi nhanh".
+//  - nhịp đọc: tiếng/giây tính cả chỗ nghỉ; chủ máy chốt 02/01/2027 ≈ 3,0 (2,6–3,45 đạt); 3,85 vẫn "hơi nhanh", 4,3 nhanh.
 function voiceCheck(s, sr, o) {
   o = o || {};
   const warn = [], ok = [], st = {};
@@ -105,7 +111,7 @@ function voiceCheck(s, sr, o) {
   const pause = rms.filter((x) => x > -90 && x < med - 20).sort((a, b) => a - b);
   const speechN = rms.filter((x) => x >= med - 20).length;
   // NHỊP ĐỌC = số tiếng / thời lượng từ tiếng đầu tới tiếng cuối (TÍNH CẢ chỗ nghỉ). Chủ máy nghe thử 01/01/2027:
-  // 4,3 tiếng/giây = "hơi nhanh"; 3,85 = "vừa" (atempo 0.92 + nghỉ 0,55 giây giữa câu). Đo "chỉ lúc đang nói" không phân biệt được.
+  // 4,3 = "hơi nhanh"; 3,85 = "vẫn hơi nhanh"; 3,0 (tạo từng câu + nghỉ 0,55/0,75 + atempo 0.88) = chốt 02/01/2027. Đo "chỉ lúc đang nói" không phân biệt được.
   const thr = med - 30; let a0 = rms.findIndex((x) => x >= thr), a1 = rms.length - 1; while (a1 > 0 && rms[a1] < thr) a1--;
   st.speechN = speechN; st.spanSec = a0 >= 0 ? (a1 - a0 + 1) * n / sr : 0; st.durSec = s.length / sr; st.medDb = med;
   st.pauseRel = pause.length >= 5 ? pct(pause, 0.5) - med : null;
@@ -128,9 +134,9 @@ function voiceCheck(s, sr, o) {
   if (o.syllables) {
     st.rate = st.spanSec ? o.syllables / st.spanSec : 0;
     const r = st.rate.toFixed(2).replace('.', ',');
-    if (st.rate > 4.15) warn.push('đọc NHANH: ' + r + ' tiếng/giây tính cả chỗ nghỉ (chủ máy duyệt ≈ 3,85; 4,3 là "hơi nhanh"). Làm chậm: atempo=0.92 cho giọng (hoặc tham số tốc độ của TTS) + nghỉ 0,55 giây giữa câu, 0,9 giây giữa chương');
-    else if (st.rate < 3.3) warn.push('đọc quá CHẬM: ' + r + ' tiếng/giây tính cả chỗ nghỉ (chủ máy duyệt ≈ 3,85)');
-    else ok.push('nhịp đọc ' + r + ' tiếng/giây tính cả chỗ nghỉ (chủ máy duyệt ≈ 3,85)');
+    if (st.rate > 3.45) warn.push('đọc NHANH: ' + r + ' tiếng/giây tính cả chỗ nghỉ (chủ máy chốt ≈ 3,0; 3,85 vẫn "hơi nhanh"). Làm chậm: tạo giọng TỪNG CÂU, nghỉ 0,55 giây sau câu thường / 0,75 giây sau câu hỏi, atempo=0.88');
+    else if (st.rate < 2.6) warn.push('đọc quá CHẬM: ' + r + ' tiếng/giây tính cả chỗ nghỉ (chủ máy chốt ≈ 3,0)');
+    else ok.push('nhịp đọc ' + r + ' tiếng/giây tính cả chỗ nghỉ (chủ máy chốt ≈ 3,0)');
   }
   return { warn, ok, st };
 }

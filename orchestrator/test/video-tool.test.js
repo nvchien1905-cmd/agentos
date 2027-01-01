@@ -169,8 +169,17 @@ test('voiceCheck: bắt giọng bị hạ 8-bit, nền ồn cao, đọc nhanh; g
   const bad = V.voiceCheck(mk(true, 1200), sr, { syllables: 30 });
   const all = bad.warn.join('\n');
   assert.ok(/HẠ 8-BIT/.test(all), all); assert.ok(/nền ồn/.test(all), all); assert.ok(/đọc NHANH/.test(all), all);
-  const good = V.voiceCheck(mk(false, 20), sr, { syllables: 21, hfRel: -60 });
+  const good = V.voiceCheck(mk(false, 20), sr, { syllables: 16, hfRel: -60 });
   assert.deepEqual(good.warn, [], good.warn.join('\n'));
   assert.ok(V.voiceCheck(mk(false, 20), sr, { lossy: true }).ok.every((x) => !/mức/.test(x)));
   assert.ok(/XÌ/.test(V.voiceCheck(mk(false, 20), 48000, { hfRel: -35 }).warn.join()));
+});
+
+test('noidung: bắt VĂN VIẾT câu dài, ít câu hỏi; văn nói thì đạt mục này', () => {
+  const viet = V.readScript(Array.from({ length: 6 }, (_, i) => '## Đoạn ' + i + '\nTác phẩm này trình bày một cách hệ thống những nguyên tắc quản lý tài chính cá nhân mà theo tác giả thì bất kỳ ai cũng có thể áp dụng được trong cuộc sống hằng ngày của mình. Ví dụ một người có thu nhập mười triệu thì nên phân bổ số tiền đó theo các nhóm chi tiêu khác nhau một cách hợp lý.').join('\n\n'));
+  const w1 = V.contentCheck(viet, [], 'dai').warn.join('\n');
+  assert.ok(/VĂN VIẾT/.test(w1), w1); assert.ok(/câu hỏi/.test(w1), w1);
+  const noi = V.readScript('## A\nBạn có bao giờ hết tiền giữa tháng? Mình thì có. Nghe quen, đúng không? Ví dụ lương mười triệu. Tiêu thế nào cho đủ? Du lịch? Ăn ngon? Hay là sách? Chọn một thứ thôi.');
+  const w2 = V.contentCheck(noi, [], 'dai').warn.join('\n');
+  assert.ok(!/VĂN VIẾT/.test(w2) && !/câu hỏi trong/.test(w2), w2);
 });

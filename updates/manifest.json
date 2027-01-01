@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.112",
-  "file": "agentos-update-2026.11.29.112.tar.gz",
-  "size": 2491986,
-  "sha256": "40db8df31fe527f2736361c824528f5b73b961bde1186919cc01e58edfb1386f",
+  "version": "2026.11.29.113",
+  "file": "agentos-update-2026.11.29.113.tar.gz",
+  "size": 2496391,
+  "sha256": "45fa2c85f018d0929a152804ef5217e5ee5a65b32aee5c2b470c223411dfbf48",
   "date": "2027-01-01",
-  "notes": "Cập nhật không còn khởi động lại bot đang có việc chạy nền (dựng video…) — chờ bot xong mới đổi bản"
+  "notes": "Soát NỘI DUNG video trước khi tạo giọng: agentos-video noidung (móc câu, lặp khuôn, ví dụ cụ thể, đối chiếu sự thật)"
 }

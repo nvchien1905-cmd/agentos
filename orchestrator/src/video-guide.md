@@ -3,7 +3,7 @@
 Chủ máy chốt (01/01/2027): mỗi video ra phải THẬT CHẤT LƯỢNG. Video kiểu "slide phẳng + người que đứng yên + chữ hiện từng bước" trong 12 phút là KHÔNG ĐẠT (kênh Review bài học hay: 0–1 lượt xem/video). Làm đúng các mục dưới, rồi `agentos-video soat` phải ĐẠT mới được đăng.
 
 ## 0. Quy trình (không bỏ bước)
-1. **Kịch bản** có móc câu (mục 1), chia chương rõ (mục 5), mỗi chương 1 ý chính + 1 ví dụ/câu chuyện cụ thể. Soát sự thật, không hứa làm giàu, số liệu giả định thì nói "giả định".
+1. **Kịch bản** có móc câu (mục 1), chia chương rõ (mục 5), mỗi chương 1 ý chính + 1 ví dụ/câu chuyện cụ thể. Soát sự thật, không hứa làm giàu, số liệu giả định thì nói "giả định". Rồi `agentos-video noidung <kịch bản> --so <thư mục kịch bản các video trước>` phải ĐẠT (mục 12) và tự đối chiếu mọi câu 🔎 — TRƯỚC khi tạo giọng (sửa sau khi có giọng rất tốn công).
 2. **Giọng đọc** (TTS) → `agentos-nghe <âm thanh> --kichban <kịch bản.txt>`: sửa chỗ sai/thiếu/nghe không rõ.
 3. **Hình**: lên danh sách CẢNH theo từng câu lời đọc (mục 2) — mỗi cảnh 4–8 giây, có chuyển động.
 4. **Dựng** (ffmpeg — từng video một), nhạc nền nhẹ (mục 7), màn cuối 20 giây (mục 4).
@@ -91,3 +91,11 @@ Mẫu đó hay vì: **một câu chuyện tò mò** ("làm sao đưa nước lê
 - Âm thanh: giọng kể có cảm xúc, nhạc nền nhẹ, tiếng động hợp cảnh (nước chảy, gõ tre…) từ kho âm thanh miễn phí bản quyền.
 - Kết: câu chốt + gợi tò mò cho tập sau; KHÔNG kết bằng màn hình chờ.
 - Soát: `agentos-video soat <short.mp4> --loai short --anh <bìa>` (cần ≥ 15 lần đổi cảnh/phút, không đoạn đứng yên ≥ 4 giây, chữ có ở giữa màn hình).
+
+## 12. Chất lượng NỘI DUNG (chủ máy chốt 01/01/2027 — soát trước khi tạo giọng)
+- **Mở bài:** câu đầu là câu hỏi/tình huống đời thường/con số bất ngờ. KHÔNG đọc năm xuất bản, tên gốc, tiểu sử tác giả trong 35 giây đầu — đưa lên màn hình hoặc để sau khi đã nêu giá trị.
+- **Không lặp khuôn giữa các video:** 43 video cũ của kênh Review bài học hay đều 16 đoạn với cùng tên đoạn "Những sai lầm hay gặp", "Ví dụ giả định", "Kế hoạch 30 ngày", "Điểm cần cân nhắc" → YouTube coi là nội dung sản xuất hàng loạt (hạn chế kiếm tiền, ít đề xuất). Mỗi video: số đoạn, thứ tự, kiểu mở bài khác nhau; tên đoạn nói đúng ý riêng của sách (VD "Sai lầm: chờ hoàn hảo mới bắt đầu").
+- **Kể chuyện, không giảng bài:** mỗi đoạn có 1 ví dụ/câu chuyện/con số cụ thể; tạo tò mò nối đoạn ("nhưng có một chỗ tác giả đã sai…"); có 1–2 điểm cao trào/bất ngờ.
+- **Nói thẳng:** chỉ 1 câu miễn trừ ngắn ở cuối (sách tiền bạc: "chỉ là tóm tắt, không phải lời khuyên tài chính"), không rào đón "tuy nhiên/lưu ý/tự tìm hiểu kỹ" ở mọi đoạn.
+- **Sự thật:** mọi tên sách, tác giả, năm, con số, trích dẫn phải đúng — đối chiếu từng câu `agentos-video noidung` liệt kê 🔎; không chắc thì bỏ câu đó.
+- Câu ≤ 30–45 từ (giọng máy đọc câu dài rất mệt tai); video dài 8–12 phút lời đọc, Shorts ≤ 60–90 giây.

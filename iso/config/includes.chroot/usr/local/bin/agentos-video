@@ -11,6 +11,10 @@
 //   agentos-video phude <giọng đọc|video> [--kichban kb.txt] [--loai short|dai] [--nhanh] [--ra tên]   phụ đề theo TỪNG TỪ (nghe bằng agentos-nghe):
 //        short → <tên>.ass kiểu Shorts kể chuyện: CHỮ KHOÁ TO giữa màn hình nhảy theo lời (*từ* trong kịch bản = tô vàng) + câu nhỏ phía trên;
 //        luôn kèm <tên>.srt (tải lên YouTube). In chữ lên hình: ffmpeg -i v.mp4 -vf "ass=<tên>.ass" ...
+//   agentos-video noidung <kịch bản.json|.txt|.md> [--so <thư mục kịch bản cũ>] [--loai dai|short]   SOÁT NỘI DUNG trước khi tạo giọng:
+//        móc câu 15 giây đầu, không đọc thông tin sách quá sớm, mỗi đoạn có ví dụ/chuyện cụ thể, câu quá dài, rào đón quá nhiều,
+//        LẶP KHUÔN với video cũ (tên đoạn, câu chữ trùng — YouTube hạn chế kiếm tiền nội dung hàng loạt), câu miễn trừ tài chính;
+//        in danh sách câu có NĂM/SỐ LIỆU/TÊN RIÊNG để tự đối chiếu sự thật.
 //   agentos-video ghep <cảnh.json> --ra video.mp4 [--giong giọng.wav] [--phude x.ass] [--nhac nhạc.mp3] [--loai short|dai]
 //        ghép ảnh (ảnh AI từ agentos-anh-ai, ảnh thật) / đoạn phim thành video CÓ CHUYỂN ĐỘNG: mỗi ảnh đẩy vào/kéo ra/lướt ngang–dọc,
 //        cảnh.json = [{"anh":"01.png","dur":3.5,"chuyen":"vao|ra|trai|phai|len|xuong"}, …] (thiếu chuyen → tự đổi lần lượt);
@@ -24,6 +28,65 @@ const ROOT = process.env.AGENTOS_DIR || '/opt/agentos';
 const GUIDE = [path.join(ROOT, 'orchestrator/src/video-guide.md'), path.join(__dirname, '../../../../../../orchestrator/src/video-guide.md')];
 
 // ---------- phần tính toán thuần (kiểm thử được) ----------
+// Kịch bản: JSON {segments:[{head,voice}]} | mảng như vậy | văn bản có '## tiêu đề' | đoạn cách nhau 1 dòng trống
+function readScript(text) {
+  let j = null; try { j = JSON.parse(text); } catch (e) { /* văn bản */ }
+  if (j) {
+    const arr = Array.isArray(j) ? j : (j.segments || j.scenes || j.canh || []);
+    return arr.map((x) => ({ head: String(x.head || x.title || x.tieude || ''), voice: String(x.voice || x.text || x.loi || '') })).filter((x) => x.voice.trim());
+  }
+  const t = String(text).replace(/\r/g, '');
+  if (/^#{1,3} /m.test(t)) return t.split(/^#{1,3} /m).filter((b) => b.trim()).map((b) => { const [h, ...r] = b.split('\n'); return { head: h.trim(), voice: r.join(' ').trim() }; }).filter((x) => x.voice);
+  return t.split(/\n\s*\n/).map((b) => ({ head: '', voice: b.replace(/\s+/g, ' ').trim() })).filter((x) => x.voice);
+}
+const normHead = (h) => String(h).split(':')[0].toLowerCase().normalize('NFC').replace(/\d+/g, '#').replace(/ba mươi/g, '#').replace(/[^\p{L}#\s]/gu, ' ').replace(/\b(những|các|khi|thử|để|và|sách|cuốn|bắt đầu|áp dụng|đọc)\b/g, ' ').replace(/\s+/g, ' ').trim();
+const wordsOf = (t) => String(t).toLowerCase().normalize('NFC').replace(/[^\p{L}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+function shingles(t, n) { const w = wordsOf(t), out = new Set(); for (let i = 0; i + n <= w.length; i++) out.add(w.slice(i, i + n).join(' ')); return out; }
+// Soát nội dung: segs = readScript(...), old = [segs của video cũ]. Trả {warn:[], ok:[], facts:[], words, minutes}
+function contentCheck(segs, old, loai) {
+  const warn = [], ok = [], all = segs.map((x) => x.voice).join(' '), W = wordsOf(all), wps = 4.3;   // giọng tiếng Việt ~4,3 tiếng/giây (đo trên 43 video thật: 2.713 tiếng = 10,5 phút)
+  const short = loai === 'short', minutes = W.length / wps / 60;
+  // 1. Móc câu: 15 giây đầu (~40 từ) phải là câu hỏi / tình huống / con số gây tò mò
+  const head40 = W.slice(0, 40).join(' '), first = all.split(/(?<=[.?!…])\s+/).slice(0, 3).join(' ');
+  if (/\?/.test(first) || /(tưởng tượng|bạn có bao giờ|bạn đã bao giờ|bạn có từng|vì sao|tại sao|điều gì|bí mật|sai lầm|hãy thử)/.test(head40)) ok.push('có móc câu ở 15 giây đầu');
+  else warn.push('15 giây đầu CHƯA có móc câu (câu hỏi, tình huống đời thường, con số bất ngờ) — người xem bỏ đi ngay');
+  // 2. Không đọc thông tin sách (năm xuất bản, tác giả, tên gốc) quá sớm
+  const early = W.slice(0, short ? 25 : 90).join(' ');
+  if (/(xuất bản|năm hai nghìn|tên gốc|tác giả|bản cập nhật|\b(19|20)\d\d\b)/.test(early)) warn.push('mở đầu đọc THÔNG TIN SÁCH (năm xuất bản/tác giả/tên gốc) trong ' + (short ? '10' : '35') + ' giây đầu — nói giá trị/câu chuyện trước, thông tin sách để sau hoặc đưa lên màn hình');
+  // 3. Mỗi đoạn có ví dụ/câu chuyện cụ thể
+  const concrete = /(ví dụ|chẳng hạn|giả sử|câu chuyện|kể rằng|hãy tưởng tượng|một người|một lần|triệu|nghìn|phần trăm|\d)/;
+  const dry = segs.filter((x) => !concrete.test(x.voice.toLowerCase()));
+  if (segs.length >= 3 && dry.length / segs.length > 0.35) warn.push(dry.length + '/' + segs.length + ' đoạn không có ví dụ/câu chuyện/con số cụ thể (VD: ' + dry.slice(0, 3).map((x) => '"' + (x.head || x.voice.slice(0, 30)) + '"').join(', ') + ') — nghe như giảng bài');
+  // 4. Câu quá dài (giọng đọc khó nghe)
+  const sents = all.split(/(?<=[.?!…])\s+/), longS = sents.filter((x) => wordsOf(x).length > 45);
+  if (longS.length > 2) warn.push(longS.length + ' câu dài > 45 từ — cắt ngắn để nghe dễ (VD: "' + longS[0].slice(0, 70) + '…")');
+  // 5. Rào đón quá nhiều
+  const hedge = (all.toLowerCase().match(/(tất nhiên|tuy vậy|tuy nhiên|lưu ý|cần cân nhắc|không phải lời khuyên|tự tìm hiểu kỹ|hỏi chuyên gia|mỗi người mỗi khác|hoàn cảnh mỗi người)/g) || []).length;
+  if (hedge > Math.max(8, minutes * 1.2)) warn.push('rào đón quá nhiều (' + hedge + ' lần "tuy nhiên/lưu ý/tự tìm hiểu…") — giữ 1 câu miễn trừ ở cuối, còn lại nói thẳng');
+  // 6. Câu miễn trừ khi nói về tài chính/đầu tư
+  if (/(đầu tư|cổ phiếu|tài chính|lãi suất|làm giàu|chứng khoán)/.test(all.toLowerCase()) && !/không phải lời khuyên/.test(all.toLowerCase())) warn.push('nói về tiền/đầu tư nhưng THIẾU câu "chỉ là tóm tắt, không phải lời khuyên tài chính"');
+  // 7. Lặp khuôn với video cũ
+  if (old.length) {
+    const heads = segs.map((x) => normHead(x.head)).filter(Boolean);
+    const oldHeads = old.map((o) => new Set(o.map((x) => normHead(x.head)).filter(Boolean)));
+    const common = heads.filter((h) => h && oldHeads.filter((S) => S.has(h)).length >= Math.max(2, old.length * 0.3));
+    if (heads.length && (common.length >= 3 || common.length / heads.length >= 0.2)) warn.push('LẶP KHUÔN: ' + common.length + '/' + heads.length + ' tên đoạn giống hệt các video cũ (' + [...new Set(common)].slice(0, 4).map((h) => '"' + h + '"').join(', ') + ') — YouTube hạn chế kiếm tiền nội dung sản xuất hàng loạt: đặt tên đoạn theo nội dung riêng của sách, đổi cấu trúc');
+    const cnt = segs.length, same = old.filter((o) => o.length === cnt).length;
+    if (old.length >= 3 && same / old.length >= 0.8) warn.push('cấu trúc giống hệt: ' + same + '/' + old.length + ' video cũ cũng đúng ' + cnt + ' đoạn — thay đổi số đoạn/thứ tự/kiểu mở bài giữa các video');
+    const mine = shingles(all, 8); let worst = 0, worstN = 0;
+    old.forEach((o, i) => { const S = shingles(o.map((x) => x.voice).join(' '), 8); let n = 0; for (const k of mine) if (S.has(k)) n++; if (n > worst) { worst = n; worstN = i; } });
+    const rate = mine.size ? worst / mine.size : 0;
+    if (rate > 0.08) warn.push('câu chữ trùng ' + Math.round(rate * 100) + '% với 1 video cũ (#' + (worstN + 1) + ') — viết lại phần lặp (mở đầu/kết/chuyển đoạn)');
+    else ok.push('không trùng câu chữ với ' + old.length + ' video cũ');
+  }
+  // 8. Thời lượng
+  if (!short && minutes > 16) warn.push('lời đọc dài ~' + minutes.toFixed(0) + ' phút — cắt bớt ý phụ (8–12 phút là vừa)');
+  if (short && minutes > 1.5) warn.push('Shorts dài ~' + Math.round(minutes * 60) + ' giây — tối đa ~60–90 giây');
+  // Câu cần đối chiếu sự thật: có năm, số, phần trăm, tên riêng viết hoa giữa câu
+  const facts = sents.filter((x) => /(\b(1[5-9]|20)\d\d\b|năm (một|hai) nghìn|phần trăm|%|\d|triệu|tỷ|nghiên cứu|thống kê)/i.test(x) || /\s[A-ZÀ-Ỹ][\p{Ll}]+(-[\p{L}]+)+/u.test(x)).map((x) => x.trim().slice(0, 160));
+  return { warn, ok, facts, words: W.length, minutes };
+}
+
 function fmtT(s) {
   s = Math.max(0, Math.floor(s));
   const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60;
@@ -475,6 +538,19 @@ function main() {
     const bad = checkChapters(parseChapters(txt), 0);
     console.log(txt);
     if (bad.length) { console.error('\n⚠️ ' + bad.join('\n⚠️ ')); process.exit(1); }
+  } else if (cmd === 'noidung') {
+    if (!o._[0] || !fs.existsSync(o._[0])) { console.error('Cách dùng: agentos-video noidung <kịch bản.json|.txt|.md> [--so <thư mục kịch bản cũ>] [--loai dai|short]'); process.exit(2); }
+    const segs = readScript(fs.readFileSync(o._[0], 'utf8'));
+    if (!segs.length) { console.error('Không đọc được lời đọc trong ' + o._[0]); process.exit(2); }
+    const me = path.resolve(o._[0]), old = [];
+    for (const d of o.so) { let fl = []; try { fl = fs.statSync(d).isDirectory() ? fs.readdirSync(d).map((f) => path.join(d, f)) : [d]; } catch (e) { continue; }
+      for (const f of fl) if (/\.(json|txt|md)$/.test(f) && path.resolve(f) !== me) { try { const x = readScript(fs.readFileSync(f, 'utf8')); if (x.length) old.push(x); } catch (e) { /* bỏ qua */ } } }
+    const r = contentCheck(segs, old, o.loai);
+    console.log('📝 ' + path.basename(o._[0]) + ' · ' + segs.length + ' đoạn · ' + r.words + ' từ · ~' + r.minutes.toFixed(1) + ' phút lời đọc' + (old.length ? ' · so với ' + old.length + ' kịch bản cũ' : ' · (chưa so lặp khuôn: thêm --so <thư mục kịch bản cũ>)'));
+    r.ok.forEach((x) => console.log('✅ ' + x)); r.warn.forEach((x) => console.log('⚠️ ' + x));
+    if (r.facts.length) { console.log('\n🔎 TỰ ĐỐI CHIẾU SỰ THẬT ' + r.facts.length + ' câu có năm/số liệu/tên riêng (sai 1 câu là mất uy tín kênh):'); r.facts.slice(0, 30).forEach((x) => console.log('   • ' + x)); if (r.facts.length > 30) console.log('   … và ' + (r.facts.length - 30) + ' câu nữa'); }
+    console.log(r.warn.length ? '\n❌ NỘI DUNG CHƯA ĐẠT: ' + r.warn.length + ' lỗi — sửa kịch bản TRƯỚC khi tạo giọng.' : '\n✅ NỘI DUNG ĐẠT — nhớ đối chiếu các câu 🔎 rồi mới tạo giọng.');
+    process.exit(r.warn.length ? 1 : 0);
   } else if (cmd === 'ghep') {
     if (!o._[0] || !o.ra) { console.error('Cách dùng: agentos-video ghep <cảnh.json> --ra video.mp4 [--giong giọng.wav] [--phude x.ass] [--nhac nhạc.mp3] [--loai short|dai]'); process.exit(2); }
     try { process.exit(ghep(o._[0], o)); } catch (e) { console.error('❌ ' + e.message); process.exit(1); }
@@ -496,10 +572,10 @@ function main() {
       console.log('✅ ' + base + '.ass — in lên video dọc: ffmpeg -i video.mp4 -vf "ass=' + base + '.ass" -c:a copy ra.mp4  (phông Be Vietnam Pro; thiếu thì: agentos-design fonts)');
     }
   } else {
-    console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 18).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+    console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 22).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
     if (cmd && cmd !== 'help' && cmd !== '-h') process.exit(1);
   }
 }
 
 if (require.main === module) main();
-module.exports = { motion, planScenes, scriptTokens, alignScript, buildSrt, buildAss, sentences, parseLog, evaluate, parseChapters, checkChapters, chaptersFrom, aHash, hamming, ocrWords, fmtT, parseT };
+module.exports = { readScript, contentCheck, normHead, motion, planScenes, scriptTokens, alignScript, buildSrt, buildAss, sentences, parseLog, evaluate, parseChapters, checkChapters, chaptersFrom, aHash, hamming, ocrWords, fmtT, parseT };

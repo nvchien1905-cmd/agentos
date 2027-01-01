@@ -133,3 +133,22 @@ test('AI tạo ảnh: thêm phong cách, đọc danh sách, khổ dọc 1080×19
   const py = fs.readFileSync(path.join(__dirname, '..', 'src', 'anh_ai.py'), 'utf8');
   assert.match(py, /mkldnn\.enabled = False/);   // CPU chỉ có AVX: bật oneDNN chậm 37 lần
 });
+
+test('agentos-video noidung: bắt mở bài đọc thông tin sách, lặp khuôn, thiếu miễn trừ; kịch bản tốt thì đạt', () => {
+  const V = require('../../iso/config/includes.chroot/usr/local/bin/agentos-video');
+  const mk = (first, heads) => ({ segments: heads.map((h, i) => ({ head: h, voice: i === 0 ? first : 'Đoạn ' + h + ' nói về đầu tư dài hạn, chẳng hạn một người để dành hai triệu mỗi tháng. Đây chỉ là tóm tắt, không phải lời khuyên tài chính.' })) });
+  const khuon = ['Mở đầu: sách X', 'Những sai lầm hay gặp', 'Ví dụ giả định', 'Kế hoạch ba mươi ngày thử áp dụng', 'Tóm lại và cuốn tiếp theo'];
+  const old = [1, 2, 3].map((n) => V.readScript(JSON.stringify({ segments: khuon.map((h) => ({ head: h, voice: 'Video cũ số ' + n + ' kể chuyện khác hẳn về ' + h + ' với ví dụ ' + n + ' quyển vở.' })) })));
+  const bad = V.contentCheck(V.readScript(JSON.stringify(mk('Cuốn sách của tác giả A, xuất bản năm 2009, tên gốc là B.' + ' Nó nói về tiền.'.repeat(12), khuon))), old, 'dai');
+  assert.ok(bad.warn.some((w) => /THÔNG TIN SÁCH/.test(w)));
+  assert.ok(bad.warn.some((w) => /LẶP KHUÔN/.test(w)));
+  assert.ok(bad.warn.some((w) => /móc câu/.test(w)));
+  assert.ok(bad.facts.some((f) => /2009/.test(f)));
+  const good = V.contentCheck(V.readScript(JSON.stringify(mk('Vì sao hai người cùng lương mà mười năm sau một người dư dả?', ['Câu hỏi hai người bạn', 'Tiền tự chạy khi lương về', 'Chỗ sách chưa hợp người Việt']))), old, 'dai');
+  assert.deepStrictEqual(good.warn.filter((w) => !/cấu trúc/.test(w)), []);
+  const noDisc = V.contentCheck(V.readScript('## A\nVì sao đầu tư cổ phiếu lại lãi? Ví dụ một người mua 10 cổ phiếu.'), [], 'dai');
+  assert.ok(noDisc.warn.some((w) => /lời khuyên tài chính/.test(w)));
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../src/index.js'), 'utf8');
+  assert.match(src, /agentos-video noidung/);
+  assert.match(require('fs').readFileSync(require('path').join(__dirname, '../src/video-guide.md'), 'utf8'), /## 12\. Chất lượng NỘI DUNG/);
+});

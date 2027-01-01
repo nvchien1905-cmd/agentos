@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.109",
-  "file": "agentos-update-2026.11.29.109.tar.gz",
-  "size": 2481740,
-  "sha256": "b8fb37e058a4c71765eb6aea702d111fe02e926e484af5a640eecc129e4020a2",
-  "date": "2026-12-31",
-  "notes": "Video thật chất lượng: sổ tay chuẩn + agentos-video soat/chuong/phude (Shorts kể chuyện chữ khoá); việc chạy nền hiện trong Telegram"
+  "version": "2026.11.29.110",
+  "file": "agentos-update-2026.11.29.110.tar.gz",
+  "size": 2490588,
+  "sha256": "92c9b73d53915f71a7c170905feca5681c215c6d3004f0a1e39ce39c6f67a2d1",
+  "date": "2027-01-01",
+  "notes": "AI tạo ảnh miễn phí trên máy (agentos-anh-ai) + agentos-video ghep: dựng Shorts kể chuyện cảnh chuyển động, chữ khoá"
 }

@@ -1,0 +1,94 @@
+#!/usr/bin/env node
+'use strict';
+// agentos-anh-ai — AI TẠO ẢNH MIỄN PHÍ, KHÔNG GIỚI HẠN, chạy ngay trên máy (SD-Turbo bằng CPU; không gửi gì ra ngoài, không tốn token).
+//   agentos-anh-ai tao "<mô tả TIẾNG ANH>" --ra anh.png [--doc|--ngang|--vuong] [--kieu 3d|anh|ve|khong] [--seed N] [--buoc 1-4]
+//   agentos-anh-ai loat <tệp> [--ra <thư mục>] [--doc|--ngang|--vuong] [--kieu ...]   nhiều ảnh, nạp mô hình 1 lần (NHANH hơn gọi tao nhiều lần)
+//        tệp .txt: mỗi dòng 1 mô tả (dòng trống / # bỏ qua) → 01.png, 02.png…;  tệp .json: [{"prompt":"…","ra":"canh1.png","seed":1}]
+//   agentos-anh-ai tinhtrang                               đã cài xong chưa, mô hình ở đâu
+// Lưu ý: mô tả viết TIẾNG ANH (mô hình không hiểu tiếng Việt); ảnh KHÔNG có chữ đọc được — chữ thì thêm sau bằng ffmpeg/HTML.
+// Khổ: --doc 1080×1920 (Shorts/Reels, mặc định), --ngang 1920×1080 (YouTube), --vuong 1080×1080. Máy tạo 512×912 rồi phóng to.
+// Tốc độ: ~1–2 phút/ảnh (x79). Cả máy chỉ tạo 1 loạt ảnh một lúc (xếp hàng). Việc dài (>5 ảnh) chạy nền bằng agentos-nen.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const cp = require('child_process');
+
+const ROOT = process.env.AGENTOS_DIR || '/opt/agentos';
+const PY = process.env.AGENTOS_ANH_AI_PY || path.join(ROOT, 'imggen-venv/bin/python3');
+const MODEL = process.env.AGENTOS_ANH_AI_MODEL || path.join(ROOT, 'imggen/sd-turbo');
+const WORKER = [path.join(ROOT, 'orchestrator/src/anh_ai.py'), path.join(__dirname, '../../../../../../orchestrator/src/anh_ai.py')].find((p) => fs.existsSync(p));
+const LOCK = '/dev/shm/agentos-anh-ai.lock';
+
+const KIEU = {
+  '3d': 'cinematic 3d render, octane render, highly detailed, soft volumetric light, vibrant colors',
+  anh: 'professional photograph, natural light, sharp focus, highly detailed, 35mm',
+  ve: 'digital illustration, clean shapes, vivid colors, detailed',
+  khong: '',
+};
+const KHO = { doc: [512, 912, 1080, 1920], ngang: [912, 512, 1920, 1080], vuong: [640, 640, 1080, 1080] };
+
+function opts(argv) {
+  const o = { _: [], kho: 'doc', kieu: '3d' };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--doc' || a === '--ngang' || a === '--vuong') o.kho = a.slice(2);
+    else if (/^--(ra|kieu|seed|buoc)$/.test(a)) o[a.slice(2)] = argv[++i];
+    else o._.push(a);
+  }
+  return o;
+}
+function withStyle(p, kieu) { const s = KIEU[kieu] === undefined ? KIEU['3d'] : KIEU[kieu]; return s && !p.toLowerCase().includes(s.split(',')[0]) ? p.replace(/[.\s]+$/, '') + ', ' + s : p; }
+function readList(file, outDir) {
+  const txt = fs.readFileSync(file, 'utf8');
+  if (/\.json$/i.test(file)) {
+    const arr = JSON.parse(txt);
+    return (Array.isArray(arr) ? arr : arr.items || []).map((x, i) => ({ prompt: String(x.prompt || x.mota || ''), out: path.resolve(outDir, x.ra || x.out || String(i + 1).padStart(2, '0') + '.png'), seed: x.seed }));
+  }
+  return txt.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l, i) => ({ prompt: l, out: path.resolve(outDir, String(i + 1).padStart(2, '0') + '.png') }));
+}
+function threads() { return Math.max(2, Math.min(8, Math.floor(os.cpus().length / 2))); }
+function ready() { return fs.existsSync(PY) && fs.existsSync(WORKER || '/nonexistent') && (fs.existsSync(MODEL) || process.env.AGENTOS_ANH_AI_MODEL); }
+
+function run(items, o) {
+  if (!ready()) {
+    console.error('AI tạo ảnh CHƯA cài xong trên máy này (đang tự cài sau bản cập nhật, ~10–20 phút; tải ~4 GB). Kiểm tra: agentos-anh-ai tinhtrang');
+    return 3;
+  }
+  const bad = items.filter((x) => !x.prompt || /[^\x00-\x7F]/.test(x.prompt.replace(/[’‘“”—–…]/g, '')));
+  if (bad.length) { console.error('Mô tả phải viết TIẾNG ANH, không dấu (mô hình không hiểu tiếng Việt): "' + (bad[0].prompt || '(trống)').slice(0, 80) + '"'); return 2; }
+  const [w, h, W, H] = KHO[o.kho] || KHO.doc;
+  const job = { steps: Number(o.buoc) || 2, threads: threads(), model: MODEL, items: items.map((x) => ({ prompt: withStyle(x.prompt, o.kieu), out: x.out, w, h, outW: W, outH: H, seed: x.seed !== undefined ? Number(x.seed) : (o.seed !== undefined ? Number(o.seed) : undefined) })) };
+  const jf = path.join(os.tmpdir(), 'agentos-anh-ai-' + process.pid + '.json');
+  fs.writeFileSync(jf, JSON.stringify(job));
+  console.error('agentos-anh-ai: ' + items.length + ' ảnh ' + W + '×' + H + ' (~1–2 phút/ảnh; đang xếp hàng nếu máy đang tạo ảnh khác)…');
+  const env = Object.assign({}, process.env, { OMP_NUM_THREADS: String(job.threads), HF_HUB_OFFLINE: fs.existsSync(MODEL) ? '1' : '0', PYTHONUNBUFFERED: '1' });
+  const r = cp.spawnSync('flock', [LOCK, 'nice', '-n', '10', PY, WORKER, jf], { stdio: ['ignore', 'pipe', 'inherit'], env, encoding: 'utf8' });
+  try { fs.unlinkSync(jf); } catch (e) { /* bỏ qua */ }
+  if (r.status !== 0) { console.error('❌ Tạo ảnh lỗi (' + (r.signal === 'SIGKILL' ? 'bị dừng vì HẾT RAM — AI tạo ảnh cần ~5 GB RAM trống; đợi việc nặng khác xong rồi thử lại' : 'mã ' + (r.signal || r.status)) + ')'); return 1; }
+  let ok = []; try { ok = JSON.parse(r.stdout.trim().split('\n').pop()).ok; } catch (e) { /* bỏ qua */ }
+  for (const f of ok) console.log('✅ ' + f);
+  console.log('MỞ XEM từng ảnh bằng mắt: ảnh AI hay lỗi tay/mặt/vật thể méo, chữ vô nghĩa → tạo lại (đổi --seed hoặc sửa mô tả).');
+  return 0;
+}
+
+function main() {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const o = opts(rest);
+  if (cmd === 'tao') {
+    if (!o._[0] || !o.ra) { console.error('Cách dùng: agentos-anh-ai tao "<mô tả tiếng Anh>" --ra anh.png [--doc|--ngang|--vuong] [--kieu 3d|anh|ve|khong] [--seed N]'); process.exit(2); }
+    process.exit(run([{ prompt: o._.join(' '), out: path.resolve(o.ra) }], o));
+  } else if (cmd === 'loat') {
+    if (!o._[0] || !fs.existsSync(o._[0])) { console.error('Cách dùng: agentos-anh-ai loat <tệp .txt|.json> [--ra thư mục]'); process.exit(2); }
+    const items = readList(o._[0], o.ra || path.join(path.dirname(path.resolve(o._[0])), 'anh-ai'));
+    if (!items.length) { console.error('Tệp không có mô tả nào'); process.exit(2); }
+    process.exit(run(items, o));
+  } else if (cmd === 'tinhtrang') {
+    console.log(ready() ? '✅ Đã cài: mô hình ' + MODEL : '⏳ Chưa cài xong (python ' + (fs.existsSync(PY) ? 'có' : 'chưa') + ', mô hình ' + (fs.existsSync(MODEL) ? 'có' : 'chưa') + '). Nhật ký cài: /var/log/agentos-anh-ai-caidat.log');
+  } else {
+    console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 12).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+    if (cmd && cmd !== 'help' && cmd !== '-h') process.exit(1);
+  }
+}
+
+if (require.main === module) main();
+module.exports = { withStyle, readList, opts, KHO };

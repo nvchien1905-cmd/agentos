@@ -124,7 +124,12 @@ if [ -f /usr/local/bin/agentos-ffmpeg-gate ]; then
 fi
 # Tai cho bot (28/12/2026): agentos-nghe nghe hộ video/âm thanh (lời đọc, chỗ không rõ, im lặng, so kịch bản)
 chmod 755 /usr/local/bin/agentos-nghe 2>/dev/null || true
-chmod 755 /usr/local/bin/agentos-zalo /usr/local/bin/agentos-design /usr/local/bin/agentos-nen /usr/local/bin/agentos-video 2>/dev/null || true
+chmod 755 /usr/local/bin/agentos-zalo /usr/local/bin/agentos-design /usr/local/bin/agentos-nen /usr/local/bin/agentos-video /usr/local/bin/agentos-anh-ai /usr/local/sbin/agentos-anh-ai-caidat 2>/dev/null || true
+# AI tạo ảnh miễn phí trên máy (01/01/2027): cài nền 1 lần (PyTorch CPU + SD-Turbo ~4 GB), không chặn cập nhật
+if [ ! -f /opt/agentos/imggen/sd-turbo/model_index.json ] && ! systemctl is-active --quiet agentos-anh-ai-caidat 2>/dev/null; then
+  systemctl reset-failed agentos-anh-ai-caidat 2>/dev/null || true
+  systemd-run --unit=agentos-anh-ai-caidat --no-block --property=Nice=15 /usr/local/sbin/agentos-anh-ai-caidat >/dev/null 2>&1 || true
+fi
 # ImageMagick (montage/convert…) mặc định ăn hết luồng CPU mỗi lệnh → trần 2 luồng/lệnh trong policy.xml (28/12/2026: 5 montage song song = tải 41/16)
 if [ -f /usr/local/sbin/agentos-magick-limit ]; then chmod 755 /usr/local/sbin/agentos-magick-limit; /usr/local/sbin/agentos-magick-limit 2 || true; fi
 for f in /etc/systemd/system/agentos-agent-a*.service; do [ -f "$f" ] && sed -i 's/^TasksMax=1024$/TasksMax=8192/' "$f" || true; done

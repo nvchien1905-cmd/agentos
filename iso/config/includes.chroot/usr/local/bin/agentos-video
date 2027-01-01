@@ -11,6 +11,10 @@
 //   agentos-video phude <giọng đọc|video> [--kichban kb.txt] [--loai short|dai] [--nhanh] [--ra tên]   phụ đề theo TỪNG TỪ (nghe bằng agentos-nghe):
 //        short → <tên>.ass kiểu Shorts kể chuyện: CHỮ KHOÁ TO giữa màn hình nhảy theo lời (*từ* trong kịch bản = tô vàng) + câu nhỏ phía trên;
 //        luôn kèm <tên>.srt (tải lên YouTube). In chữ lên hình: ffmpeg -i v.mp4 -vf "ass=<tên>.ass" ...
+//   agentos-video ghep <cảnh.json> --ra video.mp4 [--giong giọng.wav] [--phude x.ass] [--nhac nhạc.mp3] [--loai short|dai]
+//        ghép ảnh (ảnh AI từ agentos-anh-ai, ảnh thật) / đoạn phim thành video CÓ CHUYỂN ĐỘNG: mỗi ảnh đẩy vào/kéo ra/lướt ngang–dọc,
+//        cảnh.json = [{"anh":"01.png","dur":3.5,"chuyen":"vao|ra|trai|phai|len|xuong"}, …] (thiếu chuyen → tự đổi lần lượt);
+//        in phụ đề .ass, trộn giọng + nhạc nền nhỏ (−20 dB), chuẩn −14 LUFS. Cảnh cuối tự kéo dài cho hết giọng đọc.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -118,7 +122,8 @@ function evaluate(m) {
   const sc = (L.scenes || []).filter((t) => t < endZone).sort((a, b) => a - b).filter((t, i, a) => i === 0 || t - a[i - 1] >= 1);
   const perMin = endZone > 0 ? sc.length / (endZone / 60) : 0;
   const need = short ? 15 : 5;
-  add(perMin < need, 'đổi cảnh ' + perMin.toFixed(1) + ' lần/phút' + (perMin < need ? ' — cần ≥ ' + need + ' (mỗi cảnh ' + (short ? '2–4' : '4–8') + ' giây)' : ''));
+  const slow = Math.round(perMin * 10) / 10 < need;
+  add(slow, 'đổi cảnh ' + perMin.toFixed(1) + ' lần/phút' + (slow ? ' — cần ≥ ' + need + ' (mỗi cảnh ' + (short ? '2–4' : '4–8') + ' giây)' : ''));
   const hook = sc.filter((t) => t <= 15).length;
   add(hook < (short ? 4 : 2), '15 giây đầu đổi hình ' + hook + ' lần' + (hook < (short ? 4 : 2) ? ' — mở đầu phải mạnh, đổi hình ≥ ' + (short ? 4 : 2) + ' lần' : ''));
   const firstFreeze = freezes.find(([a]) => a < 5);
@@ -217,6 +222,79 @@ function buildAss(words) {
     }
   }
   return head.concat(ev).join('\n') + '\n';
+}
+
+// ---------- ghép cảnh thành video ----------
+const MOVES = ['vao', 'trai', 'ra', 'phai', 'len', 'xuong'];
+// Biểu thức zoompan cho một kiểu chuyển động; N = số khung của cảnh
+function motion(kind, N) {
+  const c = { x: "iw/2-(iw/zoom/2)", y: "ih/2-(ih/zoom/2)" };
+  switch (kind) {
+    case 'ra': return { z: '1.14-0.14*on/' + N, x: c.x, y: c.y };
+    case 'trai': return { z: '1.14', x: '(iw-iw/zoom)*(1-on/' + N + ')', y: c.y };
+    case 'phai': return { z: '1.14', x: '(iw-iw/zoom)*on/' + N, y: c.y };
+    case 'len': return { z: '1.14', x: c.x, y: '(ih-ih/zoom)*(1-on/' + N + ')' };
+    case 'xuong': return { z: '1.14', x: c.x, y: '(ih-ih/zoom)*on/' + N };
+    default: return { z: '1+0.14*on/' + N, x: c.x, y: c.y };
+  }
+}
+// Kế hoạch ghép: chuẩn hoá danh sách cảnh, kéo cảnh cuối cho khớp độ dài giọng đọc
+function planScenes(list, voiceDur) {
+  const sc = (Array.isArray(list) ? list : list.canh || list.scenes || []).map((x, i) => ({
+    src: x.anh || x.video || x.src, dur: Math.max(0.5, Number(x.dur) || 0), move: MOVES.includes(x.chuyen) ? x.chuyen : MOVES[i % MOVES.length],
+  }));
+  if (sc.some((x) => !x.src)) throw new Error('mỗi cảnh cần "anh" (hoặc "video")');
+  if (sc.some((x) => !(x.dur > 0.5))) for (const x of sc) if (!(x.dur > 0.5)) x.dur = voiceDur ? voiceDur / sc.length : 4;
+  const sum = sc.reduce((a, x) => a + x.dur, 0);
+  if (voiceDur && sc.length && sum < voiceDur + 0.3) sc[sc.length - 1].dur += voiceDur + 0.3 - sum;
+  return sc;
+}
+function ghep(file, o) {
+  const short = o.loai !== 'dai';
+  const [W, H] = short ? [1080, 1920] : [1920, 1080];
+  const base = path.dirname(path.resolve(file));
+  const abs = (p) => (path.isAbsolute(p) ? p : path.join(base, p));
+  let voiceDur = 0;
+  if (o.giong) voiceDur = probe(o.giong).dur;
+  const sc = planScenes(JSON.parse(fs.readFileSync(file, 'utf8')), voiceDur);
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'agentos-ghep-'));
+  const list = [];
+  sc.forEach((x, i) => {
+    const src = abs(x.src); if (!fs.existsSync(src)) throw new Error('không thấy ' + src);
+    const out = path.join(tmp, 'c' + String(i).padStart(3, '0') + '.mp4');
+    const N = Math.round(x.dur * 30);
+    const isVid = /\.(mp4|mov|webm|mkv)$/i.test(src);
+    const fit = 'scale=' + W * 2 + ':' + H * 2 + ':force_original_aspect_ratio=increase,crop=' + W * 2 + ':' + H * 2;
+    const mv = motion(x.move, N);
+    const vf = isVid ? 'scale=' + W + ':' + H + ':force_original_aspect_ratio=increase,crop=' + W + ':' + H + ',fps=30,format=yuv420p'
+      : fit + ",zoompan=z='" + mv.z + "':x='" + mv.x + "':y='" + mv.y + "':d=" + N + ':s=' + W + 'x' + H + ':fps=30,format=yuv420p';
+    const inArgs = isVid ? ['-stream_loop', '-1', '-i', src] : ['-loop', '1', '-framerate', '30', '-i', src];
+    const r = run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y'].concat(inArgs, ['-t', x.dur.toFixed(3), '-vf', vf, '-an', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '19', '-threads', '2', out]));
+    if (r.code) throw new Error('dựng cảnh ' + (i + 1) + ' lỗi: ' + r.err.trim().slice(-300));
+    list.push("file '" + out + "'");
+    console.error('agentos-video ghep: cảnh ' + (i + 1) + '/' + sc.length + ' (' + x.move + ', ' + x.dur.toFixed(1) + 's)');
+  });
+  fs.writeFileSync(path.join(tmp, 'list.txt'), list.join('\n'));
+  const vOnly = path.join(tmp, 'v.mp4');
+  let r = run('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'concat', '-safe', '0', '-i', path.join(tmp, 'list.txt'), '-c', 'copy', vOnly]);
+  if (r.code) throw new Error('nối cảnh lỗi: ' + r.err.trim().slice(-300));
+  const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', vOnly];
+  let ai = 0; const mix = [];
+  if (o.giong) { args.push('-i', o.giong); ai++; mix.push('[' + ai + ':a]aresample=48000,volume=1.0[g]'); }
+  if (o.nhac) { args.push('-stream_loop', '-1', '-i', o.nhac); ai++; mix.push('[' + ai + ':a]aresample=48000,volume=' + (o.giong ? '0.10' : '0.6') + '[m]'); }
+  const vf = o.phude ? ['-vf', 'ass=' + o.phude.replace(/\\/g, '/').replace(/:/g, '\\:')] : [];
+  let amap = [];
+  if (mix.length) {
+    const fc = mix.join(';') + ';' + (o.giong && o.nhac ? '[g][m]amix=inputs=2:duration=first:normalize=0,' : o.giong ? '[g]' : '[m]') + 'loudnorm=I=-14:TP=-1.5[a]';
+    amap = ['-filter_complex', fc, '-map', '0:v', '-map', '[a]', '-c:a', 'aac', '-b:a', '160k'];
+  }
+  const total = sc.reduce((a, x) => a + x.dur, 0);
+  r = run('ffmpeg', args.concat(vf, amap.length ? amap : ['-map', '0:v'], ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-threads', '4', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', '-t', total.toFixed(2), path.resolve(o.ra)]));
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) { /* bỏ qua */ }
+  if (r.code) throw new Error('ghép cuối lỗi: ' + r.err.trim().slice(-300));
+  console.log('✅ ' + path.resolve(o.ra) + ' · ' + fmtT(total) + ' · ' + sc.length + ' cảnh · ' + W + '×' + H);
+  console.log('Tiếp theo BẮT BUỘC: agentos-video soat ' + o.ra + (short ? ' --loai short' : '') + ' --anh <bìa> …');
+  return 0;
 }
 
 // ---------- phần chạy thật ----------
@@ -334,8 +412,9 @@ function soat(file, o) {
       const sz = run('identify', ['-format', '%w %h', a + '[0]']).out.trim().split(' ').map(Number);
       const kb = Math.round(fs.statSync(a).size / 1024);
       if (sz.length === 2 && sz[0]) {
-        const r169 = Math.abs(sz[0] / sz[1] - 16 / 9) < 0.02;
-        (sz[0] >= 1280 && r169 ? ok : bad).push('BÌA ' + sz[0] + '×' + sz[1] + (sz[0] >= 1280 && r169 ? '' : ' — cần 1280×720 (16:9)'));
+        const r169 = Math.abs(sz[0] / sz[1] - 16 / 9) < 0.02, r916 = loai === 'short' && Math.abs(sz[1] / sz[0] - 16 / 9) < 0.02;
+        const good = Math.min(sz[0], sz[1]) >= 720 && (r169 || r916);
+        (good ? ok : bad).push('BÌA ' + sz[0] + '×' + sz[1] + (good ? '' : loai === 'short' ? ' — cần 1080×1920 (9:16) hoặc 1280×720' : ' — cần 1280×720 (16:9)'));
       }
       if (kb > 2048) bad.push('BÌA nặng ' + kb + ' KB — YouTube giới hạn 2 MB');
       const words = ocr(a, 11);
@@ -373,7 +452,7 @@ function opts(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--so') { while (argv[i + 1] && !argv[i + 1].startsWith('--')) o.so.push(argv[++i]); continue; }
-    if (/^--(anh|mota|loai|ra|kichban)$/.test(a)) { o[a.slice(2)] = argv[++i]; continue; }
+    if (/^--(anh|mota|loai|ra|kichban|giong|phude|nhac)$/.test(a)) { o[a.slice(2)] = argv[++i]; continue; }
     if (a === '--nhanh') { o.nhanh = true; continue; }
     o._.push(a);
   }
@@ -396,6 +475,9 @@ function main() {
     const bad = checkChapters(parseChapters(txt), 0);
     console.log(txt);
     if (bad.length) { console.error('\n⚠️ ' + bad.join('\n⚠️ ')); process.exit(1); }
+  } else if (cmd === 'ghep') {
+    if (!o._[0] || !o.ra) { console.error('Cách dùng: agentos-video ghep <cảnh.json> --ra video.mp4 [--giong giọng.wav] [--phude x.ass] [--nhac nhạc.mp3] [--loai short|dai]'); process.exit(2); }
+    try { process.exit(ghep(o._[0], o)); } catch (e) { console.error('❌ ' + e.message); process.exit(1); }
   } else if (cmd === 'phude') {
     const src = o._[0];
     if (!src || !fs.existsSync(src)) { console.error('Cách dùng: agentos-video phude <giọng đọc|video> [--kichban kb.txt] [--loai short|dai] [--ra tên]'); process.exit(2); }
@@ -414,10 +496,10 @@ function main() {
       console.log('✅ ' + base + '.ass — in lên video dọc: ffmpeg -i video.mp4 -vf "ass=' + base + '.ass" -c:a copy ra.mp4  (phông Be Vietnam Pro; thiếu thì: agentos-design fonts)');
     }
   } else {
-    console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 14).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+    console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 18).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
     if (cmd && cmd !== 'help' && cmd !== '-h') process.exit(1);
   }
 }
 
 if (require.main === module) main();
-module.exports = { scriptTokens, alignScript, buildSrt, buildAss, sentences, parseLog, evaluate, parseChapters, checkChapters, chaptersFrom, aHash, hamming, ocrWords, fmtT, parseT };
+module.exports = { motion, planScenes, scriptTokens, alignScript, buildSrt, buildAss, sentences, parseLog, evaluate, parseChapters, checkChapters, chaptersFrom, aHash, hamming, ocrWords, fmtT, parseT };

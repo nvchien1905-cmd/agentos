@@ -105,3 +105,31 @@ test('bộ điều phối dặn mọi việc video dùng chuẩn + soát; cập 
   const apply = fs.readFileSync(path.join(__dirname, '..', '..', 'update', 'apply.sh'), 'utf8');
   assert.match(apply, /\/usr\/local\/bin\/agentos-video/);
 });
+
+test('ghép cảnh: chuyển động đổi lần lượt, cảnh cuối kéo cho hết giọng đọc', () => {
+  const sc = V.planScenes([{ anh: 'a.png', dur: 3 }, { anh: 'b.png', dur: 3, chuyen: 'len' }, { anh: 'c.png', dur: 2 }], 10);
+  assert.deepEqual(sc.map((x) => x.move), ['vao', 'len', 'ra']);
+  assert.ok(Math.abs(sc[2].dur - 4.3) < 1e-9);
+  assert.deepEqual(V.planScenes([{ anh: 'a' }, { anh: 'b' }], 8).map((x) => Math.round(x.dur * 100) / 100), [4, 4.3]);
+  assert.throws(() => V.planScenes([{ dur: 2 }], 0), /anh/);
+  assert.match(V.motion('phai', 90).x, /on\/90/);
+  assert.match(V.motion('vao', 60).z, /^1\+0\.14\*on\/60$/);
+});
+
+test('AI tạo ảnh: thêm phong cách, đọc danh sách, khổ dọc 1080×1920', () => {
+  const A = require(path.join(__dirname, '..', '..', 'iso/config/includes.chroot/usr/local/bin/agentos-anh-ai'));
+  assert.match(A.withStyle('bamboo water wheel.', '3d'), /^bamboo water wheel, cinematic 3d render/);
+  assert.equal(A.withStyle('x', 'khong'), 'x');
+  assert.deepEqual(A.KHO.doc, [512, 912, 1080, 1920]);
+  const tmp = path.join(require('os').tmpdir(), 'anh-' + process.pid + '.txt');
+  fs.writeFileSync(tmp, '# ghi chú\nfirst scene\n\nsecond scene\n');
+  const l = A.readList(tmp, '/out');
+  assert.deepEqual(l.map((x) => x.prompt), ['first scene', 'second scene']);
+  assert.equal(path.basename(l[1].out), '02.png');
+  fs.unlinkSync(tmp);
+  assert.equal(cp.spawnSync(process.execPath, ['--check', path.join(__dirname, '..', '..', 'iso/config/includes.chroot/usr/local/bin/agentos-anh-ai')]).status, 0);
+  const apply = fs.readFileSync(path.join(__dirname, '..', '..', 'update', 'apply.sh'), 'utf8');
+  assert.match(apply, /systemd-run --unit=agentos-anh-ai-caidat/);
+  const py = fs.readFileSync(path.join(__dirname, '..', 'src', 'anh_ai.py'), 'utf8');
+  assert.match(py, /mkldnn\.enabled = False/);   // CPU chỉ có AVX: bật oneDNN chậm 37 lần
+});

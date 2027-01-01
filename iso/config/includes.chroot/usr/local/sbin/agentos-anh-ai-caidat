@@ -1,0 +1,27 @@
+#!/bin/sh
+# AgentOS: cài AI tạo ảnh miễn phí (PyTorch CPU + diffusers + mô hình SD-Turbo ~2,6 GB) — apply.sh gọi chạy nền 1 lần sau cập nhật.
+# Giấy phép mô hình: Stability AI Community License (dùng thương mại miễn phí khi doanh thu < 1 triệu USD/năm).
+set -e
+V=/opt/agentos/imggen-venv
+M=/opt/agentos/imggen/sd-turbo
+exec >>/var/log/agentos-anh-ai-caidat.log 2>&1
+echo "== $(date) bắt đầu cài"
+[ -x "$V/bin/python3" ] || python3 -m venv "$V"
+"$V/bin/pip" install -q --no-cache-dir torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+"$V/bin/pip" install -q --no-cache-dir diffusers==0.44.0 transformers==5.27.1 accelerate==1.16.0 safetensors==0.8.0 pillow==13.0.0 huggingface_hub==2.9.0
+if [ ! -f "$M/model_index.json" ]; then
+  mkdir -p "$M.tmp"
+  # tải kiểu HTTP thường (máy chủ "xet" của HuggingFace hay đứt giữa chừng), tự thử lại 5 lần, tải tiếp phần dở
+  ok=0
+  for n in 1 2 3 4 5; do
+    if HF_HUB_DISABLE_XET=1 "$V/bin/python3" -c "
+from huggingface_hub import snapshot_download
+snapshot_download('stabilityai/sd-turbo', local_dir='$M.tmp', allow_patterns=['model_index.json','*/config.json','*.txt','tokenizer/*','scheduler/*','*fp16.safetensors'])
+"; then ok=1; break; fi
+    echo "tải lỗi lần $n, thử lại sau 60 giây"; sleep 60
+  done
+  [ "$ok" = 1 ] || { echo "== $(date) TẢI MÔ HÌNH LỖI — sẽ thử lại ở lần cập nhật sau"; exit 1; }
+  rm -rf "$M"; mv "$M.tmp" "$M"
+fi
+chmod -R a+rX /opt/agentos/imggen "$V"
+echo "== $(date) cài xong"

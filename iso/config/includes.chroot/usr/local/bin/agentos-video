@@ -642,8 +642,9 @@ function main() {
     const segs = readScript(fs.readFileSync(o._[0], 'utf8'));
     if (!segs.length) { console.error('Không đọc được lời đọc trong ' + o._[0]); process.exit(2); }
     const me = path.resolve(o._[0]), old = [];
+    const numOf = (p) => (path.basename(p).match(/\d{2,}/g) || []).join('-'), myNum = numOf(me);   // bỏ qua bản cũ của CHÍNH video này (kich-ban-116 ↔ kich-ban-vn-116)
     for (const d of o.so) { let fl = []; try { fl = fs.statSync(d).isDirectory() ? fs.readdirSync(d).map((f) => path.join(d, f)) : [d]; } catch (e) { continue; }
-      for (const f of fl) if (/\.(json|txt|md)$/.test(f) && path.resolve(f) !== me) { try { const x = readScript(fs.readFileSync(f, 'utf8')); if (x.length) old.push(x); } catch (e) { /* bỏ qua */ } } }
+      for (const f of fl) if (/\.(json|txt|md)$/.test(f) && path.resolve(f) !== me && !(myNum && numOf(f) === myNum)) { try { const x = readScript(fs.readFileSync(f, 'utf8')); if (x.length) old.push(x); } catch (e) { /* bỏ qua */ } } }
     const r = contentCheck(segs, old, o.loai);
     console.log('📝 ' + path.basename(o._[0]) + ' · ' + segs.length + ' đoạn · ' + r.words + ' từ · ~' + r.minutes.toFixed(1) + ' phút lời đọc' + (old.length ? ' · so với ' + old.length + ' kịch bản cũ' : ' · (chưa so lặp khuôn: thêm --so <thư mục kịch bản cũ>)'));
     r.ok.forEach((x) => console.log('✅ ' + x)); r.warn.forEach((x) => console.log('⚠️ ' + x));

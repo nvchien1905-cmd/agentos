@@ -202,7 +202,7 @@ function createBgTasks(o) {
     scan, render, tick,
     // Đang có việc nền THẬT SỰ làm (dựng video…) → khởi động lại bot (cập nhật/đổi cấu hình) sẽ giết nó (cùng cgroup dịch vụ) → coi là bận.
     // Việc chỉ ngồi chờ hẹn giờ / máy chủ mở sẵn không tính (không thì chờ mãi).
-    busy() { const l = last.length ? last : scan().tasks; return l.some((x) => x.kind === 'work'); },
+    busy() { const l = last.length ? last : scan().tasks; return l.some((x) => x.kind === 'work' || x.titled); },   // việc đăng ký bằng agentos-nen luôn tính là bận
     // Có tin khác gửi vào chat của chủ máy → thẻ bị đẩy lên, lần sau đăng lại xuống cuối
     noteOutgoing(chat) { if (st.msgId && String(chat) === String(st.chat)) buried = true; },
     start(ms) { const t = setInterval(tick, ms || 60000); if (t.unref) t.unref(); const t0 = setTimeout(tick, 15000); if (t0.unref) t0.unref(); return t; },

@@ -88,9 +88,24 @@ function createUpdater(o) {
     try {
       let Db; try { Db = require(P('opt/agentos/orchestrator/node_modules/better-sqlite3')); } catch (e) { Db = require('better-sqlite3'); }
       const db = new Db(path.join(home, 'data/agentos.db'), { readonly: true, fileMustExist: true });
-      try { return db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('running','queued')").get().n > 0; } finally { db.close(); }
-    } catch (e) { return false; }
+      try { if (db.prepare("SELECT COUNT(*) AS n FROM jobs WHERE status IN ('running','queued')").get().n > 0) return true; } finally { db.close(); }
+    } catch (e) { /* không đọc được sổ việc: xét tiếp việc chạy nền */ }
+    return bgBusy(home);
   });
+  // Việc CHẠY NỀN của bot (dựng video bằng agentos-nen, ffmpeg…) nằm trong cùng nhóm dịch vụ (cgroup) → khởi động lại bot là giết nó.
+  // 01/01/2027: cập nhật .111 khởi động lại bot KT YTB giữa lúc dựng 43 video vì chỉ đếm việc trong sổ → nay xét cả việc nền.
+  function bgBusy(home) {
+    if (!systemd) return false;
+    try {
+      const unit = 'agentos-agent-' + path.basename(home) + '.service';
+      const show = require('child_process').execFileSync('systemctl', ['show', unit, '-p', 'MainPID', '-p', 'ControlGroup', '--value'], { encoding: 'utf8', timeout: 5000 }).trim().split('\n');
+      const pid = Number(show[0]), cg = String(show[1] || '').trim();
+      if (!pid || !cg) return false;
+      const { createBgTasks } = require(P('opt/agentos/orchestrator/src/bgtasks.js'));
+      const bt = createBgTasks({ uid: fs.statSync(home).uid, pid, cgroup: cg, nenDir: path.join(home, '.agentos-nen'), minAgeSec: 0 });
+      return bt.scan().tasks.some((x) => x.kind === 'work' || x.titled);
+    } catch (e) { log('bgBusy ' + path.basename(home) + ': ' + e.message); return false; }
+  }
   // Bot phụ (agentos-agent-aN) chạy cùng mã nguồn: khởi động lại để dùng bản mới (không làm hỏng cập nhật nếu lỗi — chỉ ghi nhật ký)
   async function restartAgents() {
     if (!systemd) return [];
@@ -190,7 +205,7 @@ function createUpdater(o) {
     finally { try { fs.closeSync(fd); } catch (e) { /* đã đóng */ } fs.rmSync(lock, { force: true }); }
   }
 
-  return { check, apply, installed, fetchSigned };
+  return { check, apply, installed, fetchSigned, agentBusy };
 }
 
 module.exports = { createUpdater, DEFAULT_URL };

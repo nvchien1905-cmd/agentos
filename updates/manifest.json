@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.111",
-  "file": "agentos-update-2026.11.29.111.tar.gz",
-  "size": 2491251,
-  "sha256": "8a0868c1b9eaf8e5e29dfe50afbd77afbc49aecd4949adb7160b456c9d4de590",
+  "version": "2026.11.29.112",
+  "file": "agentos-update-2026.11.29.112.tar.gz",
+  "size": 2491986,
+  "sha256": "40db8df31fe527f2736361c824528f5b73b961bde1186919cc01e58edfb1386f",
   "date": "2027-01-01",
-  "notes": "AI tạo ảnh: chỉ cài trên máy RAM ≥ 12 GB, từ chối khi thiếu RAM trống để máy yếu không bị đơ"
+  "notes": "Cập nhật không còn khởi động lại bot đang có việc chạy nền (dựng video…) — chờ bot xong mới đổi bản"
 }

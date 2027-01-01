@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.110",
-  "file": "agentos-update-2026.11.29.110.tar.gz",
-  "size": 2490588,
-  "sha256": "92c9b73d53915f71a7c170905feca5681c215c6d3004f0a1e39ce39c6f67a2d1",
+  "version": "2026.11.29.111",
+  "file": "agentos-update-2026.11.29.111.tar.gz",
+  "size": 2491251,
+  "sha256": "8a0868c1b9eaf8e5e29dfe50afbd77afbc49aecd4949adb7160b456c9d4de590",
   "date": "2027-01-01",
-  "notes": "AI tạo ảnh miễn phí trên máy (agentos-anh-ai) + agentos-video ghep: dựng Shorts kể chuyện cảnh chuyển động, chữ khoá"
+  "notes": "AI tạo ảnh: chỉ cài trên máy RAM ≥ 12 GB, từ chối khi thiếu RAM trống để máy yếu không bị đơ"
 }

@@ -126,7 +126,10 @@ fi
 chmod 755 /usr/local/bin/agentos-nghe 2>/dev/null || true
 chmod 755 /usr/local/bin/agentos-zalo /usr/local/bin/agentos-design /usr/local/bin/agentos-nen /usr/local/bin/agentos-video /usr/local/bin/agentos-anh-ai /usr/local/sbin/agentos-anh-ai-caidat 2>/dev/null || true
 # AI tạo ảnh miễn phí trên máy (01/01/2027): cài nền 1 lần (PyTorch CPU + SD-Turbo ~4 GB), không chặn cập nhật
-if [ ! -f /opt/agentos/imggen/sd-turbo/model_index.json ] && ! systemctl is-active --quiet agentos-anh-ai-caidat 2>/dev/null; then
+# CHỈ máy đủ mạnh: RAM ≥ 12 GB và ổ còn ≥ 15 GB (máy yếu không cài → không tải 4 GB, không bị đơ; bot dùng ảnh thật/tự vẽ HTML)
+ANH_AI_RAM=$(awk '/MemTotal/{print int($2/1048576)}' /proc/meminfo 2>/dev/null || echo 0)
+ANH_AI_DISK=$(df -Pk /opt 2>/dev/null | awk 'NR==2{print int($4/1048576)}')
+if [ "${ANH_AI_RAM:-0}" -ge 12 ] && [ "${ANH_AI_DISK:-0}" -ge 15 ] && [ ! -f /opt/agentos/imggen/sd-turbo/model_index.json ] && ! systemctl is-active --quiet agentos-anh-ai-caidat 2>/dev/null; then
   systemctl reset-failed agentos-anh-ai-caidat 2>/dev/null || true
   systemd-run --unit=agentos-anh-ai-caidat --no-block --property=Nice=15 /usr/local/sbin/agentos-anh-ai-caidat >/dev/null 2>&1 || true
 fi

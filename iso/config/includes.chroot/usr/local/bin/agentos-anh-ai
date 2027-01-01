@@ -47,13 +47,19 @@ function readList(file, outDir) {
   return txt.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#')).map((l, i) => ({ prompt: l, out: path.resolve(outDir, String(i + 1).padStart(2, '0') + '.png') }));
 }
 function threads() { return Math.max(2, Math.min(8, Math.floor(os.cpus().length / 2))); }
+// RAM còn trống (GB) — tạo ảnh cần ~5 GB; thiếu thì từ chối thay vì làm máy đơ/đẩy việc khác ra swap
+function memAvailGB() { try { const m = /MemAvailable:\s+(\d+)/.exec(fs.readFileSync('/proc/meminfo', 'utf8')); return m ? Number(m[1]) / 1048576 : Infinity; } catch (e) { return Infinity; } }
+const NEED_GB = Number(process.env.AGENTOS_ANH_AI_NEED_GB || 5.5);
 function ready() { return fs.existsSync(PY) && fs.existsSync(WORKER || '/nonexistent') && (fs.existsSync(MODEL) || process.env.AGENTOS_ANH_AI_MODEL); }
 
 function run(items, o) {
   if (!ready()) {
-    console.error('AI tạo ảnh CHƯA cài xong trên máy này (đang tự cài sau bản cập nhật, ~10–20 phút; tải ~4 GB). Kiểm tra: agentos-anh-ai tinhtrang');
+    const ram = os.totalmem() / 1073741824;
+    console.error(ram < 11.5 ? 'Máy này YẾU (RAM ' + ram.toFixed(0) + ' GB < 12 GB) nên KHÔNG cài AI tạo ảnh — dùng ảnh thật/ảnh có giấy phép hoặc tự vẽ bằng HTML (agentos-design).' : 'AI tạo ảnh CHƯA cài xong trên máy này (đang tự cài sau bản cập nhật, ~10–20 phút; tải ~4 GB). Kiểm tra: agentos-anh-ai tinhtrang');
     return 3;
   }
+  const free = memAvailGB();
+  if (free < NEED_GB) { console.error('Máy đang thiếu RAM trống (' + free.toFixed(1) + ' GB < ' + NEED_GB + ' GB cần cho AI tạo ảnh) — đợi việc nặng khác (dựng video, giọng đọc) xong rồi thử lại, KHÔNG chạy song song.'); return 4; }
   const bad = items.filter((x) => !x.prompt || /[^\x00-\x7F]/.test(x.prompt.replace(/[’‘“”—–…]/g, '')));
   if (bad.length) { console.error('Mô tả phải viết TIẾNG ANH, không dấu (mô hình không hiểu tiếng Việt): "' + (bad[0].prompt || '(trống)').slice(0, 80) + '"'); return 2; }
   const [w, h, W, H] = KHO[o.kho] || KHO.doc;
@@ -62,7 +68,7 @@ function run(items, o) {
   fs.writeFileSync(jf, JSON.stringify(job));
   console.error('agentos-anh-ai: ' + items.length + ' ảnh ' + W + '×' + H + ' (~1–2 phút/ảnh; đang xếp hàng nếu máy đang tạo ảnh khác)…');
   const env = Object.assign({}, process.env, { OMP_NUM_THREADS: String(job.threads), HF_HUB_OFFLINE: fs.existsSync(MODEL) ? '1' : '0', PYTHONUNBUFFERED: '1' });
-  const r = cp.spawnSync('flock', [LOCK, 'nice', '-n', '10', PY, WORKER, jf], { stdio: ['ignore', 'pipe', 'inherit'], env, encoding: 'utf8' });
+  const r = cp.spawnSync('flock', [LOCK, 'nice', '-n', '10', 'ionice', '-c3', PY, WORKER, jf], { stdio: ['ignore', 'pipe', 'inherit'], env, encoding: 'utf8' });
   try { fs.unlinkSync(jf); } catch (e) { /* bỏ qua */ }
   if (r.status !== 0) { console.error('❌ Tạo ảnh lỗi (' + (r.signal === 'SIGKILL' ? 'bị dừng vì HẾT RAM — AI tạo ảnh cần ~5 GB RAM trống; đợi việc nặng khác xong rồi thử lại' : 'mã ' + (r.signal || r.status)) + ')'); return 1; }
   let ok = []; try { ok = JSON.parse(r.stdout.trim().split('\n').pop()).ok; } catch (e) { /* bỏ qua */ }

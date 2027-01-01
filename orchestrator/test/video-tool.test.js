@@ -129,7 +129,7 @@ test('AI tạo ảnh: thêm phong cách, đọc danh sách, khổ dọc 1080×19
   fs.unlinkSync(tmp);
   assert.equal(cp.spawnSync(process.execPath, ['--check', path.join(__dirname, '..', '..', 'iso/config/includes.chroot/usr/local/bin/agentos-anh-ai')]).status, 0);
   const apply = fs.readFileSync(path.join(__dirname, '..', '..', 'update', 'apply.sh'), 'utf8');
-  assert.match(apply, /systemd-run --unit=agentos-anh-ai-caidat/);
+  assert.match(apply, /systemd-run --unit=agentos-anh-ai-caidat/); assert.match(apply, /ANH_AI_RAM.*-ge 12/s);
   const py = fs.readFileSync(path.join(__dirname, '..', 'src', 'anh_ai.py'), 'utf8');
   assert.match(py, /mkldnn\.enabled = False/);   // CPU chỉ có AVX: bật oneDNN chậm 37 lần
 });

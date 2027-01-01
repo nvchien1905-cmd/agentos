@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.116",
-  "file": "agentos-update-2026.11.29.116.tar.gz",
-  "size": 2500359,
-  "sha256": "e361ed63dca90fe18de8eb83b5c022ec6a66fe6189ed1742c79d8c67e21e797b",
+  "version": "2026.11.29.117",
+  "file": "agentos-update-2026.11.29.117.tar.gz",
+  "size": 2500649,
+  "sha256": "69b763717fbdc93a524ab44332b09006aac48d22bea92ded3521bb89847e990f",
   "date": "2027-01-01",
-  "notes": "Soát giọng đọc: bắt lỗi rè 8-bit, nền ồn, tốc độ đọc (agentos-video giong)"
+  "notes": "Đo nhịp đọc tính cả chỗ nghỉ, chuẩn ≈ 3,85 tiếng/giây theo chủ máy duyệt"
 }

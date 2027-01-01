@@ -93,7 +93,7 @@ function contentCheck(segs, old, loai) {
 //  - bị hạ 8-bit: ffmpeg ghép chung với khoảng lặng `-f lavfi -i anullsrc` (anullsrc ra pcm_u8) → concat chọn u8 cho CẢ ĐOẠN
 //    → chỉ còn ~256 mức, lỗi làm tròn thành tiếng rè đi theo lời đọc. Dấu hiệu: mọi mẫu s16 là bội số của 256.
 //  - nền ồn chỗ ngắt câu cao so với lời (sạch ≈ −35 dB dưới lời; video rè ≈ −21 dB); tiếng xì > 13 kHz (đo ở ngoài, hfRel).
-//  - tốc độ: tiếng/giây KHI ĐANG NÓI (tính trên khung có lời). Dễ nghe ≈ 3,8–4,6; 116 rè đọc 5,1 → khán giả kêu nhanh.
+//  - nhịp đọc: tiếng/giây tính cả chỗ nghỉ; chủ máy duyệt ≈ 3,85 (3,3–4,15 đạt), 4,3 là "hơi nhanh".
 function voiceCheck(s, sr, o) {
   o = o || {};
   const warn = [], ok = [], st = {};
@@ -104,7 +104,10 @@ function voiceCheck(s, sr, o) {
   const med = pct(live, 0.5);
   const pause = rms.filter((x) => x > -90 && x < med - 20).sort((a, b) => a - b);
   const speechN = rms.filter((x) => x >= med - 20).length;
-  st.speechSec = speechN * n / sr; st.durSec = s.length / sr; st.medDb = med;
+  // NHỊP ĐỌC = số tiếng / thời lượng từ tiếng đầu tới tiếng cuối (TÍNH CẢ chỗ nghỉ). Chủ máy nghe thử 01/01/2027:
+  // 4,3 tiếng/giây = "hơi nhanh"; 3,85 = "vừa" (atempo 0.92 + nghỉ 0,55 giây giữa câu). Đo "chỉ lúc đang nói" không phân biệt được.
+  const thr = med - 30; let a0 = rms.findIndex((x) => x >= thr), a1 = rms.length - 1; while (a1 > 0 && rms[a1] < thr) a1--;
+  st.speechN = speechN; st.spanSec = a0 >= 0 ? (a1 - a0 + 1) * n / sr : 0; st.durSec = s.length / sr; st.medDb = med;
   st.pauseRel = pause.length >= 5 ? pct(pause, 0.5) - med : null;
   if (!o.lossy) {
     let nz = 0, m256 = 0; const lv = new Set();
@@ -123,11 +126,11 @@ function voiceCheck(s, sr, o) {
     else ok.push('dải cao sạch (' + Math.round(o.hfRel) + ' dB)');
   }
   if (o.syllables) {
-    st.rate = st.speechSec ? o.syllables / st.speechSec : 0;
-    const r = st.rate.toFixed(1).replace('.', ',');
-    if (st.rate > 4.7) warn.push('đọc NHANH: ' + r + ' tiếng/giây khi đang nói (dễ nghe 3,8–4,6). Làm chậm: ffmpeg atempo=0.9 cho giọng (hoặc tham số tốc độ của TTS) + nghỉ 0,4–0,6 giây giữa câu, 0,8–1 giây giữa chương');
-    else if (st.rate < 3.2) warn.push('đọc quá CHẬM: ' + r + ' tiếng/giây khi đang nói (dễ nghe 3,8–4,6)');
-    else ok.push('tốc độ đọc ' + r + ' tiếng/giây khi đang nói');
+    st.rate = st.spanSec ? o.syllables / st.spanSec : 0;
+    const r = st.rate.toFixed(2).replace('.', ',');
+    if (st.rate > 4.15) warn.push('đọc NHANH: ' + r + ' tiếng/giây tính cả chỗ nghỉ (chủ máy duyệt ≈ 3,85; 4,3 là "hơi nhanh"). Làm chậm: atempo=0.92 cho giọng (hoặc tham số tốc độ của TTS) + nghỉ 0,55 giây giữa câu, 0,9 giây giữa chương');
+    else if (st.rate < 3.3) warn.push('đọc quá CHẬM: ' + r + ' tiếng/giây tính cả chỗ nghỉ (chủ máy duyệt ≈ 3,85)');
+    else ok.push('nhịp đọc ' + r + ' tiếng/giây tính cả chỗ nghỉ (chủ máy duyệt ≈ 3,85)');
   }
   return { warn, ok, st };
 }
@@ -617,7 +620,7 @@ function main() {
     const vm = voiceMeasure(f);
     if (!vm) { console.error('Không đọc được tiếng trong ' + f); process.exit(2); }
     const vc = voiceCheck(vm.s, vm.sr, { lossy: vm.lossy, hfRel: vm.hfRel, syllables: o.kichban ? syllablesOf(o.kichban) : 0 });
-    console.log('🎙️ ' + path.basename(f) + ' · ' + fmtT(vc.st.durSec) + ' · lời ' + fmtT(vc.st.speechSec) + (vm.srcRate ? ' · ' + vm.srcRate + ' Hz' : '') + (vm.lossy ? ' · tệp nén (bỏ qua đo 8-bit)' : ''));
+    console.log('🎙️ ' + path.basename(f) + ' · ' + fmtT(vc.st.durSec) + ' · đọc ' + fmtT(vc.st.spanSec) + (vm.srcRate ? ' · ' + vm.srcRate + ' Hz' : '') + (vm.lossy ? ' · tệp nén (bỏ qua đo 8-bit)' : ''));
     vc.ok.forEach((x) => console.log('✅ ' + x)); vc.warn.forEach((x) => console.log('⚠️ ' + x));
     if (!o.kichban) console.log('ℹ️ thêm --kichban <kịch bản> để đo tốc độ đọc');
     console.log(vc.warn.length ? '\n❌ GIỌNG CHƯA ĐẠT — sửa rồi đo lại, KHÔNG ghép vào video.' : '\n✅ GIỌNG ĐẠT phần máy đo.');

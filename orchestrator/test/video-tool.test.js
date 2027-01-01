@@ -161,3 +161,16 @@ test('agentos-video: đếm điểm ảnh khác để loại đổi cảnh giả
   assert.strictEqual(V.diffPixels(a, c), 30);
   assert.strictEqual(V.diffPixels(a, null), Infinity);
 });
+
+test('voiceCheck: bắt giọng bị hạ 8-bit, nền ồn cao, đọc nhanh; giọng sạch thì đạt', () => {
+  const sr = 8000, N = sr * 6;
+  const mk = (q, noise) => { const s = new Int16Array(N); let seed = 7; const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff) - 0.5;
+    for (let i = 0; i < N; i++) { const t = i / sr, on = Math.floor(t * 2) % 2 === 0; let v = on ? 8000 * Math.sin(2 * Math.PI * 180 * t) : 0; v += noise * rnd() * (on ? 1 : 1); if (q) v = Math.round(v / 256) * 256; s[i] = Math.max(-32768, Math.min(32767, Math.round(v))); } return s; };
+  const bad = V.voiceCheck(mk(true, 1200), sr, { syllables: 20 });
+  const all = bad.warn.join('\n');
+  assert.ok(/HẠ 8-BIT/.test(all), all); assert.ok(/nền ồn/.test(all), all); assert.ok(/đọc NHANH/.test(all), all);
+  const good = V.voiceCheck(mk(false, 20), sr, { syllables: 12, hfRel: -60 });
+  assert.deepEqual(good.warn, [], good.warn.join('\n'));
+  assert.ok(V.voiceCheck(mk(false, 20), sr, { lossy: true }).ok.every((x) => !/mức/.test(x)));
+  assert.ok(/XÌ/.test(V.voiceCheck(mk(false, 20), 48000, { hfRel: -35 }).warn.join()));
+});

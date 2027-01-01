@@ -15,6 +15,8 @@
 //        móc câu 15 giây đầu, không đọc thông tin sách quá sớm, mỗi đoạn có ví dụ/chuyện cụ thể, câu quá dài, rào đón quá nhiều,
 //        LẶP KHUÔN với video cũ (tên đoạn, câu chữ trùng — YouTube hạn chế kiếm tiền nội dung hàng loạt), câu miễn trừ tài chính;
 //        in danh sách câu có NĂM/SỐ LIỆU/TÊN RIÊNG để tự đối chiếu sự thật.
+//   agentos-video giong <giọng.wav|video> [--kichban kb.json]   SOÁT GIỌNG ĐỌC trước khi ghép: bị hạ 8-bit (rè như nhiễu sóng),
+//        nền ồn chỗ ngắt câu, tiếng xì dải cao, tốc độ đọc (tiếng/giây khi đang nói). soat cũng đo các mục này (thêm --kichban).
 //   agentos-video ghep <cảnh.json> --ra video.mp4 [--giong giọng.wav] [--phude x.ass] [--nhac nhạc.mp3] [--loai short|dai]
 //        ghép ảnh (ảnh AI từ agentos-anh-ai, ảnh thật) / đoạn phim thành video CÓ CHUYỂN ĐỘNG: mỗi ảnh đẩy vào/kéo ra/lướt ngang–dọc,
 //        cảnh.json = [{"anh":"01.png","dur":3.5,"chuyen":"vao|ra|trai|phai|len|xuong"}, …] (thiếu chuyen → tự đổi lần lượt);
@@ -85,6 +87,49 @@ function contentCheck(segs, old, loai) {
   // Câu cần đối chiếu sự thật: có năm, số, phần trăm, tên riêng viết hoa giữa câu
   const facts = sents.filter((x) => /(\b(1[5-9]|20)\d\d\b|năm (một|hai) nghìn|phần trăm|%|\d|triệu|tỷ|nghiên cứu|thống kê)/i.test(x) || /\s[A-ZÀ-Ỹ][\p{Ll}]+(-[\p{L}]+)+/u.test(x)).map((x) => x.trim().slice(0, 160));
   return { warn, ok, facts, words: W.length, minutes };
+}
+
+// Soát GIỌNG ĐỌC (chủ máy chốt 01/01/2027 sau vụ "rè rè kiểu nhiễu sóng" ở video 116):
+//  - bị hạ 8-bit: ffmpeg ghép chung với khoảng lặng `-f lavfi -i anullsrc` (anullsrc ra pcm_u8) → concat chọn u8 cho CẢ ĐOẠN
+//    → chỉ còn ~256 mức, lỗi làm tròn thành tiếng rè đi theo lời đọc. Dấu hiệu: mọi mẫu s16 là bội số của 256.
+//  - nền ồn chỗ ngắt câu cao so với lời (sạch ≈ −35 dB dưới lời; video rè ≈ −21 dB); tiếng xì > 13 kHz (đo ở ngoài, hfRel).
+//  - tốc độ: tiếng/giây KHI ĐANG NÓI (tính trên khung có lời). Dễ nghe ≈ 3,8–4,6; 116 rè đọc 5,1 → khán giả kêu nhanh.
+function voiceCheck(s, sr, o) {
+  o = o || {};
+  const warn = [], ok = [], st = {};
+  const n = Math.max(1, Math.round(0.03 * sr)), rms = [];
+  for (let i = 0; i + n <= s.length; i += n) { let a = 0; for (let j = i; j < i + n; j++) a += s[j] * s[j]; rms.push(a > 0 ? 10 * Math.log10(a / n / (32768 * 32768)) : -200); }
+  const live = rms.filter((x) => x > -90).sort((a, b) => a - b);
+  const pct = (arr, p) => arr.length ? arr[Math.min(arr.length - 1, Math.floor(p * arr.length))] : -200;
+  const med = pct(live, 0.5);
+  const pause = rms.filter((x) => x > -90 && x < med - 20).sort((a, b) => a - b);
+  const speechN = rms.filter((x) => x >= med - 20).length;
+  st.speechSec = speechN * n / sr; st.durSec = s.length / sr; st.medDb = med;
+  st.pauseRel = pause.length >= 5 ? pct(pause, 0.5) - med : null;
+  if (!o.lossy) {
+    let nz = 0, m256 = 0; const lv = new Set();
+    for (let i = 0; i < s.length; i++) { const v = s[i]; if (v) { nz++; if (v % 256 === 0) m256++; } if (lv.size < 5000) lv.add(v); }
+    st.levels = lv.size; st.frac256 = nz ? m256 / nz : 0;
+    if (nz > sr && st.frac256 > 0.97) warn.push('âm thanh bị HẠ 8-BIT (chỉ còn ' + lv.size + ' mức) → nghe RÈ RÈ như nhiễu sóng. Hay gặp khi ghép với khoảng lặng `-f lavfi -i anullsrc` (ra pcm_u8): thêm `aformat=sample_fmts=fltp` cho MỌI nhánh trước concat, rồi dựng lại từ file giọng gốc');
+    else ok.push('độ sâu âm thanh bình thường (' + (lv.size >= 5000 ? '≥5000' : lv.size) + ' mức)');
+  }
+  if (st.pauseRel !== null) {
+    const r = Math.round(st.pauseRel);
+    if (r > -27) warn.push('nền ồn chỗ ngắt câu chỉ thấp hơn lời ' + (-r) + ' dB (giọng sạch ≥ 30 dB) → nghe rè/xì theo lời đọc. Kiểm bước ghép/lọc (8-bit, loudnorm dồn), so với file giọng gốc');
+    else ok.push('nền ồn chỗ ngắt câu thấp hơn lời ' + (-r) + ' dB');
+  }
+  if (o.hfRel !== undefined && o.hfRel !== null && sr >= 32000) {
+    if (o.hfRel > -42) warn.push('tiếng XÌ ở dải cao (>13 kHz) chỉ thấp hơn tổng ' + Math.round(-o.hfRel) + ' dB (giọng sạch ≥ 50 dB) → rè. Thường do hạ 8-bit/ghép sai định dạng');
+    else ok.push('dải cao sạch (' + Math.round(o.hfRel) + ' dB)');
+  }
+  if (o.syllables) {
+    st.rate = st.speechSec ? o.syllables / st.speechSec : 0;
+    const r = st.rate.toFixed(1).replace('.', ',');
+    if (st.rate > 4.7) warn.push('đọc NHANH: ' + r + ' tiếng/giây khi đang nói (dễ nghe 3,8–4,6). Làm chậm: ffmpeg atempo=0.9 cho giọng (hoặc tham số tốc độ của TTS) + nghỉ 0,4–0,6 giây giữa câu, 0,8–1 giây giữa chương');
+    else if (st.rate < 3.2) warn.push('đọc quá CHẬM: ' + r + ' tiếng/giây khi đang nói (dễ nghe 3,8–4,6)');
+    else ok.push('tốc độ đọc ' + r + ' tiếng/giây khi đang nói');
+  }
+  return { warn, ok, st };
 }
 
 function fmtT(s) {
@@ -343,8 +388,8 @@ function ghep(file, o) {
   if (r.code) throw new Error('nối cảnh lỗi: ' + r.err.trim().slice(-300));
   const args = ['-hide_banner', '-loglevel', 'error', '-y', '-i', vOnly];
   let ai = 0; const mix = [];
-  if (o.giong) { args.push('-i', o.giong); ai++; mix.push('[' + ai + ':a]aresample=48000,volume=1.0[g]'); }
-  if (o.nhac) { args.push('-stream_loop', '-1', '-i', o.nhac); ai++; mix.push('[' + ai + ':a]aresample=48000,volume=' + (o.giong ? '0.10' : '0.6') + '[m]'); }
+  if (o.giong) { args.push('-i', o.giong); ai++; mix.push('[' + ai + ':a]aresample=48000,aformat=sample_fmts=fltp:channel_layouts=mono,volume=1.0[g]'); }
+  if (o.nhac) { args.push('-stream_loop', '-1', '-i', o.nhac); ai++; mix.push('[' + ai + ':a]aresample=48000,aformat=sample_fmts=fltp,volume=' + (o.giong ? '0.10' : '0.6') + '[m]'); }
   const vf = o.phude ? ['-vf', 'ass=' + o.phude.replace(/\\/g, '/').replace(/:/g, '\\:')] : [];
   let amap = [];
   if (mix.length) {
@@ -380,6 +425,20 @@ function realScenes(file, times, minPx) {
   for (const t of times.slice(0, 600)) { const d = diffPixels(grab(t - 0.6), grab(t + 0.8)); (d >= (minPx || 6) ? keep : fake).push(t); }
   return { keep: keep.concat(times.slice(600)), fake };
 }
+// Giải mã tiếng thành s16 mono + đo dải cao so với tổng (cho voiceCheck)
+function voiceMeasure(file, maxSec) {
+  const sr0 = 48000;
+  const r = cp.spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-i', file].concat(maxSec ? ['-t', String(maxSec)] : [], ['-vn', '-ac', '1', '-ar', String(sr0), '-f', 's16le', '-']), { maxBuffer: 1024 * 1024 * 1024 });
+  if (r.status || !r.stdout || !r.stdout.length) return null;
+  const b = r.stdout, s = new Int16Array(b.buffer, b.byteOffset, Math.floor(b.length / 2));
+  const rmsOf = (af) => { const x = run('ffmpeg', ['-hide_banner', '-nostats', '-i', file].concat(maxSec ? ['-t', String(maxSec)] : [], ['-vn', '-ac', '1', '-af', af + 'astats=metadata=0:measure_perchannel=none:measure_overall=RMS_level', '-f', 'null', '-'])); const m = /RMS level dB:\s*(-?[\d.]+|-inf)/.exec(x.err); return m && m[1] !== '-inf' ? Number(m[1]) : null; };
+  const full = rmsOf(''), hf = rmsOf('highpass=f=13000,highpass=f=13000,');
+  let srcRate = 0; try { srcRate = Number(JSON.parse(run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=sample_rate,codec_name', '-of', 'json', file]).out).streams[0].sample_rate) || 0; } catch (e) { /* bỏ qua */ }
+  const codec = (/codec_name":\s*"([^"]+)/.exec(run('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=codec_name', '-of', 'json', file]).out) || [])[1] || '';
+  return { s, sr: sr0, srcRate, lossy: !/^pcm_|^flac$|^alac$/.test(codec), hfRel: full !== null && hf !== null ? hf - full : null };
+}
+function syllablesOf(file) { try { return readScript(fs.readFileSync(file, 'utf8')).map((x) => x.voice).join(' ').match(/[\p{L}\p{N}]+/gu).length; } catch (e) { return 0; } }
+
 function grayHash(img) {
   const r = cp.spawnSync('convert', [img, '-resize', '8x8!', '-colorspace', 'Gray', '-depth', '8', 'gray:-'], { maxBuffer: 1e6 });
   if (r.status || !r.stdout || r.stdout.length < 64) return null; return aHash([...r.stdout.subarray(0, 64)]);
@@ -405,6 +464,11 @@ function soat(file, o) {
   }
   const ev = evaluate(m);
   const bad = ev.bad.slice(), ok = ev.ok.slice();
+  if (m.hasAudio) {   // giọng: rè (8-bit/nền ồn/xì dải cao) + tốc độ đọc (cần --kichban)
+    const vm = voiceMeasure(file);
+    if (vm) { const vc = voiceCheck(vm.s, vm.sr, { lossy: vm.lossy, hfRel: vm.hfRel, syllables: o.kichban ? syllablesOf(o.kichban) : 0 }); vc.warn.forEach((x) => bad.push('GIỌNG: ' + x)); vc.ok.forEach((x) => ok.push('giọng: ' + x)); }
+    if (!o.kichban) ok.push('(chưa đo tốc độ đọc: thêm --kichban <kịch bản>)');
+  }
   if (fakeCuts.length) bad.push(fakeCuts.length + ' lần "đổi cảnh" GIẢ — hình trước và sau giống hệt (trượt/lật chính trang cũ rồi hiện lại, VD ' + fakeCuts.slice(0, 5).map(fmtT).join(', ') + ') — không tính; phải đổi sang hình/bố cục MỚI');
 
   // Ảnh để XEM: tổng hợp, mở đầu, màn cuối
@@ -547,6 +611,17 @@ function main() {
     if (!o._[0]) { console.error('Cách dùng: agentos-video soat <video.mp4> --anh <bìa.jpg> --mota <mô tả.txt> [--so <thư mục bìa cũ>] [--loai short]'); process.exit(2); }
     if (!fs.existsSync(o._[0])) { console.error('Không thấy tệp ' + o._[0]); process.exit(2); }
     process.exit(soat(o._[0], o));
+  } else if (cmd === 'giong') {
+    const f = o._[0];
+    if (!f || !fs.existsSync(f)) { console.error('Cách dùng: agentos-video giong <giọng.wav|video> [--kichban kb.json]'); process.exit(2); }
+    const vm = voiceMeasure(f);
+    if (!vm) { console.error('Không đọc được tiếng trong ' + f); process.exit(2); }
+    const vc = voiceCheck(vm.s, vm.sr, { lossy: vm.lossy, hfRel: vm.hfRel, syllables: o.kichban ? syllablesOf(o.kichban) : 0 });
+    console.log('🎙️ ' + path.basename(f) + ' · ' + fmtT(vc.st.durSec) + ' · lời ' + fmtT(vc.st.speechSec) + (vm.srcRate ? ' · ' + vm.srcRate + ' Hz' : '') + (vm.lossy ? ' · tệp nén (bỏ qua đo 8-bit)' : ''));
+    vc.ok.forEach((x) => console.log('✅ ' + x)); vc.warn.forEach((x) => console.log('⚠️ ' + x));
+    if (!o.kichban) console.log('ℹ️ thêm --kichban <kịch bản> để đo tốc độ đọc');
+    console.log(vc.warn.length ? '\n❌ GIỌNG CHƯA ĐẠT — sửa rồi đo lại, KHÔNG ghép vào video.' : '\n✅ GIỌNG ĐẠT phần máy đo.');
+    process.exit(vc.warn.length ? 1 : 0);
   } else if (cmd === 'chuong') {
     let list; try { list = JSON.parse(fs.readFileSync(o._[0], 'utf8')); } catch (e) { console.error('Cách dùng: agentos-video chuong <tệp.json>  (mảng [{"title":"…","dur":giây}] hoặc [{"title":"…","start":giây}])'); process.exit(2); }
     const txt = chaptersFrom(Array.isArray(list) ? list : list.chapters || []);
@@ -587,10 +662,10 @@ function main() {
       console.log('✅ ' + base + '.ass — in lên video dọc: ffmpeg -i video.mp4 -vf "ass=' + base + '.ass" -c:a copy ra.mp4  (phông Be Vietnam Pro; thiếu thì: agentos-design fonts)');
     }
   } else {
-    console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 22).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
+    console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2).filter((l, i, a) => a.slice(0, i + 1).every((x) => x.startsWith('//'))).map((l) => l.replace(/^\/\/ ?/, '')).join('\n'));
     if (cmd && cmd !== 'help' && cmd !== '-h') process.exit(1);
   }
 }
 
 if (require.main === module) main();
-module.exports = { diffPixels, readScript, contentCheck, normHead, motion, planScenes, scriptTokens, alignScript, buildSrt, buildAss, sentences, parseLog, evaluate, parseChapters, checkChapters, chaptersFrom, aHash, hamming, ocrWords, fmtT, parseT };
+module.exports = { voiceCheck, diffPixels, readScript, contentCheck, normHead, motion, planScenes, scriptTokens, alignScript, buildSrt, buildAss, sentences, parseLog, evaluate, parseChapters, checkChapters, chaptersFrom, aHash, hamming, ocrWords, fmtT, parseT };

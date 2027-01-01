@@ -4,7 +4,7 @@ Chủ máy chốt (01/01/2027): mỗi video ra phải THẬT CHẤT LƯỢNG. Vi
 
 ## 0. Quy trình (không bỏ bước)
 1. **Kịch bản** có móc câu (mục 1), chia chương rõ (mục 5), mỗi chương 1 ý chính + 1 ví dụ/câu chuyện cụ thể. Soát sự thật, không hứa làm giàu, số liệu giả định thì nói "giả định". Rồi `agentos-video noidung <kịch bản> --so <thư mục kịch bản các video trước>` phải ĐẠT (mục 12) và tự đối chiếu mọi câu 🔎 — TRƯỚC khi tạo giọng (sửa sau khi có giọng rất tốn công).
-2. **Giọng đọc** (TTS) → `agentos-nghe <âm thanh> --kichban <kịch bản.txt>`: sửa chỗ sai/thiếu/nghe không rõ.
+2. **Giọng đọc** (TTS) → `agentos-nghe <âm thanh> --kichban <kịch bản.txt>`: sửa chỗ sai/thiếu/nghe không rõ. Ghép/lọc giọng xong BẮT BUỘC `agentos-video giong <giọng đã xử lý.wav> --kichban <kịch bản>` phải ĐẠT (không rè/8-bit, nền ồn thấp, tốc độ 3,8–4,6 tiếng/giây) — TRƯỚC khi dựng hình (mục 7).
 3. **Hình**: lên danh sách CẢNH theo từng câu lời đọc (mục 2) — mỗi cảnh 4–8 giây, có chuyển động.
 4. **Dựng** (ffmpeg — từng video một), nhạc nền nhẹ (mục 7), màn cuối 20 giây (mục 4).
 5. **Soát**: `agentos-video soat <video.mp4> --anh <bia.jpg> --mota <mo-ta.txt> [--so <thư mục ảnh bìa cũ>]` → sửa hết ⚠️ → soát lại tới khi **ĐẠT**. MỞ XEM các ảnh trong thư mục `_soat/` (TONG-HOP, MO-DAU, MAN-CUOI) bằng mắt.
@@ -60,6 +60,12 @@ Chủ máy chốt (01/01/2027): mỗi video ra phải THẬT CHẤT LƯỢNG. Vi
 - Độ lớn tổng −14 LUFS (±2), đỉnh ≤ −1 dBTP; không vỡ tiếng.
 - Nhạc nền nhẹ (thư viện nhạc miễn phí bản quyền, VD YouTube Audio Library), thấp hơn giọng 18–22 dB, ngắt/giảm khi chuyển chương cho có nhịp; KHÔNG để im lặng quá 1,5 giây giữa video.
 - Giọng đọc có ngắt nghỉ tự nhiên, nhấn vào câu móc; tên nước ngoài phiên âm cho dễ đọc.
+
+### Giọng RÈ RÈ "như nhiễu sóng" — bẫy đã gặp (video 116, 01/01/2027)
+- Nguyên nhân: ghép câu bằng ffmpeg concat với khoảng lặng `-f lavfi -i anullsrc` — anullsrc ra **pcm_u8 (8-bit)** nên concat chọn 8-bit cho CẢ ĐOẠN → giọng còn ~225 mức, tiếng rè đi theo lời. File giọng gốc của TTS vẫn sạch; lọc khử nhiễu sau đó KHÔNG cứu được.
+- Cách đúng: mọi nhánh trước concat thêm `aformat=sample_fmts=fltp:channel_layouts=mono` (cả nhánh giọng lẫn nhánh anullsrc), hoặc tạo khoảng lặng bằng `apad`/`adelay`. Xuất WAV `-c:a pcm_s16le`.
+- Luôn đo `agentos-video giong <file>` sau MỖI bước xử lý tiếng; lỗi ở bước nào thì so với bước trước để khoanh vùng. Không tự nghe được thì tin số đo, đừng đoán.
+- Tốc độ: đo bằng `--kichban` (tiếng/giây khi đang nói). Nhanh quá → `atempo=0.88–0.92` cho giọng + nghỉ 0,4–0,6 giây giữa câu, 0,8–1 giây giữa chương (TTS có tham số tốc độ thì dùng tham số đó trước).
 
 ## 8. Tiêu đề
 - ≤ 60 ký tự phần đầu là câu gây tò mò/lợi ích, sau đó `| tên sách`. Có từ khoá người ta tìm. Không giật tít sai sự thật.

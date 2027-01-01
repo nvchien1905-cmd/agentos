@@ -152,3 +152,12 @@ test('agentos-video noidung: bắt mở bài đọc thông tin sách, lặp khu�
   assert.match(src, /agentos-video noidung/);
   assert.match(require('fs').readFileSync(require('path').join(__dirname, '../src/video-guide.md'), 'utf8'), /## 12\. Chất lượng NỘI DUNG/);
 });
+
+test('agentos-video: đếm điểm ảnh khác để loại đổi cảnh giả', () => {
+  const V = require('../../iso/config/includes.chroot/usr/local/bin/agentos-video');
+  const a = Buffer.alloc(576, 40), b = Buffer.from(a); b[3] = 45;
+  assert.strictEqual(V.diffPixels(a, b), 0);
+  const c = Buffer.from(a); for (let i = 0; i < 30; i++) c[i * 10] = 200;
+  assert.strictEqual(V.diffPixels(a, c), 30);
+  assert.strictEqual(V.diffPixels(a, null), Infinity);
+});

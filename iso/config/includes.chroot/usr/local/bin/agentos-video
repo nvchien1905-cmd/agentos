@@ -371,6 +371,15 @@ function probe(file) {
   return { dur: Number(j.format && j.format.duration) || 0, w: v.width || 0, h: v.height || 0, fps: b ? Math.round((a / b) * 100) / 100 : 0, hasAudio: (j.streams || []).some((s) => s.codec_type === 'audio') };
 }
 function ocr(img, psm) { if (!has('tesseract')) return []; const r = run('tesseract', [img, 'stdout', '-l', 'vie+eng', '--psm', String(psm || 11), 'tsv']); return r.code ? [] : ocrWords(r.out); }
+// Đổi cảnh THẬT: so khung trước (t−0,6s) và sau (t+0,8s) ở cỡ 32×18 xám — trượt/lật chính trang cũ rồi trở lại (hình như cũ) không tính.
+// Đo trên video thật 01/01/2027: đổi giả 0 điểm ảnh khác > 25 mức; đổi thật ≥ 12 điểm.
+function diffPixels(a, b, lvl) { if (!a || !b || a.length !== b.length) return Infinity; let n = 0; for (let i = 0; i < a.length; i++) if (Math.abs(a[i] - b[i]) > (lvl || 25)) n++; return n; }
+function realScenes(file, times, minPx) {
+  const grab = (t) => { const r = cp.spawnSync('ffmpeg', ['-v', 'error', '-ss', String(Math.max(0, t)), '-i', file, '-frames:v', '1', '-vf', 'scale=32:18,format=gray', '-f', 'rawvideo', '-'], { maxBuffer: 1e6 }); return r.status || !r.stdout || r.stdout.length < 576 ? null : r.stdout.subarray(0, 576); };
+  const keep = [], fake = [];
+  for (const t of times.slice(0, 600)) { const d = diffPixels(grab(t - 0.6), grab(t + 0.8)); (d >= (minPx || 6) ? keep : fake).push(t); }
+  return { keep: keep.concat(times.slice(600)), fake };
+}
 function grayHash(img) {
   const r = cp.spawnSync('convert', [img, '-resize', '8x8!', '-colorspace', 'Gray', '-depth', '8', 'gray:-'], { maxBuffer: 1e6 });
   if (r.status || !r.stdout || r.stdout.length < 64) return null; return aHash([...r.stdout.subarray(0, 64)]);
@@ -389,8 +398,14 @@ function soat(file, o) {
   console.log('… đang đo hình và tiếng (vài phút với video dài)');
   const r = run('ffmpeg', args);
   m.log = parseLog(r.err);
+  let fakeCuts = [];
+  if (m.log.scenes && m.log.scenes.length) {
+    const merged = m.log.scenes.slice().sort((a, b) => a - b).filter((t, i, a) => i === 0 || t - a[i - 1] >= 1);
+    const rs = realScenes(file, merged); fakeCuts = rs.fake; m.log.scenes = rs.keep;
+  }
   const ev = evaluate(m);
   const bad = ev.bad.slice(), ok = ev.ok.slice();
+  if (fakeCuts.length) bad.push(fakeCuts.length + ' lần "đổi cảnh" GIẢ — hình trước và sau giống hệt (trượt/lật chính trang cũ rồi hiện lại, VD ' + fakeCuts.slice(0, 5).map(fmtT).join(', ') + ') — không tính; phải đổi sang hình/bố cục MỚI');
 
   // Ảnh để XEM: tổng hợp, mở đầu, màn cuối
   const step = Math.max(5, Math.round(m.dur / 48));
@@ -578,4 +593,4 @@ function main() {
 }
 
 if (require.main === module) main();
-module.exports = { readScript, contentCheck, normHead, motion, planScenes, scriptTokens, alignScript, buildSrt, buildAss, sentences, parseLog, evaluate, parseChapters, checkChapters, chaptersFrom, aHash, hamming, ocrWords, fmtT, parseT };
+module.exports = { diffPixels, readScript, contentCheck, normHead, motion, planScenes, scriptTokens, alignScript, buildSrt, buildAss, sentences, parseLog, evaluate, parseChapters, checkChapters, chaptersFrom, aHash, hamming, ocrWords, fmtT, parseT };

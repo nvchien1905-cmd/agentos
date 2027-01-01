@@ -1,8 +1,8 @@
 {
-  "version": "2026.11.29.120",
-  "file": "agentos-update-2026.11.29.120.tar.gz",
-  "size": 2501831,
-  "sha256": "6cc9f18e11381e374bb8bcda94fae280a7d1d736874764ca829e2accfaccb611",
+  "version": "2026.11.29.121",
+  "file": "agentos-update-2026.11.29.121.tar.gz",
+  "size": 2501822,
+  "sha256": "b43d6e8e8356ee3e0839b0179f366fbf09f86fecfb842e1d0da36464a2b9a3ab",
   "date": "2027-01-01",
-  "notes": "Sổ tay video: bước cuối chỉ loudnorm, không nén/giới hạn gây xì"
+  "notes": "Soát giọng: siết ngưỡng tiếng xì dải cao (-45 dB)"
 }
